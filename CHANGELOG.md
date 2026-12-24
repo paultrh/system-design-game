@@ -10,9 +10,12 @@ What players and contributors will notice, latest first.
   on each square.
 - `licences.txt` in every copy of the game: the licences of all that it is made of
 - A code of conduct, and this list
+- Boards with two zones show your region around them. What runs in both zones is marked “A+B”.
 
 ### Fixed
 
+- Users, CDNs and faraway regions were drawn inside the zones of a data center. They now stand outside, and machines inside.
+- The finale could be won without a CDN in Africa, by placing another one at its border.
 - The library or the stage builder could stay blank when the game was updated while it was open.
 - Space pressed play instead of the button that had the keyboard.
 - Writes from the end of a wave could be lost by a crash at the start of the next one, hours later.

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LANGUAGES, currentLanguage } from '../shared/i18n';
 import { COMPONENTS } from './components';
-import { entryOf } from './regions';
+import { entryOf, REGION_LEFT } from './regions';
 import { PARTS, STAGE_HEADER, StageSchema, TRAFFIC_KINDS, stageFrom } from './stage';
 import { LEVELS } from './levels';
 import { TRAFFIC } from './traffic';
@@ -38,6 +38,8 @@ ${BOARD_COLS} columns (x from 0) and ${BOARD_ROWS} rows (y from 0). The internet
 Requests flow from left to right. \`prebuilt\` is what stands there at the start. It may be empty, or a system
 that works today and will not survive tomorrow. \`links\` are pairs [from, to] of positions in \`nodes\`, and -1 is
 the internet. Links go one way, towards the part that is asked. Leave \`tapes\` out.
+With \`zones\`, your region starts at x ${REGION_LEFT}: zone A is the upper half, and zone B the lower half. Only the parts at the
+edge (cdn, limiter, waf, lb, monitor) may stand further left, next to the users.
 With \`regions\`, the first one is home and has no \`area\`, and the shares add up to 1.
 
 ## Parts

@@ -79,7 +79,7 @@ export class BuilderScreen extends LightElement {
     if (!this.stage) return;
     const next = { ...this.stage, ...part };
     const redraw = 'regions' in part || 'zones' in part;
-    this.stage = 'regions' in part ? fitBoard(next) : next;
+    this.stage = redraw ? fitBoard(next) : next;
     this.rehearsal = null;
     this.saved = saveStage(this.stageId, this.stage);
     if (redraw) this.rebuildBoard();

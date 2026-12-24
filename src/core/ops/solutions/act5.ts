@@ -120,7 +120,7 @@ export const act5: Readonly<Record<string, Solution>> = {
     ],
     waves: [
       [
-        ['place', 'cdn', 4, 3, 'cdn'],
+        ['place', 'cdn', 3, 4, 'cdn'],
         ['link', 'www', 'cdn'],
         ['place', 'storage', 9, 2, 'st'],
         ['link', 'cdn', 'st'],

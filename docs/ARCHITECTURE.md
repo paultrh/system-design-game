@@ -31,6 +31,9 @@ time of requests, so the simulation has no special case for CDNs. A file that co
 in `totals.slow` and costs `SLOW_PENALTY`. Without `regions` none of this runs, and not even a random number
 is drawn for it.
 
+With `zones`, the home region starts at column `REGION_LEFT`. `canStand` keeps machines inside it, and `inBothZones` says what
+survives the loss of one.
+
 Other rules are switched on by a level in the same way, and cost nothing elsewhere: `copiesLag` (databases are
 Fast or Safe), `retries` (people press refresh), `ceilings` (rate limiters shed load), and `hot` and
 `cold` on a spawn. A new rule of this kind needs a field in `level.ts`, a test in `tests/ops/sim.test.ts`, and an

@@ -5,7 +5,7 @@ const ACT = 'Act V: Megacorp';
 /** From the Americas, neither of the other two is close enough for files. */
 const WIDE_WORLD: readonly Region[] = [
   { name: 'Americas', share: 0.4, ping: 0 },
-  { name: 'Africa', share: 0.3, ping: 160, area: { x: 0, y: 0, width: 4, height: 3 } },
+  { name: 'Africa', share: 0.3, ping: 180, area: { x: 0, y: 0, width: 4, height: 3 } },
   { name: 'Asia', share: 0.3, ping: 200, area: { x: 0, y: 7, width: 4, height: 3 } },
 ];
 

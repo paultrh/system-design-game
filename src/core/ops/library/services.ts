@@ -48,8 +48,8 @@ export const SERVICES: readonly FamousSystem[] = [
     ],
     interview: 'web-crawler',
     parts: {
-      cdn: ['cdn', 4, 3, 2],
-      limiter: ['limiter', 4, 5, 3],
+      cdn: ['cdn', 3, 3, 2],
+      limiter: ['limiter', 3, 5, 3],
       lb: ['lb', 5, 4, 3],
       front: ['asg', 10, 0, 3, 8],
       front2: ['asg', 10, 9, 3, 8],
@@ -142,8 +142,8 @@ export const SERVICES: readonly FamousSystem[] = [
     ],
     interview: 'key-value-store',
     parts: {
-      cdn: ['cdn', 4, 3, 2],
-      waf: ['waf', 4, 5, 3],
+      cdn: ['cdn', 3, 3, 2],
+      waf: ['waf', 3, 5, 3],
       lb: ['lb', 5, 4, 3],
       shop: ['asg', 7, 4, 3, 9],
       shop2: ['asg', 7, 6, 3, 9],
@@ -242,7 +242,7 @@ export const SERVICES: readonly FamousSystem[] = [
     ],
     interview: 'ride-hailing',
     parts: {
-      limiter: ['limiter', 4, 4, 2],
+      limiter: ['limiter', 3, 4, 2],
       lb: ['lb', 5, 5, 3],
       driversA: ['gateway', 6, 4, 3],
       driversB: ['gateway', 6, 6, 3],
@@ -343,8 +343,8 @@ export const SERVICES: readonly FamousSystem[] = [
     interview: 'ticket-booking',
     safe: true,
     parts: {
-      cdn: ['cdn', 6, 3, 2],
-      waf: ['waf', 6, 5, 3],
+      cdn: ['cdn', 3, 3, 2],
+      waf: ['waf', 3, 5, 3],
       photos: ['storage', 10, 3, 3],
       lb: ['lb', 7, 4, 3],
       look: ['asg', 9, 4, 3, 8],
@@ -438,8 +438,8 @@ export const SERVICES: readonly FamousSystem[] = [
     interview: 'payments',
     safe: true,
     parts: {
-      limiter: ['limiter', 4, 3, 3],
-      waf: ['waf', 4, 5, 3],
+      limiter: ['limiter', 3, 3, 3],
+      waf: ['waf', 3, 5, 3],
       lb: ['lb', 5, 4, 3],
       api: ['asg', 7, 3, 3, 7],
       api2: ['asg', 5, 6, 3, 7],
@@ -533,8 +533,8 @@ export const SERVICES: readonly FamousSystem[] = [
     ],
     interview: 'ai-assistant',
     parts: {
-      cdn: ['cdn', 4, 3, 2],
-      limiter: ['limiter', 4, 5, 3],
+      cdn: ['cdn', 3, 3, 2],
+      limiter: ['limiter', 3, 5, 3],
       lb: ['lb', 5, 4, 3],
       streamA: ['gateway', 7, 4, 3],
       streamB: ['gateway', 5, 6, 3],

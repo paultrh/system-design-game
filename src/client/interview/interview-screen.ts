@@ -512,7 +512,7 @@ export class InterviewScreen extends LightElement {
             </p>`
       }
       <p>
-        ${t('Next, a load test in {waves} phases, on a small board: each dot stands for many requests. The two halves of the board are two zones. One of them may fail, and by Murphy’s law it will be the one you rely on most.', { waves: waves.length })}
+        ${t('Next, a load test in {waves} phases, on a small board: each dot stands for many requests. Your region has two zones, A and B. One of them may fail, and by Murphy’s law it will be the one you rely on most.', { waves: waves.length })}
       </p>
       <footer>
         <button class="btn btn--go" data-testid="iv-board" @click=${() => this.startBuild()}>

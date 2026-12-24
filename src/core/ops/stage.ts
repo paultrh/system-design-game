@@ -5,7 +5,7 @@ import type { PostMortem } from './advisor';
 import { SCALING, COMPONENTS, MAX_LEVEL, priceOf } from './components';
 import { idleParts } from './flows';
 import type { Region, Scenario } from './level';
-import { entryOf } from './regions';
+import { canStand, entryOf, REGION_LEFT } from './regions';
 import { OpsSim } from './sim';
 import { TRAFFIC, jobsOf } from './traffic';
 import { BOARD_COLS, BOARD_ROWS, TICKS_PER_SECOND } from './types';
@@ -261,8 +261,9 @@ export function importStage(file: string): { stage: Stage } | { problem: string 
       }),
     };
   }
-  const problem = boardProblem(parsed.data);
-  return problem ? { problem } : { stage: parsed.data };
+  const stage = intoZones(parsed.data);
+  const problem = boardProblem(stage);
+  return problem ? { problem } : { stage };
 }
 
 /** What the shape of the data cannot tell: does the starting board make sense? */
@@ -333,8 +334,23 @@ export function boardPrice({ nodes }: NonNullable<Scenario['prebuilt']>): number
   return nodes.reduce((sum, node) => sum + priceOf(node), 0);
 }
 
+/** With zones, machines stand in one of them: those outside move right, to the first free square. */
+function intoZones(stage: Stage): Stage {
+  const { nodes } = stage.prebuilt;
+  const taken = new Set(nodes.map(cell));
+  const moved = nodes.map((node) => {
+    if (canStand(stage, node.kind, node).ok) return node;
+    let x = REGION_LEFT;
+    while (taken.has(cell({ x, y: node.y }))) x++;
+    taken.add(cell({ x, y: node.y }));
+    return x < BOARD_COLS ? { ...node, x } : node;
+  });
+  return { ...stage, prebuilt: { ...stage.prebuilt, nodes: moved } };
+}
+
 /** After a change of geography: drops what stands where people now come in, and its links. */
-export function fitBoard(stage: Stage): Stage {
+export function fitBoard(changed: Stage): Stage {
+  const stage = intoZones(changed);
   const entries = new Set((stage.regions ?? []).map((region) => cell(entryOf(region))));
   const { nodes, links, tapes } = stage.prebuilt;
   const kept = nodes.filter((node) => !entries.has(cell(node)));

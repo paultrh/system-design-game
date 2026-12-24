@@ -31,7 +31,12 @@ Europe, Asia) and Prime Time (Americas, Africa, Asia). A region is an area of th
 ocean it crosses. A file that takes more than 2.2 seconds of game time still arrives, but costs a little
 error budget, so a region without a CDN nearby slowly loses the level. Requests that need the servers make
 the whole trip wherever the CDN is, and people accept that wait. Europe, at 80 ms, can borrow the CDN of
-the Americas. Africa, at 160 ms, and Asia, at 200 ms, cannot. All other levels have a single entry, where speed is not judged.
+the Americas. Africa, at 180 ms, and Asia, at 200 ms, cannot. All other levels have a single entry, where speed is not judged.
+
+**Zones belong to a region.** On boards with `zones` your region is everything from
+the fifth column on: zone A above, zone B below. Users, CDNs and other regions are on its left, and no zone ever holds them. A machine must stand in
+a zone, and dies with it. What the provider runs in both, such as a load balancer, a queue or storage, is marked “A+B”, as is a
+group with more than one server.
 
 **The campaign page is a road.** It goes by one stop per level, through one world per act: the company grows from a dorm
 room to a megacorp. The founder stands at the first level that is not won, and walks on after each win. A stop

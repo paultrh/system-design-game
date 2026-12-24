@@ -1,5 +1,10 @@
-import type { Region } from './level';
+import { fail, OK } from '../shared/result';
+import type { Result } from '../shared/result';
+import { t } from '../shared/i18n';
+import { COMPONENTS } from './components';
+import type { Region, Scenario } from './level';
 import { BOARD_ROWS, TICKS_PER_SECOND } from './types';
+import type { ComponentKind, OpsNode } from './types';
 
 /**
  * Geography. A board may hold areas that stand for other parts of the world,
@@ -24,6 +29,28 @@ const SLOW_FILE_TICKS = 2.2 * TICKS_PER_SECOND;
 export const SLOW_PENALTY = 0.06;
 
 export const HOME_ENTRY: Cell = { x: 1, y: Math.floor(BOARD_ROWS / 2) - 1 };
+
+/** With zones, your region starts at this column. Users, and other regions, are on its left. */
+export const REGION_LEFT = 4;
+/** What may stand between the users and your region. */
+const AT_THE_EDGE: readonly ComponentKind[] = ['cdn', 'limiter', 'waf', 'lb', 'monitor'];
+
+/** Zones are buildings of one region, so whatever runs in a building must stand in that region. */
+export function canStand(
+  { zones, regions = [] }: Pick<Scenario, 'zones' | 'regions'>,
+  kind: ComponentKind,
+  at: Cell,
+): Result {
+  const fits =
+    !zones || at.x >= REGION_LEFT || AT_THE_EDGE.includes(kind) || !!regionAt(regions, at);
+  return fits ? OK : fail(t('This runs in a data center: place it in zone A or zone B.'));
+}
+
+/** Does this go on when one zone goes dark? The provider runs it in both, or a group has servers in each. */
+export function inBothZones({ kind, x, instances }: OpsNode): boolean {
+  if (x < REGION_LEFT || kind === 'cdn' || kind === 'monitor') return false;
+  return COMPONENTS[kind].instances ? instances > 1 : !COMPONENTS[kind].zonal;
+}
 
 /** Where the users of a region come in. */
 export function entryOf(region: Region): Cell {

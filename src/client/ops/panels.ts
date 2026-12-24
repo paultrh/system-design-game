@@ -14,6 +14,7 @@ import {
 import type { Challenge, Incident, Region, Scenario, Spawn, Wave } from '../../core/ops/level';
 import { mayCall } from '../../core/ops/routing';
 import { spawnRate } from '../../core/ops/arrivals';
+import { inBothZones, REGION_LEFT } from '../../core/ops/regions';
 import type { OpsSim } from '../../core/ops/sim';
 import { FLOWS, FLOW_INFO, FLOW_OF } from '../../core/ops/flows';
 import { TRAFFIC } from '../../core/ops/traffic';
@@ -352,7 +353,7 @@ export function inspectorPanel(
     ${sim.level.ceilings && node.kind === 'limiter' ? ceilingControl(node, actions) : nothing}
     ${spec.instances ? scalingControl(node, spec.instances[node.level - 1]!, actions) : nothing}
     <dl class="facts">
-      ${facts(node, region).map(
+      ${[...placeOf(sim, node), ...facts(node, region)].map(
         ({ name, value, bad }) =>
           html`<div class=${bad ? 'bad' : ''}>
             <dt>${name}</dt>
@@ -378,6 +379,14 @@ interface Fact {
 }
 
 /** The numbers of a part, as far as they mean something. */
+/** Which building it stands in, on boards where one can lose power. */
+function placeOf(sim: OpsSim, node: OpsNode): Fact[] {
+  if (!sim.level.zones || (node.x < REGION_LEFT && !COMPONENTS[node.kind].zonal)) return [];
+  if (inBothZones(node)) return [{ name: t('Zone'), value: 'A + B' }];
+  const zone = node.kind === 'cdn' || node.kind === 'monitor' ? null : sim.zoneOf(node);
+  return zone ? [{ name: t('Zone'), value: zone }] : [];
+}
+
 function facts(node: OpsNode, region: Region | undefined): Fact[] {
   const { role, hitRate, capacity } = COMPONENTS[node.kind];
   const { hits, misses, served, dropped } = node.stats;

@@ -52,6 +52,9 @@ const CRIPPLED: Record<string, Script> = {
   'preparation for the last wave': { waves: REFERENCE.waves.slice(0, -1) },
 };
 
+const atTheBorder = (step: Step): Step =>
+  step[0] === 'place' && step[4] === 'cdn' ? ['place', 'cdn', 3, 3, 'cdn'] : step;
+
 const lossesOf = (script: Script) =>
   [1, 2, 3, 4, 5].filter((seed) => play(LEVEL, script, { seed }).sim.phase === 'lost').length;
 
@@ -60,6 +63,11 @@ describe('the finale', () => {
     const stars = [1, 2, 3, 4, 5].map((seed) => play(LEVEL, REFERENCE, { seed }).sim.stars().count);
     expect(Math.min(...stars)).toBeGreaterThanOrEqual(2);
     expect(stars.filter((count) => count === 3).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('needs a CDN in Africa, even with the one at home right next to it', () => {
+    const closer = { waves: without('africa', 'cdn').waves.map((wave) => wave.map(atTheBorder)) };
+    expect(lossesOf(closer)).toBeGreaterThanOrEqual(3);
   });
 
   it.each(Object.entries(CRIPPLED))('is usually lost without the %s', (_, script) => {

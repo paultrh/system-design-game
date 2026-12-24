@@ -44,7 +44,7 @@ export const MEDIA: readonly FamousSystem[] = [
     interview: 'video-streaming',
     regions: WORLD,
     parts: {
-      cdn: ['cdn', 4, 3, 3],
+      cdn: ['cdn', 3, 3, 3],
       cdnEurope: ['cdn', 3, 1, 2],
       cdnAsia: ['cdn', 3, 8, 2],
       files: ['storage', 10, 3, 3],
@@ -147,7 +147,7 @@ export const MEDIA: readonly FamousSystem[] = [
     interview: 'video-streaming',
     regions: WORLD,
     parts: {
-      cdn: ['cdn', 4, 4, 3],
+      cdn: ['cdn', 3, 4, 3],
       cdnEurope: ['cdn', 3, 1, 3],
       cdnAsia: ['cdn', 3, 8, 3],
       films: ['storage', 6, 2, 3],
@@ -238,7 +238,7 @@ export const MEDIA: readonly FamousSystem[] = [
       },
     ],
     parts: {
-      cdn: ['cdn', 4, 4, 3],
+      cdn: ['cdn', 3, 4, 3],
       songs: ['storage', 4, 2, 2],
       lb: ['lb', 5, 3, 3],
       app: ['asg', 6, 4, 3, 8],

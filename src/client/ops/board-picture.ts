@@ -3,6 +3,7 @@ import { html, nothing, svg } from 'lit';
 import type { SVGTemplateResult, TemplateResult } from 'lit';
 import type { Scenario } from '../../core/ops/level';
 import type { Build, Drawn, Part } from '../../core/ops/solution';
+import { REGION_LEFT } from '../../core/ops/regions';
 import type { Point } from '../../core/ops/types';
 import { ICONS } from '../ui/icons';
 import { componentColor } from '../ui/theme';
@@ -41,6 +42,8 @@ export function boardPicture(
   const known = new Set(before.links.map(String));
   const px = (cells: number) => cells * CELL;
   const isSplit = level.zones && top < ZONE_LINE - 1 && top + height > ZONE_LINE + 1;
+  // The users stand outside the region, and so outside its zones.
+  const region = Math.max(left, REGION_LEFT - 0.5);
   return html`<div class="plan">
     <svg
       viewBox="${px(left)} ${px(top)} ${px(width)} ${px(height)}"
@@ -50,9 +53,9 @@ export function boardPicture(
     >
       ${
         isSplit
-          ? svg`<path class="plan__zones" d="M${px(left)} ${px(ZONE_LINE)}h${px(width)}" />
-              <text class="plan__zone" x=${px(left) + 8} y=${px(top) + 16}>${t('Zone A')}</text>
-              <text class="plan__zone" x=${px(left) + 8} y=${px(top + height) - 8}>${t('Zone B')}</text>`
+          ? svg`<path class="plan__zones" d="M${px(region)} ${px(top)}v${px(height)}M${px(region)} ${px(ZONE_LINE)}H${px(left + width)}" />
+              <text class="plan__zone" x=${px(region) + 8} y=${px(top) + 16}>${t('Zone A')}</text>
+              <text class="plan__zone" x=${px(region) + 8} y=${px(top + height) - 8}>${t('Zone B')}</text>`
           : nothing
       }
       ${now.arrows.map((arrow) =>

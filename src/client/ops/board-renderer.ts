@@ -3,7 +3,7 @@ import { COMPLAINS, healthOf } from '../../core/ops/advisor';
 import { pathOf } from '../../core/ops/flows';
 import { COMPONENTS, radiusOf, slotsOf } from '../../core/ops/components';
 import type { Region } from '../../core/ops/level';
-import { pingBetween } from '../../core/ops/regions';
+import { inBothZones, pingBetween, REGION_LEFT } from '../../core/ops/regions';
 import type { Duty } from '../../core/ops/routing';
 import type { OpsSim } from '../../core/ops/sim';
 import { arrowsOf, isTape } from '../../core/ops/tape';
@@ -249,6 +249,7 @@ export class BoardRenderer {
     this.arrows = arrowsOf(sim.topology, sim.tapes.values());
     this.drawLinks(sim, view);
     for (const region of sim.regions) this.drawDistance(region);
+    if (sim.level.zones) this.drawHome(sim.regions[0]);
     this.drawDraggedLink(view);
     this.drawRequests(sim, view, alpha);
     for (const node of sim.nodes) this.drawNode(sim, node, view);
@@ -278,22 +279,26 @@ export class BoardRenderer {
 
   private drawZones(sim: OpsSim): void {
     const { ctx, cell } = this;
+    const left = this.originX + cell * REGION_LEFT + SHORE;
+    const right = this.originX + cell * BOARD_COLS - SHORE;
+    this.drawShore(left, this.originY + 10, right - left, cell * BOARD_ROWS - 20);
     for (const [i, zone] of (['A', 'B'] as const).entries()) {
       const dark = sim.outage?.zone === zone;
-      const top = this.originY + (i * cell * BOARD_ROWS) / 2 + 4;
-      const height = (cell * BOARD_ROWS) / 2 - 8;
+      const top = this.originY + (i * cell * BOARD_ROWS) / 2 + (i ? 4 : 16);
+      const height = (cell * BOARD_ROWS) / 2 - 20;
       ctx.beginPath();
-      ctx.roundRect(this.originX + 4, top, cell * BOARD_COLS - 8, height, 16);
+      ctx.roundRect(left + 6, top, right - left - 12, height, 12);
       ctx.fillStyle = dark ? '#16243b2e' : '#ffffff70';
       ctx.fill();
       ctx.font = `700 ${Math.max(12, Math.round(cell * 0.2))}px ${FONT_SANS}`;
       ctx.fillStyle = dark ? THEME.danger : THEME.muted;
       ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
+      // In the outer corners, where fewer arrows pass.
+      ctx.textBaseline = i ? 'bottom' : 'top';
       ctx.fillText(
         dark ? t('Zone {zone}: power lost', { zone }) : t('Zone {zone}', { zone }),
-        this.originX + 18,
-        top + 12,
+        left + 18,
+        i ? top + height - 10 : top + 12,
       );
     }
   }
@@ -301,18 +306,23 @@ export class BoardRenderer {
   /** A piece of another continent. */
   private drawRegion({ area }: Region): void {
     if (!area) return;
-    const { ctx, cell } = this;
+    const { cell } = this;
     const { x, y } = this.toPixels({ x: area.x - 0.5, y: area.y - 0.5 });
-    ctx.beginPath();
-    ctx.roundRect(
+    this.drawShore(
       x + SHORE,
       y + SHORE,
       area.width * cell - SHORE * 2,
       area.height * cell - SHORE * 2,
-      cell * 0.25,
     );
-    ctx.fillStyle = THEME.abroad;
-    ctx.fill();
+    this.ctx.fillStyle = THEME.abroad;
+    this.ctx.fill();
+  }
+
+  /** The outline of a region, near or far. */
+  private drawShore(x: number, y: number, width: number, height: number): void {
+    const { ctx, cell } = this;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, cell * 0.25);
     ctx.setLineDash([cell * 0.12, cell * 0.09]);
     ctx.lineWidth = Math.max(1.5, cell * 0.03);
     ctx.strokeStyle = THEME.muted;
@@ -323,14 +333,25 @@ export class BoardRenderer {
   /** The distance is written on the shore that faces home, over the wires that leave from it. */
   private drawDistance({ name, ping, area }: Region): void {
     if (!area) return;
-    const { ctx, cell } = this;
+    const { cell } = this;
     const facesDown = area.y + area.height / 2 < BOARD_ROWS / 2;
     const edge = facesDown ? area.y + area.height : area.y;
     const { x, y } = this.toPixels({ x: area.x - 0.5, y: edge - 0.5 });
     const shore = facesDown ? y - SHORE : y + SHORE;
-    const left = x + cell * 0.3;
+    this.drawPlace(t('{name}, {ping} ms away', { name, ping }), x + cell * 0.3, shore);
+  }
+
+  /** Your own region, around both zones. */
+  private drawHome(home: Region | undefined): void {
+    const left = this.originX + this.cell * (REGION_LEFT + 0.3);
+    const text = home ? t('Your region: {name}', { name: home.name }) : t('Your region');
+    this.drawPlace(text, left, this.originY + 10);
+  }
+
+  /** The name of a region, written over its outline. */
+  private drawPlace(text: string, left: number, shore: number): void {
+    const { ctx, cell } = this;
     const size = Math.max(11, Math.round(cell * 0.18));
-    const text = t('{name}, {ping} ms away', { name, ping });
     ctx.font = `700 ${size}px ${FONT_SANS}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -524,7 +545,12 @@ export class BoardRenderer {
     } else {
       this.drawLoad(node, x, y, size);
       this.drawBadges(node, x, y, size);
-      this.drawLabel(node, center, size);
+      this.drawLabel(
+        sim.level.zones && inBothZones(node) ? `${node.name} A+B` : node.name,
+        node,
+        center,
+        size,
+      );
       if (duty) this.drawDuty(duty, down, center, size);
     }
     if (showsConnector(sim, node, view)) this.drawConnector(center.x + size / 2, center.y);
@@ -646,7 +672,7 @@ export class BoardRenderer {
     ctx.stroke();
   }
 
-  private drawLabel(node: OpsNode, center: Point, size: number): void {
+  private drawLabel(name: string, node: OpsNode, center: Point, size: number): void {
     const { ctx, cell } = this;
     if (cell < 38) return;
     ctx.font = `600 ${Math.round(cell * 0.165)}px ${FONT_MONO}`;
@@ -655,9 +681,9 @@ export class BoardRenderer {
     const y = center.y + size / 2 + cell * 0.09;
     ctx.lineWidth = 4;
     ctx.strokeStyle = THEME.paper;
-    ctx.strokeText(node.name, center.x, y);
+    ctx.strokeText(name, center.x, y);
     ctx.fillStyle = healthOf(node) === 'down' ? THEME.danger : THEME.muted;
-    ctx.fillText(node.name, center.x, y);
+    ctx.fillText(name, center.x, y);
   }
 
   /** Says which database takes the writes: that changes when one dies. */

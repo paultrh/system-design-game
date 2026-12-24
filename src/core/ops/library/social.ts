@@ -52,7 +52,7 @@ export const SOCIAL: readonly FamousSystem[] = [
     ],
     interview: 'news-feed',
     parts: {
-      cdn: ['cdn', 4, 3, 2],
+      cdn: ['cdn', 3, 3, 2],
       lb: ['lb', 5, 4, 3],
       photos: ['storage', 6, 3, 3],
       web: ['asg', 7, 4, 3, 8],
@@ -149,7 +149,7 @@ export const SOCIAL: readonly FamousSystem[] = [
     ],
     interview: 'news-feed',
     parts: {
-      limiter: ['limiter', 4, 4, 3],
+      limiter: ['limiter', 3, 4, 3],
       lb: ['lb', 5, 3, 3],
       web: ['asg', 6, 2, 3, 8],
       api: ['asg', 5, 5, 3, 8],

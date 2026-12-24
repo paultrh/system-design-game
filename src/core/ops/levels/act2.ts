@@ -130,9 +130,9 @@ export const act2: readonly Level[] = [
     company: 'Moggybank, online banking',
     concept: 'Availability zones, replication and failover',
     story:
-      'Moggybank promises its customers the bank never closes. The data center has other plans: each half of the board is an availability zone, and today both will lose power, one after the other.',
+      'Moggybank promises its customers the bank never closes. The data center has other plans: your region has two availability zones, A and B, and today both will lose power, one after the other.',
     lesson:
-      'An availability zone is a separate building with its own power. Servers, caches and databases live in one zone and die with it. Load balancers, CDNs and storage are spread out by the provider.\n\nPut servers in both zones. For data, link the database to a replica in the other zone: it shares reads, and is promoted if the primary goes dark: its label changes to “now primary”, and it takes the writes. It only works if your servers are linked to it.',
+      'A cloud region is a part of the world, such as Ireland. It has several availability zones: separate buildings, each with its own power, close enough to copy data in a millisecond or two. Your users are outside, on the internet: a power cut in a zone does not touch them.\n\nServers, caches and databases live in one zone and die with it. Load balancers and storage run in every zone of the region, marked “A+B” on the board, and a CDN is outside the region, near the users.\n\nPut servers in both zones. For data, link the database to a replica in the other zone: it shares reads, and is promoted if the primary goes dark: its label changes to “now primary”, and it takes the writes. It only works if your servers are linked to it.',
     roles: {
       lb: 'Sends customers to the servers that still have power. The provider runs it in both buildings.',
       server:

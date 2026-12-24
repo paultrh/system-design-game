@@ -25,6 +25,7 @@ import {
   SLOW_PENALTY,
   entryOf,
   isTooSlow,
+  canStand,
   regionAt,
   wireLength,
 } from './regions';
@@ -296,6 +297,8 @@ export class OpsSim {
     if (!this.level.unlocked.includes(kind)) return fail(t('Not available in this level.'));
     if (!inBoard(x, y)) return fail(t('Outside the board.'));
     if (this.nodeAt(x, y)) return fail(t('This spot is taken.'));
+    const stands = canStand(this.level, kind, { x, y });
+    if (!stands.ok) return stands;
     const { price, label } = COMPONENTS[kind];
     if (this.cash < price)
       return fail(
@@ -461,6 +464,8 @@ export class OpsSim {
     if (this.phase !== 'build') return fail(t('Moving is only possible between waves.'));
     if (!inBoard(x, y)) return fail(t('Outside the board.'));
     if (this.nodeAt(x, y)) return fail(t('This spot is taken.'));
+    const stands = canStand(this.level, node.kind, { x, y });
+    if (!stands.ok) return stands;
     node.x = x;
     node.y = y;
     return OK;
