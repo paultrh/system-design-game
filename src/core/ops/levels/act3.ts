@@ -1,0 +1,321 @@
+import type { Level } from '../level';
+
+const ACT = 'Act III: First office';
+
+export const act3: readonly Level[] = [
+  {
+    id: 'works-on-my-machine',
+    act: ACT,
+    title: 'Works on My Machine',
+    company: 'Shiplog, a tool for developers',
+    concept: 'Observability and incident response',
+    story:
+      'The team ships twelve times a day. Some of those releases contain bugs. A memory leak ends in a crash, an infinite loop makes everything slow, and both spread if you leave them alone.',
+    lesson:
+      'Most outages are not caused by traffic or attackers but by your own changes. Click a bug three times to roll it back. Clicking does not scale, though, so place Monitoring near your servers: it detects bad releases in its range, triggers an automatic rollback, and shortens recovery after a crash. Placement matters, so keep what you watch close together.',
+    roles: {
+      monitor:
+        'Watches the servers around it. When a release misbehaves, it brings back the previous one.',
+      lb: 'Shares users between the servers. It avoids a server that is down, but not one that is only slow and buggy.',
+      server: 'Runs the code that your team ships twelve times a day, bugs included.',
+      db: 'Holds the projects and tickets of your users. A new release does not replace it.',
+    },
+    requests: {
+      read: 'Open a project. It comes from the database.',
+      write: 'Close a ticket. It is saved in the database.',
+    },
+    clue: 'Bugs will always get through. What matters more then: how many there are, or how long each one stays?',
+    tempting: {
+      kind: 'server',
+      why: 'Every server runs the same release, so more servers are more copies of the same bug.',
+    },
+    debrief: [
+      'Google’s SRE teams found that around 70% of outages come from changes to a live system. Small releases and one-click rollback matter more than bigger machines.',
+      'In the game, a bug jumps from server to server. In reality it does not need to: every server runs the same release. That is why teams give a new version to one server first, and watch it. This is called a canary.',
+      'Availability is time between failures against time to repair. Halving the repair time helps exactly as much as halving the failures, and is usually cheaper.',
+      'Good teams watch four golden signals: latency, traffic, errors and saturation.',
+    ],
+    quiz: {
+      question:
+        'Service A fails once a year for 8 hours. Service B fails monthly for 5 minutes. Which has better availability?',
+      options: ['Service A', 'Service B', 'They are equal'],
+      answer: 1,
+      explanation: 'A is down 480 minutes a year, B only 60. Recovering fast beats failing rarely.',
+    },
+    introduces: ['monitor'],
+    // Tempting: more servers, which all run the same bugs.
+    unlocked: ['server', 'db', 'lb', 'monitor'],
+    given: ['db', 'lb'],
+    cash: 400,
+    errorBudget: 54,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 4, y: 4 },
+        { kind: 'server', x: 8, y: 2 },
+        { kind: 'server', x: 8, y: 4 },
+        { kind: 'server', x: 8, y: 6 },
+        { kind: 'db', x: 13, y: 4 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [0, 2],
+        [0, 3],
+        [1, 4],
+        [2, 4],
+        [3, 4],
+      ],
+    },
+    waves: [
+      {
+        name: 'Release 1.1',
+        forecast: 'One bad deploy. Click the bug three times to roll it back.',
+        duration: 28,
+        spawns: [
+          { kind: 'read', rate: 8 },
+          { kind: 'write', rate: 1 },
+        ],
+        incidents: [{ at: 6, type: 'badDeploy', bugs: 1 }],
+        bonus: 200,
+      },
+      {
+        name: 'Release 1.2',
+        forecast: 'Three rough deploys in a row. Clicking alone will not keep up.',
+        duration: 35,
+        spawns: [
+          { kind: 'read', rate: 11 },
+          { kind: 'write', rate: 1.5 },
+        ],
+        incidents: [
+          { at: 5, type: 'badDeploy', bugs: 6 },
+          { at: 14, type: 'badDeploy', bugs: 7 },
+          { at: 23, type: 'badDeploy', bugs: 8 },
+        ],
+        bonus: 350,
+      },
+      {
+        name: 'The big rewrite',
+        forecast: 'Bugs everywhere, on the busiest day so far.',
+        duration: 45,
+        spawns: [
+          { kind: 'read', rate: 15, shape: 'ramp' },
+          { kind: 'write', rate: 2 },
+        ],
+        incidents: [
+          { at: 4, type: 'badDeploy', bugs: 12 },
+          { at: 14, type: 'badDeploy', bugs: 15 },
+          { at: 24, type: 'badDeploy', bugs: 15 },
+          { at: 32, type: 'crash', target: 'server' },
+        ],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'availability', value: 0.99 },
+  },
+  {
+    id: 'black-friday',
+    act: ACT,
+    title: 'Black Friday',
+    company: 'Boxcar, an online store',
+    concept: 'Queues and background workers',
+    story:
+      'At midnight every order in the world lands at once. Caches do not help with writes, and replicas do not either. Last year the database gave up at 00:01.',
+    lesson:
+      'A customer needs to know the order was received, not that every table is up to date. Put a message queue behind the servers: it accepts the order in an instant, and workers write it to the database at a pace the database can take. A spike becomes a longer line, not an outage. The chain is server, queue, worker, database.',
+    roles: {
+      queue:
+        'Accepts each order at once, and keeps it until somebody has time for it. The customer sees “order received”.',
+      worker:
+        'Takes orders out of the queue, and writes them to the database at a pace that it can follow.',
+      lb: 'Shares shoppers between the servers.',
+      server: 'Shows products, checks each order, and passes it on.',
+      db: 'Holds products and orders. It can store about 10 orders per second, and midnight brings far more.',
+    },
+    requests: {
+      read: 'Look at a product. The shopper waits for the answer, which comes from the database.',
+      write: 'Place an order. It must be stored, but not in this very second.',
+    },
+    clue: 'Does the customer need the order to be stored right now, or only to know that it will not be lost?',
+    tempting: {
+      kind: 'replica',
+      why: 'A replica only helps with reads. Every order still goes through the one primary.',
+    },
+    debrief: [
+      'The queue absorbed the difference between how fast orders arrived and how fast you could store them. This is called load levelling.',
+      'The price is eventual consistency: for a few seconds a customer may not see their order in their history. The interface has to be honest about that.',
+      'Failed jobs were retried, so a job can run twice. Workers must be idempotent: processing the same order twice must charge it once.',
+    ],
+    quiz: {
+      question:
+        'Orders arrive faster than workers handle them, all day, every day. What does the queue do?',
+      options: [
+        'It solves the problem permanently',
+        'It grows until it is full, so you need more workers',
+        'It slows customers down automatically',
+      ],
+      answer: 1,
+      explanation:
+        'A queue smooths peaks; it does not create capacity. Watch its depth: a line that only ever grows means you need more consumers.',
+    },
+    introduces: ['queue', 'worker'],
+    // Tempting: a replica, which never takes a write.
+    unlocked: ['server', 'db', 'lb', 'replica', 'queue', 'worker'],
+    given: ['db', 'lb'],
+    cash: 480,
+    errorBudget: 55,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 4, y: 4 },
+        { kind: 'server', x: 7, y: 3, level: 2 },
+        { kind: 'server', x: 7, y: 5, level: 2 },
+        { kind: 'db', x: 15, y: 4 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [0, 2],
+        [1, 3],
+        [2, 3],
+      ],
+    },
+    waves: [
+      {
+        name: 'Window shopping',
+        forecast: 'Browsing, and a few orders.',
+        duration: 25,
+        spawns: [
+          { kind: 'read', rate: 7 },
+          { kind: 'write', rate: 2 },
+        ],
+        bonus: 190,
+      },
+      {
+        name: 'Early access',
+        forecast: 'A sharp burst of orders. Your database can store about 10 per second.',
+        duration: 30,
+        spawns: [
+          { kind: 'read', rate: 7 },
+          { kind: 'write', rate: 22, from: 6, to: 20, shape: 'spike' },
+        ],
+        bonus: 300,
+      },
+      {
+        name: 'Midnight',
+        forecast:
+          'Everyone clicks “Buy” at once. The queue takes the orders, but servers must still receive them.',
+        duration: 40,
+        spawns: [
+          { kind: 'read', rate: 10 },
+          { kind: 'write', rate: 36, from: 5, to: 25, shape: 'spike' },
+          { kind: 'write', rate: 3 },
+        ],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'maxCost', value: 2000 },
+  },
+  {
+    id: 'surge-pricing',
+    act: ACT,
+    title: 'Surge Pricing',
+    company: 'Taxonomy, ride hailing',
+    concept: 'Autoscaling and cost',
+    story:
+      'Nobody rides at 4 a.m.; everybody rides when the bars close. Your investors will not buy rush-hour capacity that sleeps all day long.',
+    lesson:
+      'An autoscaling group adds servers when they get busy and removes them when they are idle, so you pay for what you use.\n\nOn this board a group has one price, and each server that it always keeps after the first is extra.\n\nIt is not magic: new instances take a few seconds to start here, and a minute or more in real life, so a sudden peak outruns it.\n\nBetween two waves it shrinks back. Select it to choose how many servers it always keeps, and how busy it gets before it adds more.\n\nYou need not start over: select your server and press Evolve. It becomes a group in the same place, with the same links, for the difference in price.\n\nAnd whatever sits behind it must cope with the full crowd it can produce.',
+    roles: {
+      asg: 'Runs as many copies of your app as the hour needs: few at 4 a.m., many when the bars close.',
+      server: 'Runs the app on one machine, which you pay for whether anybody rides or not.',
+      lb: 'Shares riders between the servers that are there, including those that have just started.',
+      cache:
+        'Keeps the answers that many riders ask for in memory, such as the prices in each area.',
+      db: 'Holds riders, drivers and trips. It does not grow when the group does.',
+    },
+    requests: {
+      read: 'Look up the price of a ride. Most answers are in the cache.',
+      write: 'Order a ride. It is saved in the database.',
+    },
+    clue: 'A new server needs time to start. When should you ask for it?',
+    tempting: {
+      kind: 'server',
+      why: 'Enough servers for midnight would survive it. They would also do nothing for the rest of the day, and the budget would be gone.',
+    },
+    debrief: [
+      'You matched capacity to demand, which is the economic promise of the cloud. Fixed servers cover the base load; autoscaling covers the peaks.',
+      'Scaling reacts to the past. For known peaks, such as a match or a sale, teams scale up on a schedule before it starts.',
+      'Autoscaled servers can crush a database that does not scale with them. Always ask what the next bottleneck is.',
+    ],
+    quiz: {
+      question:
+        'Your group scales up when CPU passes 95%. Users still see errors at every peak. Best fix?',
+      options: [
+        'Scale up at 99%, to be sure it is needed',
+        'Scale up earlier, around 65%, to cover the boot time',
+        'Remove the upper limit on instances',
+      ],
+      answer: 1,
+      explanation:
+        'New machines arrive a minute or so late. The threshold must leave enough headroom to survive that minute.',
+    },
+    introduces: ['asg'],
+    // Tempting: servers for the peak, idle all day.
+    unlocked: ['server', 'asg', 'db', 'lb', 'cache'],
+    given: ['db', 'lb', 'cache'],
+    cash: 520,
+    errorBudget: 60,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 4, y: 4 },
+        { kind: 'server', x: 8, y: 4 },
+        { kind: 'cache', x: 11, y: 4 },
+        { kind: 'db', x: 14, y: 4 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [1, 3],
+      ],
+      tapes: [{ x: 10, y: 5, from: [1], to: [2, 3] }],
+    },
+    waves: [
+      {
+        name: 'Tuesday',
+        forecast: 'Quiet, with a small evening bump.',
+        duration: 30,
+        spawns: [
+          { kind: 'read', rate: 4 },
+          { kind: 'read', rate: 10, from: 10, to: 28, shape: 'spike' },
+          { kind: 'write', rate: 1 },
+        ],
+        bonus: 220,
+      },
+      {
+        name: 'Friday night',
+        forecast: 'Two peaks with a lull between them.',
+        duration: 45,
+        spawns: [
+          { kind: 'read', rate: 5 },
+          { kind: 'read', rate: 24, from: 4, to: 20, shape: 'spike' },
+          { kind: 'read', rate: 30, from: 26, to: 44, shape: 'spike' },
+          { kind: 'write', rate: 1.5 },
+        ],
+        bonus: 640,
+      },
+      {
+        name: 'New Year’s Eve',
+        forecast: 'Dead calm, and then the whole city wants a ride at midnight.',
+        duration: 50,
+        spawns: [
+          { kind: 'read', rate: 5 },
+          { kind: 'read', rate: 52, from: 15, to: 48, shape: 'spike' },
+          { kind: 'write', rate: 6, from: 15, to: 48, shape: 'spike' },
+        ],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'maxCost', value: 1650 },
+  },
+];

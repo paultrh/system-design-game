@@ -1,0 +1,552 @@
+import type { Level, Region } from '../level';
+
+const ACT = 'Act V: Megacorp';
+
+/** From the Americas, neither of the other two is close enough for files. */
+const WIDE_WORLD: readonly Region[] = [
+  { name: 'Americas', share: 0.4, ping: 0 },
+  { name: 'Africa', share: 0.3, ping: 160, area: { x: 0, y: 0, width: 4, height: 3 } },
+  { name: 'Asia', share: 0.3, ping: 200, area: { x: 0, y: 7, width: 4, height: 3 } },
+];
+
+export const act5: readonly Level[] = [
+  {
+    id: 'shard-happens',
+    act: ACT,
+    title: 'Shard Happens',
+    company: 'Chirrup, a social network',
+    concept: 'Sharding',
+    story:
+      'Everyone is posting, all the time. The queue never empties, because writes never stop. A bigger database buys you a few months, and then there is no bigger one.',
+    lesson:
+      'Queues smooth peaks, but a constant flow of writes needs more write capacity, and only primaries can write. Sharding splits the data by key: each primary owns a slice of the users. A shard router in front sends each request to the owner. Put it where the database was, then connect it to two or more databases.',
+    roles: {
+      shard: 'Knows which database owns which user, and sends each request there.',
+      lb: 'Shares people between the servers of the group.',
+      asg: 'Runs the app. It asks the router, and need not know how many databases there are.',
+      db: 'Holds posts, and can store about 10 per second. With several, each one owns a part of the users.',
+    },
+    requests: {
+      read: 'Open a profile. It lives on one database, and the router knows which.',
+      write: 'Write a post. It goes to the database that owns its author.',
+    },
+    clue: 'Only a primary can write, and this flow never stops. How could you have several primaries without two versions of the truth?',
+    tempting: {
+      kind: 'queue',
+      why: 'A queue smooths a peak. This flow never stops, so the line only gets longer.',
+    },
+    debrief: [
+      'You multiplied write capacity by giving up something: a query that spans all users now has to ask every shard.',
+      'The choice of key is everything. Shard by country and one shard melts; shard by a hash of the user id and the load spreads evenly.',
+      'Sharding is a last resort, because it is hard to undo. Indexes, caching, replicas and a bigger machine come first.',
+    ],
+    quiz: {
+      question:
+        'You shard posts by author. A celebrity with 100 million followers joins. What is the risk?',
+      options: [
+        'A hot shard: one database gets most of the traffic',
+        'Their posts are copied to every shard',
+        'None, sharding balances automatically',
+      ],
+      answer: 0,
+      explanation:
+        'Keys are spread evenly but popularity is not. Social networks treat celebrities as a special case, often with dedicated caching.',
+    },
+    introduces: ['shard'],
+    // Tempting: a queue, which only delays a flow that never stops.
+    unlocked: ['asg', 'db', 'lb', 'queue', 'worker', 'shard'],
+    given: ['asg', 'lb'],
+    cash: 840,
+    errorBudget: 60,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 4, y: 4 },
+        { kind: 'asg', x: 7, y: 4, level: 2, minimum: 3 },
+        { kind: 'db', x: 14, y: 4 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [1, 2],
+      ],
+    },
+    waves: [
+      {
+        name: 'Good morning',
+        forecast: 'A steady stream of posts. One database can take it, with little to spare.',
+        duration: 28,
+        spawns: [
+          { kind: 'read', rate: 3 },
+          { kind: 'write', rate: 5 },
+        ],
+        bonus: 300,
+      },
+      {
+        name: 'Live event',
+        forecast: 'Posts multiply and stay high. This is not a spike you can wait out.',
+        duration: 36,
+        spawns: [
+          { kind: 'read', rate: 6 },
+          { kind: 'write', rate: 20, shape: 'ramp' },
+        ],
+        bonus: 900,
+      },
+      {
+        name: 'World Cup final',
+        forecast: 'The highest sustained write load in the campaign.',
+        duration: 45,
+        spawns: [
+          { kind: 'read', rate: 12, shape: 'ramp' },
+          { kind: 'write', rate: 31 },
+        ],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'maxCost', value: 3550 },
+  },
+  {
+    id: 'hot-key',
+    act: ACT,
+    title: 'The Whole World Follows Her',
+    company: 'Chirrup, the morning after',
+    concept: 'Hot keys',
+    story:
+      'A singer with 100 million followers has posted a photo of her cat. You have two shards, and room for plenty of users. But her post is one record, it lives on one shard, and everybody wants to see the cat.',
+    lesson:
+      'Sharding spreads keys, not popularity. A record lives on one shard, so more shards do not help when everybody asks for the same one.\n\nWhat helps is copies. Put a cache between the servers and the shard router: the popular record is read once from its shard, then answered from memory.\n\nThe better this works, the more you depend on it. If your only cache dies, the whole crowd lands on that one shard at once. Two caches share the work, and either can go.',
+    roles: {
+      cache: 'Keeps a copy of the famous post in memory, so the crowd does not reach its shard.',
+      lb: 'Shares people between the servers of the group.',
+      asg: 'Runs the app, and asks for each post that somebody opens.',
+      shard:
+        'Sends each request to the shard that owns the post. For the cat, that is always the same one.',
+      db: 'Each database holds half of the posts. One of them holds the cat.',
+    },
+    requests: {
+      read: 'Open a post. More and more often, it is the cat.',
+      write: 'Write a post. It goes to the shard that owns its author.',
+    },
+    clue: 'Many records can be spread over many machines. What can you do with a single one?',
+    tempting: {
+      kind: 'db',
+      why: 'A third shard takes other posts. The famous one still lives on a single machine.',
+    },
+    debrief: [
+      'Watch the busiest shard, not the average. Two shards at 50% can mean one at 100% and one at rest.',
+      'Losing a cache at the peak is a classic outage. The database behind it was sized for the few reads that got through, and suddenly it gets them all. Real systems keep several cache copies, and let only one request per key go through to refill them.',
+      'Hot writes are harder, because a cache does not absorb them. The usual answer is to split one counter into many small ones, and to add them up when somebody reads it.',
+    ],
+    quiz: {
+      question: 'One product page gets 60% of all reads. You have four shards. What do you do?',
+      options: [
+        'Double the shards, so that each gets half as much',
+        'Keep copies of that page in several caches',
+        'Move the page to a shard of its own',
+      ],
+      answer: 1,
+      explanation:
+        'One record cannot be divided, only copied. A shard of its own protects the other pages, but it still has to answer 60% of the reads alone.',
+    },
+    introduces: [],
+    revisits: ['cache'],
+    // Tempting: one more shard, for a key that lives on one.
+    unlocked: ['asg', 'db', 'lb', 'cache', 'shard'],
+    given: ['asg', 'lb', 'shard'],
+    cash: 700,
+    errorBudget: 60,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 4, y: 4 },
+        { kind: 'asg', x: 7, y: 4, minimum: 2 },
+        { kind: 'shard', x: 11, y: 4 },
+        { kind: 'db', x: 14, y: 2 },
+        { kind: 'db', x: 14, y: 6 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [2, 4],
+      ],
+    },
+    waves: [
+      {
+        name: 'An ordinary morning',
+        forecast: 'Everybody reads something else. Both shards do half of the work.',
+        duration: 26,
+        spawns: [
+          { kind: 'read', rate: 8 },
+          { kind: 'write', rate: 4 },
+        ],
+        bonus: 390,
+      },
+      {
+        name: 'The cat photo',
+        forecast: 'More than half of all reads ask for the same post.',
+        duration: 36,
+        spawns: [
+          { kind: 'read', rate: 24, shape: 'ramp', hot: 0.6 },
+          { kind: 'write', rate: 5 },
+        ],
+        bonus: 800,
+      },
+      {
+        name: 'The cat has an account',
+        forecast: 'Even more people, still the same post. One of your caches will fail.',
+        duration: 45,
+        spawns: [
+          { kind: 'read', rate: 38, shape: 'ramp', hot: 0.7 },
+          { kind: 'write', rate: 6 },
+        ],
+        incidents: [{ at: 28, type: 'crash', target: 'cache' }],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'maxCost', value: 1500 },
+  },
+  {
+    id: 'two-truths',
+    act: ACT,
+    title: 'Two Versions of the Truth',
+    company: 'Moggybank, now with instant transfers',
+    concept: 'Failover without losing data',
+    story:
+      'Remember the night both zones went dark? The bank stayed open, and then the calls began: “Your app said the money was sent.” It had been, on the machine that died. The copy that took over had never heard of it.',
+    lesson:
+      'A copy is always a little behind. If the primary dies, the copy takes over without the last few seconds, and those customers had already been told “done”.\n\nYou decide what “done” means. Fast: the primary confirms at once, and a failover loses what the copy did not have yet. Safe: the primary waits for a copy before it confirms. Each write takes longer, and when no copy is up, writes are refused.\n\nSo Safe with one copy is only as available as that copy. Give the ledger two copies in different zones: one can go, and the other still confirms. Select the database to find the switch.',
+    roles: {
+      replica: 'A copy of the ledger. It can confirm a transfer, and take over from the primary.',
+      lb: 'Sends customers to the servers that still have power.',
+      asg: 'Runs the banking app. It tells customers “done” as soon as the ledger does.',
+      db: 'The ledger. It decides what “done” means: saved here, or saved here and in a copy.',
+    },
+    requests: {
+      read: 'Check a balance. A copy can answer this too.',
+      write: 'Send money. Once the app has said “done”, it must never be forgotten.',
+    },
+    clue: 'When the app says “done”, how many machines know about the transfer?',
+    tempting: {
+      kind: 'asg',
+      why: 'More servers say “done” to more people. Whether it is true is decided in the database.',
+    },
+    debrief: [
+      'Engineers call this asynchronous and synchronous replication. How much you may lose is a business decision with a name: the recovery point objective. Zero for a ledger, a few seconds for likes.',
+      'Safe with a single copy lost availability and gained no speed: either of the two machines could stop all writes. That is why serious systems keep three copies and wait for a majority, which is called a quorum.',
+      'When the copy takes over, somebody must also make sure that the old primary really stopped. Two primaries that both accept transfers are worse than none.',
+    ],
+    quiz: {
+      question:
+        'Your social network counts likes on a primary with one copy. Which setting do you choose?',
+      options: [
+        'Safe: no like may ever be lost',
+        'Fast: a few lost likes hurt less than slow or refused ones',
+        'It makes no difference',
+      ],
+      answer: 1,
+      explanation:
+        'Safe costs time on every write and refuses them when the copy is away. That is a fair price for money, and a silly one for likes.',
+    },
+    introduces: [],
+    revisits: ['replica'],
+    // Tempting: more servers. No database to buy: a second primary would be a second truth.
+    unlocked: ['asg', 'lb', 'replica'],
+    given: ['lb'],
+    cash: 680,
+    errorBudget: 260,
+    zones: true,
+    copiesLag: true,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 4, y: 4 },
+        { kind: 'asg', x: 7, y: 2 },
+        { kind: 'asg', x: 7, y: 7 },
+        { kind: 'db', x: 12, y: 2, level: 2 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [0, 2],
+        [1, 3],
+        [2, 3],
+      ],
+    },
+    waves: [
+      {
+        name: 'Pay day',
+        forecast:
+          'Transfers and balances, and nothing breaks. Select the database: it has a new switch.',
+        duration: 26,
+        spawns: [
+          { kind: 'write', rate: 5 },
+          { kind: 'read', rate: 4 },
+        ],
+        bonus: 310,
+      },
+      {
+        name: 'Storm over zone B',
+        forecast: 'Zone B, the lower half, goes dark. Who confirms your transfers then?',
+        duration: 36,
+        spawns: [
+          { kind: 'write', rate: 7 },
+          { kind: 'read', rate: 5 },
+        ],
+        incidents: [{ at: 14, type: 'zoneOutage', zone: 'B', duration: 10 }],
+        bonus: 490,
+      },
+      {
+        name: 'Storm over the bank',
+        forecast:
+          'Zone B blinks again, then the zone of the ledger goes dark, at the busiest moment of the month.',
+        duration: 45,
+        spawns: [
+          { kind: 'write', rate: 12, shape: 'ramp' },
+          { kind: 'read', rate: 8, shape: 'ramp' },
+        ],
+        incidents: [
+          { at: 7, type: 'zoneOutage', zone: 'B', duration: 8 },
+          { at: 32, type: 'zoneOutage', zone: 'A', duration: 10 },
+        ],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'availability', value: 0.96 },
+  },
+  {
+    id: 'refresh',
+    act: ACT,
+    title: 'Everybody Presses Refresh',
+    company: 'Tickety-Boo, concert tickets',
+    concept: 'Retry storms and load shedding',
+    story:
+      'Tickets go on sale at ten. At ten past, the rush is over, and the site is still down. Nobody understands why: there are fewer buyers than when the sale opened. But each of them has pressed refresh three times.',
+    lesson:
+      'A person who gets an error tries again, so a system in trouble gets more work, not less. It can stay down long after the rush that broke it. You will not buy enough servers for four seconds a week, so decide who gets in.\n\nIn this level a rate limiter has a ceiling: the number of requests that may be in progress behind it. Beyond that, people get a quick “come back later”, which costs a tenth of a failure, and they do not press refresh.\n\nToo low, and you turn away people you could have served. Too high, and everybody waits until nobody is served. Start with about twice the slots of your servers.',
+    roles: {
+      limiter:
+        'The doorman. It lets in as many fans as you can serve, and asks the others to come back later.',
+      lb: 'Shares the fans between the servers. It never says no.',
+      asg: 'Runs the ticket shop. Each fan holds a place here until the answer is ready.',
+      cache: 'Keeps the concert pages that everybody opens in memory.',
+      db: 'Holds the tickets. When it falls behind, everybody waits.',
+    },
+    requests: {
+      read: 'Open the page of a concert. If there is no answer, people press refresh.',
+      write: 'Buy a ticket. It is saved in the database.',
+    },
+    clue: 'You can serve 60 fans, and 100 are at the door. What happens if you let everybody in?',
+    tempting: {
+      kind: 'asg',
+      why: 'More servers send more work to the same database, which is what everybody is waiting for.',
+    },
+    debrief: [
+      'Engineers call this load shedding. Serving 60 people well and refusing 40 politely beats failing 100.',
+      'A failure that feeds itself after its cause is gone is called a metastable failure. The way out is always the same: less load, until the queue is empty.',
+      'How high should a ceiling be? Requests in progress = requests per second × seconds that each one takes. This is Little’s law. A site that answers 500 per second in 0.2 seconds has 100 in progress. Let in more, and they only wait.',
+      'Clients can help. Wait longer before each new attempt, add some randomness so that they do not all return in the same second, and give up after a few.',
+    ],
+    quiz: {
+      question: 'A short rush broke your site. It is over, and the site is still down. What helps?',
+      options: [
+        'Longer timeouts, so that fewer requests fail',
+        'Let the apps retry faster, to catch the moment when it works',
+        'Turn some users away early until the rest are served again',
+      ],
+      answer: 2,
+      explanation:
+        'Longer timeouts keep machines busy for people who have already left, and faster retries add load. Only less work lets it recover.',
+    },
+    introduces: [],
+    revisits: ['limiter'],
+    // Tempting: more servers, which push more work onto the database.
+    unlocked: ['asg', 'db', 'lb', 'cache', 'limiter'],
+    given: ['asg', 'db', 'lb', 'cache'],
+    cash: 360,
+    errorBudget: 200,
+    retries: 3,
+    ceilings: true,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 5, y: 4 },
+        { kind: 'asg', x: 8, y: 4, level: 2, minimum: 5 },
+        { kind: 'cache', x: 11, y: 5 },
+        { kind: 'db', x: 13, y: 3, level: 2 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [1, 2],
+        [1, 3],
+        [2, 3],
+      ],
+    },
+    waves: [
+      {
+        name: 'A quiet week',
+        forecast:
+          'A few fans, a few tickets. Select the rate limiter once you have one: here it has a ceiling.',
+        duration: 26,
+        spawns: [
+          { kind: 'read', rate: 12 },
+          { kind: 'write', rate: 2 },
+        ],
+        bonus: 180,
+      },
+      {
+        name: 'A band from the nineties',
+        forecast: 'Four seconds of madness when the sale opens, then an ordinary day. In theory.',
+        duration: 40,
+        spawns: [
+          { kind: 'read', rate: 20 },
+          { kind: 'write', rate: 3 },
+          { kind: 'read', rate: 70, from: 10, to: 14 },
+        ],
+        bonus: 800,
+      },
+      {
+        name: 'They add a second night',
+        forecast: 'The same fans, their friends, and everybody who missed the first night.',
+        duration: 48,
+        spawns: [
+          { kind: 'read', rate: 26 },
+          { kind: 'write', rate: 4 },
+          { kind: 'read', rate: 120, from: 12, to: 16 },
+        ],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'maxCost', value: 1700 },
+  },
+  {
+    id: 'prime-time',
+    act: ACT,
+    title: 'Prime Time',
+    company: 'Reelhouse, in 190 countries',
+    concept: 'Everything at once',
+    story:
+      'The season finale drops tonight. Two hundred million people press play, a rival has rented a botnet, a zone is due to fail, and somebody deployed on a Friday.',
+    lesson:
+      'Nothing new here, except that it all happens together. Think in layers: edge first (a CDN per region, rate limiter, firewall), then stateless compute, then caches, then data, with slow work pushed to the background. Ask of each box: what if it is full, and what if it is gone?',
+    roles: {},
+    requests: {
+      stream: 'Watch the finale, a few seconds at a time, on three continents.',
+      page: 'Load posters and scripts. They are the same for everybody.',
+      read: 'Look up an episode, or the minute where you stopped.',
+      write: 'Save the minute where you stopped, to go on later.',
+      upload:
+        'A studio sends a new episode. It is stored, converted, then stored again for the viewers.',
+      flood: 'The rival’s botnet asks for pages without end.',
+      inject: 'Somebody types database commands into the search box.',
+    },
+    clue: 'Take one kind of request at a time. Where is its data, what is the way there, and what if a part on that way dies?',
+    debrief: [
+      'You built what real streaming companies run: an edge that takes most of the traffic, elastic compute, cached and replicated data, and an asynchronous media pipeline.',
+      'Every piece was added because something broke without it. That is the honest way to design systems: start simple, measure, and fix the next bottleneck.',
+      'Nobody reaches 100%. Five nines is about five minutes of downtime a year, and as a rule of thumb each extra nine costs several times more than the one before.',
+    ],
+    quiz: {
+      question:
+        'A new product expects 50 users in its first month. Which architecture do you pick?',
+      options: [
+        'The one from this level, to be ready',
+        'One server and one managed database',
+        'Forty microservices on Kubernetes',
+      ],
+      answer: 1,
+      explanation:
+        'Complexity costs money and speed every day. Design so you can grow, then grow when the numbers ask for it.',
+    },
+    introduces: [],
+    // The exam: all that could help, and no hint about what does.
+    unlocked: [
+      'server',
+      'asg',
+      'db',
+      'lb',
+      'cache',
+      'replica',
+      'cdn',
+      'storage',
+      'waf',
+      'limiter',
+      'queue',
+      'worker',
+      'monitor',
+      'shard',
+      'transcoder',
+    ],
+    cash: 1800,
+    errorBudget: 420,
+    zones: true,
+    regions: WIDE_WORLD,
+    waves: [
+      {
+        name: 'Doors open',
+        forecast:
+          'Every kind of traffic, at a moderate level. You start from an empty board, with users on three continents.',
+        duration: 35,
+        spawns: [
+          { kind: 'stream', rate: 25, shape: 'ramp' },
+          { kind: 'page', rate: 8 },
+          { kind: 'read', rate: 7 },
+          { kind: 'write', rate: 2 },
+          { kind: 'upload', rate: 0.6 },
+          { kind: 'inject', rate: 0.2, from: 15 },
+        ],
+        bonus: 750,
+      },
+      {
+        name: 'The rival strikes',
+        forecast: 'A botnet, and a burglar who hides in the crowd.',
+        duration: 45,
+        spawns: [
+          { kind: 'stream', rate: 90, shape: 'ramp' },
+          { kind: 'read', rate: 12 },
+          { kind: 'write', rate: 4 },
+          { kind: 'upload', rate: 1.5 },
+          { kind: 'flood', rate: 320, from: 8, to: 32, shape: 'spike' },
+          { kind: 'inject', rate: 0.6 },
+        ],
+        bonus: 1380,
+      },
+      {
+        name: 'Friday deploy',
+        forecast: 'A write burst, bugs in production, then zone A goes dark.',
+        duration: 45,
+        spawns: [
+          { kind: 'stream', rate: 120 },
+          { kind: 'read', rate: 16 },
+          { kind: 'write', rate: 34, from: 5, to: 25, shape: 'spike' },
+          { kind: 'write', rate: 2 },
+          { kind: 'upload', rate: 2 },
+        ],
+        incidents: [
+          { at: 10, type: 'badDeploy', bugs: 3 },
+          { at: 28, type: 'zoneOutage', zone: 'A', duration: 10 },
+        ],
+        bonus: 3270,
+      },
+      {
+        name: 'The finale',
+        forecast:
+          'Twice as much of everything, and half of all lookups ask for the same episode. What you have now will not be enough.',
+        duration: 55,
+        spawns: [
+          { kind: 'stream', rate: 360, shape: 'ramp' },
+          { kind: 'page', rate: 10 },
+          { kind: 'read', rate: 44, shape: 'ramp', hot: 0.5, cold: 0.35 },
+          { kind: 'write', rate: 26, shape: 'ramp' },
+          { kind: 'upload', rate: 7, shape: 'spike' },
+          { kind: 'flood', rate: 400, from: 20, to: 45, shape: 'spike' },
+          { kind: 'inject', rate: 1.2 },
+        ],
+        incidents: [
+          { at: 12, type: 'badDeploy', bugs: 3 },
+          { at: 22, type: 'zoneOutage', zone: 'A', duration: 24 },
+        ],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'maxCost', value: 7500 },
+  },
+];

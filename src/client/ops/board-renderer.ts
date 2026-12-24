@@ -1,0 +1,892 @@
+import { percentage, t } from '../../core/shared/i18n';
+import { COMPLAINS, healthOf } from '../../core/ops/advisor';
+import { pathOf } from '../../core/ops/flows';
+import { COMPONENTS, radiusOf, slotsOf } from '../../core/ops/components';
+import type { Region } from '../../core/ops/level';
+import { pingBetween } from '../../core/ops/regions';
+import type { Duty } from '../../core/ops/routing';
+import type { OpsSim } from '../../core/ops/sim';
+import { arrowsOf, isTape } from '../../core/ops/tape';
+import type { Arrow, Tape } from '../../core/ops/tape';
+import { BOARD_COLS, BOARD_ROWS } from '../../core/ops/types';
+import type {
+  ComponentKind,
+  FailReason,
+  NodeId,
+  OpsEvent,
+  OpsNode,
+  Request,
+  TrafficKind,
+  Point,
+} from '../../core/ops/types';
+import { drawIcon } from '../ui/icons';
+import { REDUCED_MOTION } from '../ui/device';
+import {
+  FONT_MONO,
+  FONT_SANS,
+  THEME,
+  componentColor,
+  healthColor,
+  trafficColor,
+} from '../ui/theme';
+import { traceShape } from './request-shapes';
+import { crossing, distanceToWire, pointAlong, wireCurve, wirePoints } from './wires';
+
+/** What the player is currently doing, as far as drawing is concerned. */
+export interface BoardView {
+  hoverCell: Point | null;
+  selectedNode: NodeId | null;
+  /** The links of the selected arrow. */
+  selectedLinks: readonly number[];
+  placing: ComponentKind | null;
+  /** Traffic whose path is lit up. */
+  traced: TrafficKind | null;
+  placementOk: boolean;
+  /** Link being dragged from a node to the pointer, in cell coordinates. */
+  dragging: { from: NodeId | null; start: Point; to: Point; valid: Set<NodeId> } | null;
+  /** The strip of tape being pulled, and the links it would hold. */
+  taping: { from: Point; to: Point; links: readonly number[] } | null;
+  selectedTape: number | null;
+  /** The component under the pointer. */
+  hoverNode: NodeId | null;
+  /** The square chosen with the keyboard. */
+  cursor: Point | null;
+}
+
+interface Effect {
+  kind: 'text' | 'ring' | 'cross';
+  x: number;
+  y: number;
+  born: number;
+  life: number;
+  color: string;
+  text?: string;
+}
+
+const NODE_SIZE = 0.74;
+const CORNER = 0.17;
+/** Pixels between a region's outline and the cells next to it. */
+const SHORE = 3;
+const REQUEST_SIZE = 0.075;
+const CONNECTOR_SIZE = 0.09;
+/** In cells. */
+export const TAPE_STRIP = { width: 0.24, height: 0.66 };
+const DUTY_TEXT: Record<Duty, string> = {
+  primary: t('reads + writes'),
+  copy: t('reads only'),
+  promoted: t('now primary'),
+};
+const REASON_LABEL: Record<FailReason, string> = {
+  timeout: t('504 timeout'),
+  overload: t('503 full'),
+  down: t('502 down'),
+  noroute: t('404 no route'),
+  crash: t('500 crash'),
+  unfinished: t('never done'),
+  lost: t('lost'),
+  refused: t('come back later'),
+};
+
+/** The dot on a component's edge, from which connections are drawn. */
+export function connectorOf(node: OpsNode): Point {
+  return { x: node.x + NODE_SIZE / 2, y: node.y };
+}
+
+/** The dot of a tape, from which one arrow serves everything on it. */
+export function tapeConnectorOf({ x, y }: Point): Point {
+  return { x: x + 0.27, y };
+}
+
+/** Both ends of an arrow, in cells. */
+const wireOf = ({ from, to }: Arrow): Point[] => wirePoints(from, to);
+
+/** Dots appear when they are useful: under the pointer, on the selection, on loose parts. */
+export function showsConnector(sim: OpsSim, node: OpsNode, view: BoardView): boolean {
+  if (node.kind === 'monitor' || view.placing) return false;
+  if (view.dragging) return view.dragging.from === node.id;
+  if (view.hoverNode === node.id || view.selectedNode === node.id) return true;
+  return ![...sim.topology.links.values()].some((l) => l.from === node.id || l.to === node.id);
+}
+
+export class BoardRenderer {
+  private readonly ctx: CanvasRenderingContext2D;
+  private cell = 60;
+  private originX = 0;
+  private originY = 0;
+  private width = 0;
+  private height = 0;
+  private effects: Effect[] = [];
+  private arrows: Arrow[] = [];
+  private readonly lastFailText = new Map<NodeId, number>();
+  private readonly lastBlockRing = new Map<NodeId, number>();
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D is not available');
+    this.ctx = ctx;
+  }
+
+  resize(): void {
+    const { clientWidth, clientHeight } = this.canvas;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    this.width = clientWidth;
+    this.height = clientHeight;
+    this.canvas.width = Math.round(clientWidth * ratio);
+    this.canvas.height = Math.round(clientHeight * ratio);
+    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.cell = Math.min(clientWidth / BOARD_COLS, clientHeight / BOARD_ROWS);
+    this.originX = (clientWidth - this.cell * BOARD_COLS) / 2;
+    this.originY = (clientHeight - this.cell * BOARD_ROWS) / 2;
+  }
+
+  /** Pixel position to fractional cell coordinates, where node centres are integers. */
+  toBoard(px: number, py: number): Point {
+    return {
+      x: (px - this.originX) / this.cell - 0.5,
+      y: (py - this.originY) / this.cell - 0.5,
+    };
+  }
+
+  toPixels(p: Point): Point {
+    return {
+      x: this.originX + (p.x + 0.5) * this.cell,
+      y: this.originY + (p.y + 0.5) * this.cell,
+    };
+  }
+
+  /** The arrow under this point. */
+  arrowAt(sim: OpsSim, p: Point): Arrow | null {
+    let best: Arrow | null = null;
+    let bestDistance = 0.18;
+    for (const arrow of arrowsOf(sim.topology, sim.tapes.values())) {
+      const d = distanceToWire(p, wireOf(arrow));
+      if (d < bestDistance) {
+        best = arrow;
+        bestDistance = d;
+      }
+    }
+    return best;
+  }
+
+  /** The arrows that a strip of tape from `a` to `b` would hold, and the middle of them. */
+  arrowsAcross(sim: OpsSim, a: Point, b: Point): { links: number[]; at: Point } {
+    const links: number[] = [];
+    const points: Point[] = [];
+    for (const arrow of arrowsOf(sim.topology, sim.tapes.values())) {
+      const point = crossing(a, b, wireOf(arrow));
+      if (!point) continue;
+      points.push(point);
+      links.push(...arrow.links.map(({ id }) => id));
+    }
+    return { links, at: middleOf(points) };
+  }
+
+  /** Turns simulation events into short-lived effects. */
+  addEvents(sim: OpsSim, events: readonly OpsEvent[]): void {
+    const now = performance.now();
+    for (const event of events) {
+      if (!('nodeId' in event)) continue;
+      const node = sim.topology.nodes.get(event.nodeId);
+      if (!node) continue;
+      const at = { x: node.x, y: node.y, born: now };
+      switch (event.type) {
+        case 'fail': {
+          this.effects.push({
+            ...at,
+            kind: 'cross',
+            life: 500,
+            color: trafficColor(event.kind),
+          });
+          // One label at a time per node: a pile of them is unreadable.
+          if (isDue(this.lastFailText, node.id, now, 700))
+            this.text(at, REASON_LABEL[event.reason], THEME.danger);
+          break;
+        }
+        case 'slow':
+          // A CDN always misses a few files. Only a region that suffers is worth a word.
+          if (node.slow >= COMPLAINS && isDue(this.lastFailText, node.id, now, 900))
+            this.text(at, t('too slow'), THEME.danger);
+          break;
+        case 'retry':
+          this.effects.push({ ...at, kind: 'ring', life: 300, color: THEME.accent });
+          break;
+        case 'blocked':
+          // A flood blocks dozens per second: one ring now and then says it all.
+          if (isDue(this.lastBlockRing, node.id, now, 180))
+            this.effects.push({ ...at, kind: 'ring', life: 260, color: THEME.ok });
+          break;
+        case 'breach':
+          this.effects.push({ ...at, kind: 'ring', life: 900, color: THEME.danger });
+          this.text(at, t('DATA BREACH'), THEME.danger, 1600);
+          break;
+        case 'crash':
+          this.effects.push({ ...at, kind: 'ring', life: 700, color: THEME.danger });
+          break;
+        case 'recover':
+          this.text(at, t('back up'), THEME.ok);
+          break;
+        case 'squash':
+          this.effects.push({ ...at, kind: 'ring', life: 220, color: THEME.ink });
+          if (event.done) this.text(at, t('rolled back'), THEME.ok);
+          break;
+        case 'scale':
+          this.text(at, `×${event.instances}`, THEME.ink);
+          break;
+      }
+    }
+  }
+
+  private text(at: Point & { born: number }, text: string, color: string, life = 1000): void {
+    this.effects.push({ ...at, kind: 'text', life, color, text });
+  }
+
+  /** `alpha` is the fraction of a tick elapsed since the last simulation step. */
+  draw(sim: OpsSim, view: BoardView, alpha: number): void {
+    const { ctx } = this;
+    ctx.clearRect(0, 0, this.width, this.height);
+    this.drawGrid(sim);
+    this.drawRanges(sim, view);
+    this.arrows = arrowsOf(sim.topology, sim.tapes.values());
+    this.drawLinks(sim, view);
+    for (const region of sim.regions) this.drawDistance(region);
+    this.drawDraggedLink(view);
+    this.drawRequests(sim, view, alpha);
+    for (const node of sim.nodes) this.drawNode(sim, node, view);
+    for (const tape of sim.tapes.values()) this.drawTape(tape, view);
+    if (view.taping) this.drawTapeInHand(view.taping);
+    this.drawGhost(view);
+    if (view.cursor) this.drawCursor(view.cursor);
+    this.drawEffects();
+  }
+
+  // ------------------------------------------------------------- background
+
+  private drawGrid(sim: OpsSim): void {
+    const { ctx, cell } = this;
+    if (sim.level.zones) this.drawZones(sim);
+    for (const region of sim.regions) this.drawRegion(region);
+    ctx.fillStyle = THEME.grid;
+    for (let y = 0; y < BOARD_ROWS; y++) {
+      for (let x = 0; x < BOARD_COLS; x++) {
+        const p = this.toPixels({ x, y });
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1.5, cell * 0.035), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  private drawZones(sim: OpsSim): void {
+    const { ctx, cell } = this;
+    for (const [i, zone] of (['A', 'B'] as const).entries()) {
+      const dark = sim.outage?.zone === zone;
+      const top = this.originY + (i * cell * BOARD_ROWS) / 2 + 4;
+      const height = (cell * BOARD_ROWS) / 2 - 8;
+      ctx.beginPath();
+      ctx.roundRect(this.originX + 4, top, cell * BOARD_COLS - 8, height, 16);
+      ctx.fillStyle = dark ? '#16243b2e' : '#ffffff70';
+      ctx.fill();
+      ctx.font = `700 ${Math.max(12, Math.round(cell * 0.2))}px ${FONT_SANS}`;
+      ctx.fillStyle = dark ? THEME.danger : THEME.muted;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(
+        dark ? t('Zone {zone}: power lost', { zone }) : t('Zone {zone}', { zone }),
+        this.originX + 18,
+        top + 12,
+      );
+    }
+  }
+
+  /** A piece of another continent. */
+  private drawRegion({ area }: Region): void {
+    if (!area) return;
+    const { ctx, cell } = this;
+    const { x, y } = this.toPixels({ x: area.x - 0.5, y: area.y - 0.5 });
+    ctx.beginPath();
+    ctx.roundRect(
+      x + SHORE,
+      y + SHORE,
+      area.width * cell - SHORE * 2,
+      area.height * cell - SHORE * 2,
+      cell * 0.25,
+    );
+    ctx.fillStyle = THEME.abroad;
+    ctx.fill();
+    ctx.setLineDash([cell * 0.12, cell * 0.09]);
+    ctx.lineWidth = Math.max(1.5, cell * 0.03);
+    ctx.strokeStyle = THEME.muted;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  /** The distance is written on the shore that faces home, over the wires that leave from it. */
+  private drawDistance({ name, ping, area }: Region): void {
+    if (!area) return;
+    const { ctx, cell } = this;
+    const facesDown = area.y + area.height / 2 < BOARD_ROWS / 2;
+    const edge = facesDown ? area.y + area.height : area.y;
+    const { x, y } = this.toPixels({ x: area.x - 0.5, y: edge - 0.5 });
+    const shore = facesDown ? y - SHORE : y + SHORE;
+    const left = x + cell * 0.3;
+    const size = Math.max(11, Math.round(cell * 0.18));
+    const text = t('{name}, {ping} ms away', { name, ping });
+    ctx.font = `700 ${size}px ${FONT_SANS}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.beginPath();
+    ctx.roundRect(left - 6, shore - size * 0.75, ctx.measureText(text).width + 12, size * 1.5, 4);
+    ctx.fillStyle = THEME.paper;
+    ctx.fill();
+    ctx.fillStyle = THEME.ink;
+    ctx.fillText(text, left, shore + 1);
+  }
+
+  private drawRanges(sim: OpsSim, view: BoardView): void {
+    const circles: (Point & { radius: number })[] = [];
+    if (view.placing === 'monitor' && view.hoverCell) {
+      circles.push({ ...view.hoverCell, radius: COMPONENTS.monitor.radius ?? 0 });
+    }
+    for (const node of sim.nodes) {
+      if (node.kind !== 'monitor') continue;
+      if (view.placing === 'monitor' || view.selectedNode === node.id || sim.bugs.size > 0) {
+        circles.push({ x: node.x, y: node.y, radius: radiusOf(node) });
+      }
+    }
+    for (const circle of circles) {
+      const p = this.toPixels(circle);
+      this.ctx.beginPath();
+      this.ctx.arc(p.x, p.y, circle.radius * this.cell, 0, Math.PI * 2);
+      this.ctx.fillStyle = '#2466d112';
+      this.ctx.fill();
+      this.ctx.setLineDash([6, 6]);
+      this.ctx.strokeStyle = '#2466d166';
+      this.ctx.lineWidth = 1.5;
+      this.ctx.stroke();
+      this.ctx.setLineDash([]);
+    }
+  }
+
+  // ------------------------------------------------------------------ links
+
+  private drawLinks(sim: OpsSim, view: BoardView): void {
+    const { traced } = view;
+    const path = traced && pathOf(sim.topology, sim.sources, traced);
+    for (const arrow of this.arrows) {
+      const { links } = arrow;
+      const selected =
+        links.some(
+          ({ id, from, to }) =>
+            view.selectedLinks.includes(id) ||
+            view.taping?.links.includes(id) ||
+            view.selectedNode === from ||
+            view.selectedNode === to,
+        ) || [arrow.from, arrow.to].some((end) => isTape(end) && end.id === view.selectedTape);
+      const { nodes } = sim.topology;
+      const { from, to } = arrow;
+      const [first] = links;
+      // Wires carry every kind of traffic, so only a traced path has a colour.
+      const ocean = pingBetween(sim.regions, nodes.get(first!.from)!, nodes.get(first!.to)!) > 0;
+      if (!path) this.strokeWire(from, to, THEME.wire, selected, ocean);
+      else if (links.some(({ id }) => path.has(id)))
+        this.strokeWire(from, to, trafficColor(traced), true, ocean);
+      else this.strokeWire(from, to, THEME.grid, false, ocean);
+    }
+  }
+
+  /** Wires that cross an ocean are dashed: the same length on screen, but a longer trip. */
+  private strokeWire(a: Point, b: Point, color: string, strong: boolean, ocean = false): void {
+    const { ctx, cell } = this;
+    const points = wireCurve(a, b).map((p) => this.toPixels(p));
+    ctx.beginPath();
+    for (const p of points) ctx.lineTo(p.x, p.y);
+    ctx.lineWidth = Math.max(3, cell * 0.1);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = THEME.paper;
+    ctx.stroke();
+    ctx.lineWidth = Math.max(2, cell * (strong ? 0.1 : 0.065));
+    ctx.strokeStyle = color + (strong ? 'cc' : '6e');
+    if (ocean) ctx.setLineDash([cell * 0.02, cell * 0.17]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    this.drawArrow(points, color);
+  }
+
+  private drawArrow(points: Point[], color: string): void {
+    const { ctx, cell } = this;
+    const tip = pointAlong(points, 0.54);
+    const tail = pointAlong(points, 0.5);
+    const angle = Math.atan2(tip.y - tail.y, tip.x - tail.x);
+    const size = cell * 0.1;
+    ctx.save();
+    ctx.translate(tip.x, tip.y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.8, size);
+    ctx.lineTo(-size * 0.8, -size);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawDraggedLink(view: BoardView): void {
+    if (!view.dragging) return;
+    this.strokeWire(view.dragging.start, view.dragging.to, THEME.ink, true);
+  }
+
+  // --------------------------------------------------------------- requests
+
+  private drawRequests(sim: OpsSim, view: BoardView, alpha: number): void {
+    // Requests follow the arrow that is drawn, which may stand for many links.
+    const wires = new Map<string, Point[]>();
+    for (const arrow of this.arrows) {
+      const curve = wireCurve(arrow.from, arrow.to);
+      for (const { from, to } of arrow.links) {
+        const key = `${from}>${to}`;
+        const other = wires.get(key);
+        // A taped link has two halves, and they come in any order.
+        if (!other) wires.set(key, curve);
+        else wires.set(key, isTape(arrow.from) ? [...other, ...curve] : [...curve, ...other]);
+      }
+    }
+    for (const request of sim.requests.values()) {
+      if (request.phase !== 'travel') continue;
+      const { nodes } = sim.topology;
+      const [a, b] = [nodes.get(request.from), nodes.get(request.to)];
+      if (!a || !b) continue;
+      const wire =
+        wires.get(`${a.id}>${b.id}`) ??
+        wires.get(`${b.id}>${a.id}`)?.toReversed() ??
+        wireCurve(a, b);
+      const progress = Math.min(1, (request.progress + alpha * 0.9) / request.length);
+      const p = pointAlong(wire, progress);
+      this.ctx.globalAlpha = view.traced && view.traced !== request.kind ? 0.15 : 1;
+      this.drawRequest(request, p);
+    }
+    this.ctx.globalAlpha = 1;
+  }
+
+  private drawRequest(request: Request, at: Point): void {
+    const { ctx } = this;
+    const p = this.toPixels(at);
+    const size = this.cell * REQUEST_SIZE;
+    ctx.beginPath();
+    traceShape(ctx, request.kind, p.x, p.y, size);
+    if (request.returning) {
+      ctx.fillStyle = THEME.panel;
+      ctx.fill();
+      ctx.strokeStyle = trafficColor(request.kind);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = trafficColor(request.kind);
+      ctx.fill();
+      ctx.strokeStyle = THEME.panel;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  // ------------------------------------------------------------------ nodes
+
+  private drawNode(sim: OpsSim, node: OpsNode, view: BoardView): void {
+    const { ctx, cell } = this;
+    const center = this.toPixels(node);
+    const size = cell * NODE_SIZE;
+    const down = node.downTicks > 0;
+    const { dragging } = view;
+    const dimmed = dragging !== null && dragging.from !== node.id && !dragging.valid.has(node.id);
+
+    ctx.save();
+    if (dimmed) ctx.globalAlpha = 0.3;
+    if (!REDUCED_MOTION && node.strain > 50 && !down) {
+      center.x += Math.sin(performance.now() / 22) * (node.strain / 100) * 2.5;
+    }
+    const x = center.x - size / 2;
+    const y = center.y - size / 2;
+
+    if (view.selectedNode === node.id || dragging?.valid.has(node.id)) {
+      ctx.beginPath();
+      ctx.roundRect(x - 6, y - 6, size + 12, size + 12, cell * CORNER + 6);
+      ctx.fillStyle = dragging ? '#1a9c7440' : '#f5b70080';
+      ctx.fill();
+    }
+
+    this.drawStack(node, x, y, size);
+    const duty = sim.topology.duty(node);
+    this.drawBody(node, duty, x, y, size);
+
+    if (node.kind === 'internet') {
+      if (sim.sources.length > 1) this.drawUsers(sim, node, center, size);
+    } else {
+      this.drawLoad(node, x, y, size);
+      this.drawBadges(node, x, y, size);
+      this.drawLabel(node, center, size);
+      if (duty) this.drawDuty(duty, down, center, size);
+    }
+    if (showsConnector(sim, node, view)) this.drawConnector(center.x + size / 2, center.y);
+    this.drawBugs(sim, node, center, size);
+    ctx.restore();
+  }
+
+  /** The tile and its icon. */
+  private drawBody(node: OpsNode, duty: Duty | null, x: number, y: number, size: number): void {
+    const { ctx, cell } = this;
+    const down = node.downTicks > 0;
+    const isInternet = node.kind === 'internet';
+    ctx.beginPath();
+    ctx.roundRect(x, y, size, size, cell * CORNER);
+    ctx.fillStyle = isInternet ? THEME.ink : down ? '#c9d3db' : THEME.panel;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, cell * 0.035);
+    ctx.strokeStyle = down ? THEME.danger : THEME.ink;
+    ctx.stroke();
+    if (duty === 'promoted') this.drawPromotion(x, y, size);
+    ctx.strokeStyle = isInternet ? THEME.panel : down ? THEME.muted : componentColor(node.kind);
+    // A promoted copy is the database now, so it looks like one.
+    const look = duty === 'promoted' ? 'db' : node.kind;
+    drawIcon(ctx, look, x + size / 2, y + size / 2, size * 0.56);
+  }
+
+  private drawConnector(x: number, y: number): void {
+    const { ctx, cell } = this;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(5, cell * CONNECTOR_SIZE), 0, Math.PI * 2);
+    ctx.fillStyle = THEME.accent;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, cell * 0.03);
+    ctx.strokeStyle = THEME.ink;
+    ctx.stroke();
+  }
+
+  /** Extra cards behind an autoscaling group, one per running instance. */
+  private drawStack(node: OpsNode, x: number, y: number, size: number): void {
+    const { ctx, cell } = this;
+    for (let i = Math.min(3, node.instances - 1); i > 0; i--) {
+      ctx.beginPath();
+      ctx.roundRect(x + i * 4, y - i * 4, size, size, cell * CORNER);
+      ctx.fillStyle = THEME.panel;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = THEME.ink;
+      ctx.stroke();
+    }
+  }
+
+  /** The outline fills clockwise with load: green, amber, then red. */
+  private drawLoad(node: OpsNode, x: number, y: number, size: number): void {
+    if (node.downTicks > 0) return;
+    const load = COMPONENTS[node.kind].role === 'queue' ? queueFill(node) : node.load;
+    if (load < 0.03 || slotsOf(node) === 0) return;
+    const { ctx, cell } = this;
+    const radius = cell * CORNER;
+    const perimeter = 4 * (size - 2 * radius) + 2 * Math.PI * radius;
+    ctx.beginPath();
+    ctx.roundRect(x, y, size, size, radius);
+    ctx.setLineDash([perimeter * Math.min(1, load), perimeter]);
+    ctx.lineWidth = Math.max(3, cell * 0.075);
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = healthColor(load);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  private drawBadges(node: OpsNode, x: number, y: number, size: number): void {
+    const { ctx, cell } = this;
+    if (node.level > 1) {
+      for (let i = 0; i < node.level; i++) {
+        ctx.beginPath();
+        ctx.arc(x + size * (0.5 + (i - (node.level - 1) / 2) * 0.17), y + size, cell * 0.045, 0, 7);
+        ctx.fillStyle = THEME.accent;
+        ctx.fill();
+        ctx.strokeStyle = THEME.ink;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+    let badge = '';
+    if (node.downTicks > 0) badge = `${Math.ceil(node.downTicks / 20)}s`;
+    else if (COMPONENTS[node.kind].instances) badge = `×${node.instances}`;
+    else if (node.jobs.length > 0) badge = String(node.jobs.length);
+    else if (node.waiting.length > 0) badge = `+${node.waiting.length}`;
+    if (node.safe) this.drawSafe(x, y);
+    if (!badge) return;
+    ctx.font = `700 ${Math.round(cell * 0.18)}px ${FONT_MONO}`;
+    const width = ctx.measureText(badge).width + cell * 0.14;
+    const height = cell * 0.25;
+    const left = x + size - width * 0.6;
+    ctx.beginPath();
+    ctx.roundRect(left, y - height * 0.5, width, height, height / 2);
+    ctx.fillStyle = node.downTicks > 0 ? THEME.danger : THEME.ink;
+    ctx.fill();
+    ctx.fillStyle = THEME.panel;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badge, left + width / 2, y + 1);
+  }
+
+  /** A padlock on databases that wait for a copy before they confirm a write. */
+  private drawSafe(x: number, y: number): void {
+    const { ctx, cell } = this;
+    const radius = cell * 0.13;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 7);
+    ctx.fillStyle = THEME.ink;
+    ctx.fill();
+    const w = radius * 0.95;
+    ctx.fillStyle = THEME.panel;
+    ctx.fillRect(x - w / 2, y - radius * 0.1, w, radius * 0.65);
+    ctx.beginPath();
+    ctx.arc(x, y - radius * 0.1, radius * 0.3, Math.PI, 0);
+    ctx.strokeStyle = THEME.panel;
+    ctx.lineWidth = Math.max(1, radius * 0.18);
+    ctx.stroke();
+  }
+
+  private drawLabel(node: OpsNode, center: Point, size: number): void {
+    const { ctx, cell } = this;
+    if (cell < 38) return;
+    ctx.font = `600 ${Math.round(cell * 0.165)}px ${FONT_MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const y = center.y + size / 2 + cell * 0.09;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = THEME.paper;
+    ctx.strokeText(node.name, center.x, y);
+    ctx.fillStyle = healthOf(node) === 'down' ? THEME.danger : THEME.muted;
+    ctx.fillText(node.name, center.x, y);
+  }
+
+  /** Says which database takes the writes: that changes when one dies. */
+  private drawDuty(duty: Duty, down: boolean, center: Point, size: number): void {
+    const { ctx, cell } = this;
+    if (cell < 38) return;
+    const text = down ? t('down') : DUTY_TEXT[duty];
+    const promoted = duty === 'promoted' && !down;
+    ctx.font = `700 ${Math.round(cell * 0.165)}px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const y = center.y + size / 2 + cell * 0.37;
+    const width = ctx.measureText(text).width + cell * 0.16;
+    const height = cell * 0.23;
+    ctx.beginPath();
+    ctx.roundRect(center.x - width / 2, y - height / 2, width, height, height / 2);
+    ctx.fillStyle = promoted ? THEME.accent : THEME.paper;
+    ctx.fill();
+    ctx.fillStyle = down ? THEME.danger : duty === 'copy' ? THEME.muted : THEME.ink;
+    ctx.fillText(text, center.x, y + 1);
+  }
+
+  private drawPromotion(x: number, y: number, size: number): void {
+    const { ctx, cell } = this;
+    const beat = REDUCED_MOTION ? 0.5 : (Math.sin(performance.now() / 220) + 1) / 2;
+    const gap = cell * (0.07 + 0.05 * beat);
+    ctx.beginPath();
+    ctx.roundRect(x - gap, y - gap, size + gap * 2, size + gap * 2, cell * CORNER + gap);
+    ctx.lineWidth = Math.max(3, cell * 0.06);
+    ctx.strokeStyle = THEME.accent;
+    ctx.stroke();
+  }
+
+  /** Who comes in here, and whether they are happy with the wait. */
+  private drawUsers(sim: OpsSim, node: OpsNode, center: Point, size: number): void {
+    const { ctx, cell } = this;
+    const share = sim.regions[sim.sources.indexOf(node)]?.share ?? 0;
+    const late = node.slow > COMPLAINS;
+    const label = late
+      ? t('{share} too slow', { share: percentage(node.slow) })
+      : `${node.name} ${percentage(share)}`;
+    ctx.font = `700 ${Math.max(11, Math.round(cell * 0.18))}px ${FONT_SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const y = center.y + size / 2 + cell * 0.08;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = THEME.paper;
+    ctx.strokeText(label, center.x, y);
+    ctx.fillStyle = late ? THEME.danger : THEME.ink;
+    ctx.fillText(label, center.x, y);
+    if (!late) return;
+    ctx.beginPath();
+    ctx.roundRect(center.x - size / 2, center.y - size / 2, size, size, cell * CORNER);
+    ctx.lineWidth = Math.max(3, cell * 0.06);
+    ctx.strokeStyle = THEME.danger;
+    ctx.stroke();
+  }
+
+  private drawBugs(sim: OpsSim, node: OpsNode, center: Point, size: number): void {
+    const { ctx } = this;
+    let i = 0;
+    for (const bug of sim.bugs.values()) {
+      if (bug.nodeId !== node.id) continue;
+      const wiggle = REDUCED_MOTION ? 0 : performance.now() / 300 + bug.id;
+      const x = center.x - size * 0.32 + i * size * 0.36 + Math.sin(wiggle) * size * 0.08;
+      const y = center.y - size * 0.34 + Math.cos(wiggle * 1.3) * size * 0.06;
+      ctx.beginPath();
+      ctx.arc(x, y, size * 0.24, 0, Math.PI * 2);
+      ctx.fillStyle = THEME.danger;
+      ctx.fill();
+      ctx.strokeStyle = THEME.panel;
+      drawIcon(ctx, 'bug', x, y, size * 0.32);
+      for (let hp = 0; hp < bug.hp; hp++) {
+        ctx.beginPath();
+        ctx.arc(x + (hp - (bug.hp - 1) / 2) * size * 0.12, y - size * 0.31, size * 0.045, 0, 7);
+        ctx.fillStyle = THEME.danger;
+        ctx.fill();
+      }
+      i++;
+    }
+  }
+
+  // ------------------------------------------------------------------- tape
+
+  /** A strip across the arrows to hold it by, and a dot to pull more of them from. */
+  private drawTape(tape: Tape, view: BoardView): void {
+    const { x, y } = this.toPixels(tape);
+    const { width, height } = TAPE_STRIP;
+    const selected = view.selectedTape === tape.id;
+    this.drawStrip(x, y, height * this.cell, width * this.cell, Math.PI / 2 - 0.06, selected);
+    if (view.placing) return;
+    const dot = this.toPixels(tapeConnectorOf(tape));
+    this.drawConnector(dot.x, dot.y);
+  }
+
+  private drawTapeInHand({ from, to }: NonNullable<BoardView['taping']>): void {
+    const [a, b] = [this.toPixels(from), this.toPixels(to)];
+    const width = TAPE_STRIP.width * this.cell;
+    const length = Math.max(width, Math.hypot(b.x - a.x, b.y - a.y));
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    this.ctx.globalAlpha = 0.85;
+    this.drawStrip((a.x + b.x) / 2, (a.y + b.y) / 2, length, width, angle, false);
+    this.ctx.globalAlpha = 1;
+  }
+
+  /** With torn ends. */
+  private drawStrip(
+    x: number,
+    y: number,
+    length: number,
+    width: number,
+    angle: number,
+    selected: boolean,
+  ): void {
+    const { ctx, cell } = this;
+    const teeth = 4;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#f7cf5a';
+    ctx.strokeStyle = selected ? THEME.ink : '#c99a10';
+    ctx.lineWidth = selected ? 2.5 : 1;
+    ctx.beginPath();
+    for (let i = 0; i <= teeth; i++) {
+      ctx.lineTo(-length / 2 + (i % 2) * cell * 0.05, width * (i / teeth - 0.5));
+    }
+    for (let i = teeth; i >= 0; i--) {
+      ctx.lineTo(length / 2 - (i % 2) * cell * 0.05, width * (i / teeth - 0.5));
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawCursor(at: Point): void {
+    const { ctx, cell } = this;
+    const { x, y } = this.toPixels(at);
+    const size = cell * 0.96;
+    ctx.beginPath();
+    ctx.roundRect(x - size / 2, y - size / 2, size, size, cell * CORNER);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = THEME.accent;
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = THEME.ink;
+    ctx.stroke();
+  }
+
+  private drawGhost(view: BoardView): void {
+    if (!view.placing || !view.hoverCell) return;
+    const { ctx, cell } = this;
+    const p = this.toPixels(view.hoverCell);
+    const size = cell * NODE_SIZE;
+    ctx.save();
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    ctx.roundRect(p.x - size / 2, p.y - size / 2, size, size, cell * CORNER);
+    ctx.fillStyle = THEME.panel;
+    ctx.fill();
+    const color = view.placementOk ? THEME.ok : THEME.danger;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    drawIcon(ctx, view.placing, p.x, p.y, size * 0.56);
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- effects
+
+  private drawEffects(): void {
+    const { ctx, cell } = this;
+    const now = performance.now();
+    this.effects = this.effects.filter((e) => now - e.born < e.life);
+    const labelsAt = new Map<string, number>();
+    for (const effect of this.effects) {
+      const t = (now - effect.born) / effect.life;
+      const p = this.toPixels(effect);
+      ctx.save();
+      ctx.globalAlpha = 1 - t * t;
+      ctx.strokeStyle = effect.color;
+      if (effect.kind === 'ring') {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, cell * (0.45 + t * 0.5), 0, Math.PI * 2);
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (effect.kind === 'cross') {
+        const s = cell * 0.09;
+        const y = p.y - cell * (0.45 + t * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(p.x - s, y - s);
+        ctx.lineTo(p.x + s, y + s);
+        ctx.moveTo(p.x + s, y - s);
+        ctx.lineTo(p.x - s, y + s);
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else {
+        const key = `${effect.x},${effect.y}`;
+        const row = labelsAt.get(key) ?? 0;
+        labelsAt.set(key, row + 1);
+        ctx.font = `700 ${Math.round(cell * 0.2)}px ${FONT_SANS}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const y = p.y - cell * (0.55 + t * 0.4 + row * 0.22);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = THEME.panel;
+        ctx.strokeText(effect.text ?? '', p.x, y);
+        ctx.fillStyle = effect.color;
+        ctx.fillText(effect.text ?? '', p.x, y);
+      }
+      ctx.restore();
+    }
+  }
+}
+
+/** Has it been long enough since the last time? Then this is the last time. */
+function isDue(last: Map<NodeId, number>, id: NodeId, now: number, gap: number): boolean {
+  if (now - (last.get(id) ?? 0) < gap) return false;
+  last.set(id, now);
+  return true;
+}
+
+function queueFill(node: OpsNode): number {
+  return node.jobs.length / (COMPONENTS[node.kind].capacity?.[node.level - 1] ?? 1);
+}
+
+function middleOf(points: readonly Point[]): Point {
+  const mean = (pick: (p: Point) => number) =>
+    points.reduce((sum, p) => sum + pick(p), 0) / Math.max(1, points.length);
+  return { x: mean((p) => p.x), y: mean((p) => p.y) };
+}

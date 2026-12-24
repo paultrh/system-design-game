@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import { idleParts } from '../../src/core/ops/flows';
+import type { Level } from '../../src/core/ops/level';
+import { currentHint } from '../../src/core/ops/hints';
+import { ACTS, LEVELS } from '../../src/core/ops/levels';
+import type { ComponentKind } from '../../src/core/ops/types';
+import { playWithoutTheLesson } from './bypass';
+import { play } from './playthrough';
+import type { Script } from '../../src/core/ops/solution';
+import { NAIVE, SOLUTIONS } from './solutions';
+
+const taught = (level: Level) => [...level.introduces, ...(level.revisits ?? [])];
+
+/** The same build order, had the player never bought this kind of component. */
+function without(script: Script, kind: ComponentKind): Script {
+  const missing = new Set(
+    script.waves.flat().flatMap((step) => (step[0] === 'place' && step[1] === kind ? step[4] : [])),
+  );
+  expect(missing.size).toBeGreaterThan(0);
+  const waves = script.waves.map((wave) =>
+    wave.filter((step) => !step.slice(1).some((part) => missing.has(String(part)))),
+  );
+  return { ...script, waves };
+}
+
+/** A design that cannot even start its wave does not win either. */
+function outcome(level: Level, script: Script, seed: number): string {
+  try {
+    return play(level, script, { seed }).sim.phase;
+  } catch (error) {
+    expect((error as Error).message).toContain('Connect the internet');
+    return 'not started';
+  }
+}
+
+describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id, level) => {
+  it('can be won with the architecture it teaches', () => {
+    const { sim } = play(level, SOLUTIONS[id]!);
+    expect(sim.phase).toBe('won');
+    expect(sim.stars().count).toBeGreaterThanOrEqual(2);
+  });
+
+  // Losing for a reason the briefing never mentions teaches nothing. The finale has no briefing.
+  it.runIf(NAIVE[id] && taught(level).length > 0)('rewards building what it teaches', () => {
+    const [taught] = SOLUTIONS[id]!.waves;
+    const script = { ...SOLUTIONS[id]!, waves: [taught!] };
+    const { sim } = play(level, script);
+    expect(sim.phase === 'won' || sim.waveIndex >= 2).toBe(true);
+  });
+
+  it.runIf(NAIVE[id])('is lost if nothing is built', () => {
+    expect(play(level, NAIVE[id]!).sim.phase).toBe('lost');
+  });
+
+  // The first level introduces everything it has, the last one introduces nothing.
+  it.runIf(NAIVE[id])('cannot be mastered without the components it is about', () => {
+    const runs = Array.from({ length: 60 }, (_, seed) => playWithoutTheLesson(level, seed + 1));
+    const wins = runs.filter((sim) => sim.phase === 'won');
+    expect(wins.filter((sim) => sim.stars().count === 3).length).toBeLessThanOrEqual(2);
+    expect(wins.length).toBeLessThanOrEqual(20);
+  });
+
+  // A level can need its lesson as a whole and still have a part that nobody misses.
+  it.each(taught(level))('is lost without its %s', (kind) => {
+    const script = without(SOLUTIONS[id]!, kind);
+    for (let seed = 1; seed <= 3; seed++) expect(outcome(level, script, seed)).not.toBe('won');
+  });
+
+  it('sells the answer and believable mistakes, and nothing else', () => {
+    expect(idleParts(level)).toEqual([]);
+    // The finale is an exam, and gives no hints.
+    if (taught(level).length === 0) return;
+    const { given = [], unlocked, prebuilt } = level;
+    for (const kind of given) expect(prebuilt?.nodes.map((node) => node.kind)).toContain(kind);
+    const onSale = unlocked.filter((kind) => !given.includes(kind));
+    const needed = new Set(
+      SOLUTIONS[id]!.waves.flat().flatMap((step) => (step[0] === 'place' ? [step[1]] : [])),
+    );
+    // One idea that does not work is a lesson. A queue comes with its worker.
+    const decoys = onSale.filter((kind) => !needed.has(kind));
+    expect(decoys.length).toBeLessThanOrEqual(decoys.includes('queue') ? 2 : 1);
+  });
+
+  it('says what each part and each kind of traffic is there for', () => {
+    const { roles, requests, tempting, unlocked, prebuilt, waves } = level;
+    const asked = new Set(waves.flatMap(({ spawns }) => spawns.map(({ kind }) => kind)));
+    expect(new Set(Object.keys(requests))).toEqual(asked);
+    // The finale is an exam: finding out who does what is the question.
+    if (taught(level).length === 0) return;
+    const onBoard = prebuilt?.nodes.map(({ kind }) => kind) ?? [];
+    // Workers are sold with a queue, even where the queue is the mistake.
+    const useful = unlocked.filter(
+      (kind) => kind !== tempting?.kind && !(kind === 'worker' && tempting?.kind === 'queue'),
+    );
+    for (const kind of [...onBoard, ...useful, ...taught(level)])
+      expect(roles).toHaveProperty(kind);
+    if (tempting) expect(unlocked).toContain(tempting.kind);
+  });
+
+  it('gives less help as the campaign goes on', () => {
+    const act = ACTS.indexOf(level.act) + 1;
+    // First step by step, then a question, and the approach only for those who ask.
+    if (act <= 2) expect(level.hints?.length).toBeGreaterThan(0);
+    else {
+      expect(level.hints).toBeUndefined();
+    }
+  });
+
+  it('is written in short paragraphs', () => {
+    for (const part of [level.story, ...level.lesson.split('\n\n')]) {
+      expect(part.split(/\s+/).length).toBeLessThanOrEqual(75);
+    }
+  });
+
+  it('has hints that lead to the solution', () => {
+    const { sim } = play(level, SOLUTIONS[id]!);
+    expect(currentHint(sim)).toBeNull();
+  });
+
+  it('has coherent content', () => {
+    expect(level.quiz.options[level.quiz.answer]).toBeDefined();
+    for (const kind of taught(level)) expect(level.unlocked).toContain(kind);
+    // The board may hold a part that cannot be bought again, but never one that nobody has met.
+    const met = LEVELS.slice(0, LEVELS.indexOf(level) + 1).flatMap(({ unlocked }) => unlocked);
+    for (const node of level.prebuilt?.nodes ?? []) expect(met).toContain(node.kind);
+    for (const wave of level.waves) {
+      for (const spawn of wave.spawns) {
+        expect(spawn.to ?? wave.duration).toBeLessThanOrEqual(wave.duration);
+      }
+    }
+  });
+});
+
+it('starts each act with its smallest build', () => {
+  const size = (level: Level) =>
+    SOLUTIONS[level.id]!.waves[0]!.filter(([verb]) => verb === 'place' || verb === 'link').length;
+  // The last act is about hard questions, not about big builds, until the finale.
+  for (const act of ACTS.slice(1, 4)) {
+    const [first, ...rest] = LEVELS.filter((level) => level.act === act).map(size);
+    expect(first).toBeLessThanOrEqual(Math.min(...rest));
+    // And ends with it, or with a new way to pay for it.
+    if (act !== ACTS[2]) expect(rest.at(-1)).toBe(Math.max(first!, ...rest));
+  }
+});
+
+it('level ids are unique and no component is taught twice', () => {
+  expect(new Set(LEVELS.map((l) => l.id)).size).toBe(LEVELS.length);
+  const taught = LEVELS.flatMap((l) => l.introduces);
+  expect(new Set(taught).size).toBe(taught.length);
+});
+
+it('two versions of the truth asks for safe writes and two copies', () => {
+  const level = LEVELS.find((l) => l.id === 'two-truths')!;
+  const solution = SOLUTIONS[level.id]!;
+  const without = (word: string): Script => ({
+    ...solution,
+    waves: solution.waves.map((wave) => wave.filter((step) => !step.includes(word as never))),
+  });
+  for (let seed = 1; seed <= 5; seed++) {
+    expect(play(level, solution, { seed }).sim.phase).toBe('won');
+    for (const word of ['safe', 'r1', 'r2']) {
+      expect(play(level, without(word), { seed }).sim.phase).toBe('lost');
+    }
+  }
+});
+
+it('everybody presses refresh asks for a ceiling, neither too low nor too high', () => {
+  const level = LEVELS.find((l) => l.id === 'refresh')!;
+  const solution = SOLUTIONS[level.id]!;
+  const phaseWith = (ceiling: number, seed: number) => {
+    const waves = solution.waves.map((wave) =>
+      wave.map((step) => (step[0] === 'ceiling' ? ([step[0], step[1], ceiling] as const) : step)),
+    );
+    return play(level, { ...solution, waves } as Script, { seed }).sim.phase;
+  };
+  for (let seed = 1; seed <= 5; seed++) {
+    expect([0, 15, 60, 100, 200].map((ceiling) => phaseWith(ceiling, seed))).toEqual([
+      'lost',
+      'lost',
+      'won',
+      'won',
+      'lost',
+    ]);
+  }
+});
+
+it('surge pricing can also be won by evolving the server that is there', () => {
+  const level = LEVELS.find((l) => l.id === 'surge-pricing')!;
+  const script: Script = {
+    prebuilt: ['lb', 's1', 'c', 'd'],
+    waves: [
+      [['evolve', 's1']],
+      [['upgrade', 's1']],
+      [
+        ['upgrade', 'd'],
+        ['upgrade', 'c'],
+        ['place', 'server', 8, 5, 's2'],
+        ['link', 'lb', 's2'],
+        ['link', 's2', 'c'],
+        ['link', 's2', 'd'],
+      ],
+    ],
+  };
+  for (let seed = 1; seed <= 5; seed++) {
+    expect(play(level, script, { seed }).sim.stars().count).toBeGreaterThanOrEqual(2);
+  }
+});

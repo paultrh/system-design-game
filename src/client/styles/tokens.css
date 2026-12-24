@@ -1,0 +1,31 @@
+/* Mirrors ui/theme.ts, which the canvas renderers read. */
+:root {
+  --paper: #e8eef2;
+  --paper-deep: #d3dde4;
+  --panel: #ffffff;
+  --ink: #16243b;
+  --muted: #55657a;
+  --line: #c4d0d9;
+  --ok: #137a5a;
+  --ok-bright: #1a9c74;
+  --busy: #f0a202;
+  --danger: #c42335;
+  --accent: #f5b700;
+
+  --flow-files: #0a8a96;
+  --flow-reads: #2466d1;
+  --flow-writes: #e8740c;
+  --flow-live: #7b3fc4;
+  --flow-attacks: #d42a3c;
+
+  --edge: #1a9c74;
+  --compute: #2466d1;
+  --data: #e8740c;
+  --async: #7b3fc4;
+
+  --radius: 12px;
+  --radius-small: 8px;
+  --shadow: 0 1px 2px rgb(22 36 59 / 10%), 0 6px 20px rgb(22 36 59 / 7%);
+  --sans: 'Overpass Variable', system-ui, sans-serif;
+  --mono: 'Overpass Mono Variable', ui-monospace, monospace;
+}

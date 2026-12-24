@@ -1,0 +1,12 @@
+node_modules
+dist
+test-results
+playwright-report
+.vitest
+# What the MCP server draws
+/diagrams
+*.log
+.DS_Store
+
+# Copies of the repository that Claude Code works in
+.claude/worktrees/

@@ -1,0 +1,24 @@
+# Changelog
+
+What players and contributors will notice, latest first.
+
+## Unreleased
+
+### Added
+
+- Play with the keyboard alone: arrows choose a square, Enter selects or places, C connects or cuts. Screen readers hear what is
+  on each square.
+- `licences.txt` in every copy of the game: the licences of all that it is made of
+- A code of conduct, and this list
+
+### Fixed
+
+- The library or the stage builder could stay blank when the game was updated while it was open.
+- Space pressed play instead of the button that had the keyboard.
+- Writes from the end of a wave could be lost by a crash at the start of the next one, hours later.
+- Pages were hard to find your way in with a screen reader, and one title was too pale.
+
+## 0.1.0, 24 December 2026
+
+The first public version: a campaign of 20 levels with a tested solution each, 23 interview questions, 12 famous systems, and a
+stage builder, in English, French and Spanish. The licence is PolyForm Noncommercial 1.0.0.

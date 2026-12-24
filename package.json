@@ -1,0 +1,52 @@
+{
+  "name": "system-design-game",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A free tower defense about system design: scale it, secure it, keep it up.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "start": "vite preview --port 3000",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings 0 .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "balance": "tsx scripts/balance.ts",
+    "i18n": "tsx scripts/i18n.ts",
+    "diagram": "tsx scripts/draw.ts",
+    "docs": "tsx scripts/docs.ts",
+    "balance:interviews": "tsx scripts/balance-interviews.ts",
+    "fix": "eslint --fix . && prettier --write .",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run coverage"
+  },
+  "dependencies": {
+    "@fontsource-variable/overpass": "^5.3.1",
+    "@fontsource-variable/overpass-mono": "^5.3.1",
+    "lit": "^3.3.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

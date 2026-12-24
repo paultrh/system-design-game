@@ -1,0 +1,883 @@
+/* The campaign: a road through six worlds, next to a panel. On a phone, the panel is at the bottom. */
+.campaign {
+  --side: 380px;
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  max-width: 1560px;
+  margin-inline: auto;
+}
+
+.campaign__side {
+  position: sticky;
+  top: 0;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  height: 100dvh;
+  padding: 16px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.campaign__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.campaign__bar h1 {
+  flex: 1;
+  font-size: 28px;
+}
+.campaign__bar .btn {
+  display: none;
+}
+
+.campaign__panel {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--panel);
+  outline-offset: 2px;
+}
+.campaign__panel header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.campaign__panel h2 {
+  flex: 1;
+  font-size: 22px;
+}
+.campaign__panel .btn {
+  margin-top: 8px;
+}
+.campaign__panel .btn--quiet {
+  min-height: 36px;
+  margin-top: 0;
+}
+.panel__picture {
+  margin: -16px -16px 10px;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 12px 12px 0 0;
+  background: radial-gradient(circle, #c3d0da 1.2px, transparent 1.6px) 8px 8px / 16px 16px
+    var(--paper);
+}
+.panel__picture .blueprint {
+  height: 116px;
+  padding: 8px 0;
+}
+.panel__number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding-top: 1px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--accent);
+  font-weight: 700;
+}
+.panel__concept {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.panel__facts .tags {
+  margin: 0;
+  color: var(--ink);
+}
+.panel__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.panel__locked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 8px;
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  font-weight: 600;
+}
+
+/* How hard an act is, like the bars of a phone. */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 15px;
+}
+.bars i {
+  width: 5px;
+  height: 7px;
+  border-radius: 1px;
+  background: var(--line);
+}
+.bars i:nth-child(2) {
+  height: 9px;
+}
+.bars i:nth-child(3) {
+  height: 11px;
+}
+.bars i:nth-child(4) {
+  height: 13px;
+}
+.bars i:nth-child(5) {
+  height: 15px;
+}
+.bars .is-on {
+  background: var(--ink);
+}
+
+.star-row {
+  display: flex;
+  color: #9fadba;
+}
+.star-row .icon {
+  fill: var(--panel);
+}
+.star-row .is-earned {
+  color: var(--ink);
+}
+.star-row .is-earned .icon {
+  fill: var(--accent);
+}
+
+.case-links {
+  display: grid;
+  max-height: min(400px, 44dvh);
+  margin: 4px -8px -6px;
+  overflow-y: auto;
+}
+.case-links a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: var(--radius-small);
+  line-height: 1.25;
+  text-decoration: none;
+}
+.case-links a:hover {
+  background: var(--paper);
+}
+.case-links a:focus-visible {
+  outline-offset: -3px;
+}
+.case-links strong,
+.case-links small {
+  display: block;
+}
+.case-links small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.case-links .is-done .icon {
+  color: var(--ok);
+}
+
+/* A popover on a phone, and simply there next to a wide map. */
+.campaign__settings {
+  position: static;
+  display: grid;
+  gap: 16px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.campaign__close {
+  display: none;
+}
+
+.difficulty {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.difficulty legend {
+  margin-bottom: 6px;
+  font-weight: 800;
+}
+.difficulty label {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 8px 4px 6px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 14px;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+}
+.difficulty label:hover {
+  border-color: var(--ink);
+}
+.difficulty label:has(:checked) {
+  border-color: var(--ink);
+  background: #ffe9a6;
+}
+.difficulty label:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.difficulty input {
+  position: absolute;
+  opacity: 0;
+}
+.difficulty i {
+  width: 76px;
+  aspect-ratio: 132 / 92;
+}
+.difficulty p {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.journey {
+  display: grid;
+  gap: 10px;
+}
+.journey__facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.journey__facts dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.journey__facts dd {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.journey__facts small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.journey__backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.journey__backup span {
+  flex: 1 0 100%;
+}
+.journey__backup .btn {
+  min-height: 36px;
+  padding-inline: 8px;
+}
+.journey__backup .btn:first-of-type {
+  margin-left: -8px;
+}
+
+/* The map */
+.map {
+  isolation: isolate;
+  min-width: 0;
+  overflow: clip;
+  border-inline: 2px solid var(--ink);
+}
+
+.world {
+  --ground: #7fbf9f;
+  --mark: rgb(22 36 59 / 9%);
+  position: relative;
+}
+/* Floorboards */
+.world--1 {
+  --ground: #a9774a;
+  --mark: #946538;
+}
+.world--1 .land {
+  background-image: repeating-linear-gradient(transparent 0 26px, var(--mark) 26px 28px);
+}
+/* A lawn, mown in stripes */
+.world--2 .land,
+.world--4 .land {
+  background-image: repeating-linear-gradient(
+    102deg,
+    transparent 0 70px,
+    rgb(255 255 255 / 10%) 70px 140px
+  );
+}
+/* Paving stones, small then large */
+.world--3 {
+  --ground: #b3bfc9;
+}
+.world--3 .land {
+  background-image:
+    linear-gradient(var(--mark) 2px, transparent 2px),
+    linear-gradient(90deg, var(--mark) 2px, transparent 2px);
+  background-size: 56px 56px;
+}
+.world--5 {
+  --ground: #d3dbe1;
+}
+.world--5 .land {
+  background-image:
+    linear-gradient(45deg, var(--mark) 25%, transparent 25% 75%, var(--mark) 75%),
+    linear-gradient(45deg, var(--mark) 25%, transparent 25% 75%, var(--mark) 75%);
+  background-position:
+    0 0,
+    45px 45px;
+  background-size: 90px 90px;
+}
+/* The sea, seen from above */
+.world--6 {
+  --ground: #3f9fc4;
+}
+
+/* The picture hides the road, and whoever walks behind it. */
+.world__scene {
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+  aspect-ratio: 1200 / 360;
+  border-bottom: 2px solid var(--ink);
+  background: var(--paper-deep);
+  /* Neither drawn nor animated while it is off the screen. */
+  content-visibility: auto;
+}
+.world + .world .world__scene {
+  border-top: 2px solid var(--ink);
+}
+
+.world__sign {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  left: 14px;
+  padding: 7px 14px 5px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-small);
+  background: var(--panel);
+  line-height: 1.25;
+}
+/* On the border, like the sign at the entrance of a town. */
+.world + .world .world__sign {
+  top: -22px;
+}
+.world__sign--right {
+  right: 14px;
+  left: auto;
+}
+.world__sign h2 {
+  font-size: 18px;
+}
+.world__sign span {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.land {
+  position: relative;
+  background-color: var(--ground);
+}
+
+.road {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  fill: none;
+}
+.road path {
+  vector-effect: non-scaling-stroke;
+}
+.road__edge {
+  stroke: var(--ink);
+  stroke-width: 25;
+}
+.road__ahead {
+  stroke: var(--panel);
+  stroke-width: 20;
+}
+/* Behind the founder, the road is a wire that carries traffic. */
+.road__done {
+  stroke: var(--accent);
+  stroke-width: 20;
+}
+.road__side {
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-dasharray: 1 12;
+  stroke-linecap: round;
+}
+
+.roadside {
+  position: absolute;
+  width: clamp(88px, 13%, 136px);
+  aspect-ratio: 140 / 134;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.stop {
+  --size: 70px;
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.stop button {
+  position: absolute;
+  top: calc(var(--size) / -2);
+  left: 0;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: 146px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+.stop button:focus-visible {
+  outline: none;
+}
+.stop__disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--panel);
+  /* Thick, like a button to press. */
+  box-shadow:
+    inset 0 -6px 0 rgb(22 36 59 / 16%),
+    0 5px 0 var(--ink);
+  font-size: 24px;
+  font-weight: 700;
+  transition:
+    transform 0.1s,
+    box-shadow 0.1s;
+}
+.stop button:hover .stop__disc {
+  transform: translateY(-2px);
+}
+.stop button:active .stop__disc {
+  transform: translateY(3px);
+}
+.stop :focus-visible .stop__disc {
+  outline: 4px solid var(--flow-reads);
+  outline-offset: 4px;
+}
+.stop__name {
+  margin-top: 9px;
+  padding: 3px 9px 1px;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: var(--panel);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.stop.is-chosen .stop__name {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.stop.is-done .stop__disc {
+  background: #34486a;
+  color: var(--panel);
+}
+.stop.is-next .stop__disc {
+  background: var(--accent);
+}
+.stop.is-next .stop__disc::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -3px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: stop-pulse 2s ease-out infinite;
+}
+@keyframes stop-pulse {
+  from {
+    opacity: 0.9;
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+.stop.is-locked .stop__disc {
+  border-style: dashed;
+  border-color: var(--muted);
+  background: #dfe6eb;
+  box-shadow: none;
+  color: var(--muted);
+}
+.stop.is-locked .stop__name {
+  background: #eaf0f3;
+  color: var(--muted);
+}
+.stop.is-locked.is-chosen .stop__name {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+.stop__lock,
+.stop__medal {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--panel);
+}
+.stop__lock {
+  right: -9px;
+  bottom: -7px;
+  width: 26px;
+  height: 26px;
+  border-color: var(--muted);
+}
+.stop__medal {
+  top: -11px;
+  right: -15px;
+  width: 32px;
+  height: 32px;
+  padding: 3px;
+}
+.stop__medal * {
+  animation: none !important;
+}
+
+.stop .star-row {
+  z-index: 1;
+  margin: -7px 0 -5px;
+  padding: 1px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.stop .star-row .icon {
+  fill: none;
+}
+.stop .star-row .is-earned .icon {
+  fill: var(--accent);
+}
+
+/* The interview cases of an act: a house by the road rather than a stop on it. */
+.stop--cases {
+  --size: 54px;
+}
+.stop--cases .stop__disc {
+  border-radius: 14px;
+}
+.stop__count {
+  z-index: 1;
+  margin: -8px 0 -5px;
+  padding: 1px 8px 0;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.founder {
+  position: absolute;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+/* Standing on the top of the stop. */
+.founder > div {
+  position: absolute;
+  bottom: 24px;
+  left: -38px;
+  width: 76px;
+  aspect-ratio: 88 / 114;
+}
+.founder .stride--step {
+  visibility: hidden;
+}
+.founder.is-walking .stride--rest {
+  animation: stride 0.36s steps(1) infinite;
+}
+.founder.is-walking .stride--step {
+  animation: stride 0.36s steps(1) -0.18s infinite;
+}
+@keyframes stride {
+  from {
+    visibility: visible;
+  }
+  50%,
+  to {
+    visibility: hidden;
+  }
+}
+
+/* Nobody works there yet. */
+.is-dark .land {
+  background-color: color-mix(in srgb, var(--ground) 30%, var(--paper));
+}
+.is-dark :is(.world__scene, .roadside) .scene {
+  filter: saturate(0.3) opacity(0.45);
+}
+.is-dark .scene * {
+  animation-play-state: paused;
+}
+
+@media (max-width: 1023px) {
+  .campaign {
+    display: block;
+  }
+  .campaign__side {
+    display: contents;
+  }
+  .campaign__bar {
+    position: sticky;
+    z-index: 5;
+    top: 0;
+    padding: 6px 12px 6px 6px;
+    border-bottom: 2px solid var(--ink);
+    background: var(--panel);
+  }
+  .campaign__bar h1 {
+    font-size: 22px;
+  }
+  .campaign__bar .btn {
+    display: flex;
+    gap: 6px;
+    padding: 2px 12px 2px 6px;
+    font-size: 15px;
+  }
+  .campaign__bar i {
+    width: 46px;
+    height: 32px;
+  }
+
+  /* The dock */
+  .campaign__panel {
+    position: fixed;
+    z-index: 4;
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: 8px;
+    max-width: 560px;
+    margin-inline: auto;
+    padding: 12px 14px;
+    box-shadow: 0 6px 24px rgb(22 36 59 / 28%);
+  }
+  .campaign__panel h2 {
+    font-size: 19px;
+  }
+  .campaign__panel .btn {
+    min-height: 46px;
+  }
+  .campaign__panel .btn--quiet {
+    min-height: 40px;
+    margin-bottom: -6px;
+  }
+  .panel__picture {
+    display: none;
+  }
+
+  .campaign__settings {
+    position: fixed;
+    inset: auto 0 0;
+    display: none;
+    width: 100%;
+    max-width: 600px;
+    max-height: 90dvh;
+    margin-inline: auto;
+    padding: 20px 16px max(16px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-radius: 18px 18px 0 0;
+    background: var(--panel);
+  }
+  .campaign__settings:popover-open {
+    display: grid;
+  }
+  .campaign__settings::backdrop {
+    background: rgb(22 36 59 / 45%);
+  }
+  .campaign__close {
+    display: flex;
+    min-height: 46px;
+  }
+
+  .map {
+    border: 0;
+  }
+  /* So that the dock hides nothing at the end of the road. */
+  .world--6 .land {
+    padding-bottom: 240px;
+    box-sizing: content-box;
+  }
+}
+
+/* A phone on its side: the panel goes next to the map. */
+@media (max-width: 1023px) and (max-height: 500px) {
+  .campaign__panel {
+    left: auto;
+    width: 300px;
+  }
+  .map {
+    margin-right: 316px;
+  }
+}
+
+@media (max-width: 600px) {
+  .world__scene {
+    aspect-ratio: 16 / 9;
+  }
+  .stop {
+    --size: 64px;
+  }
+  .founder > div {
+    bottom: 21px;
+  }
+  .stop button {
+    max-width: 138px;
+  }
+}
+
+/* The brushes. */
+.scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.scene .sky {
+  transition: fill 0.5s;
+}
+
+.scene .pop {
+  animation: scene-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.scene .pop:nth-of-type(even) {
+  animation-delay: 0.12s;
+}
+.scene .pop:nth-of-type(3n) {
+  animation-delay: 0.22s;
+}
+@keyframes scene-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6, 0);
+  }
+}
+
+.scene .blink {
+  animation: scene-blink 1.6s steps(1) infinite;
+}
+.scene .blink--late {
+  animation-delay: 0.7s;
+}
+@keyframes scene-blink {
+  60% {
+    opacity: 0.25;
+  }
+}
+
+.scene .flicker {
+  animation: scene-flicker 0.7s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+@keyframes scene-flicker {
+  to {
+    transform: scale(0.92, 1.1);
+  }
+}
+
+.scene .drip {
+  animation: scene-drip 1.5s ease-in infinite;
+}
+@keyframes scene-drip {
+  85%,
+  to {
+    transform: translateY(var(--fall));
+  }
+}
+
+/* Hangs from its top. */
+.scene .swing {
+  animation: scene-swing 1.6s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+@keyframes scene-swing {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+
+.scene .drift {
+  animation: scene-drift 6s ease-in-out infinite alternate;
+}
+@keyframes scene-drift {
+  to {
+    transform: translate(10px, -7px);
+  }
+}
+
+.scene .spin {
+  animation: scene-spin 1.6s linear infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+@keyframes scene-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The monorail. */
+.scene .ride {
+  animation: scene-ride 16s ease-in-out infinite alternate;
+}
+@keyframes scene-ride {
+  from {
+    transform: translateX(-640px);
+  }
+  to {
+    transform: translateX(230px);
+  }
+}

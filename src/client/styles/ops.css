@@ -1,0 +1,887 @@
+.ops {
+  --side: 330px;
+  display: grid;
+  grid-template:
+    'bar bar' auto
+    'board side' minmax(0, 1fr)
+    'palette palette' auto / minmax(0, 1fr) var(--side);
+  height: 100dvh;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.bar__title {
+  display: grid;
+  line-height: 1.2;
+}
+
+.bar__title h1 {
+  font-size: 18px;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+.bar__title .quiet {
+  font-size: 13px;
+}
+
+.meters {
+  display: flex;
+  flex: 1;
+  justify-content: flex-end;
+  gap: 26px;
+}
+
+.meter {
+  display: grid;
+  min-width: 78px;
+  line-height: 1.2;
+}
+
+.meter > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.meter > strong {
+  font-size: 19px;
+}
+
+.meter b {
+  color: var(--ink);
+}
+
+.meter--budget {
+  align-content: center;
+  gap: 5px;
+  width: 170px;
+}
+
+.meter small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.controls {
+  display: flex;
+  gap: 2px;
+}
+
+/* The game speed: a gauge to drag. */
+.speed {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  width: 100px;
+  margin: 0 6px;
+  line-height: 1.1;
+}
+
+.speed output {
+  order: -1;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.speed input {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(to right, var(--accent) var(--at), var(--paper-deep) var(--at))
+    center / 100% 8px no-repeat;
+  cursor: grab;
+  touch-action: none;
+}
+
+.speed input:focus-visible {
+  outline: none;
+}
+
+.speed input:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.speed input:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.speed input:active {
+  cursor: grabbing;
+}
+
+.speed input::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  appearance: none;
+  background: var(--panel);
+}
+
+.speed input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+.ops__board {
+  position: relative;
+  grid-area: board;
+  min-width: 0;
+}
+
+.ops__scroll {
+  position: absolute;
+  inset: 8px;
+  overflow: hidden;
+}
+
+.ops__board canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.ops__board canvas.is-placing {
+  cursor: crosshair;
+}
+
+.guide,
+.toast,
+.link-bar {
+  position: absolute;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  padding: 10px 18px 8px;
+  border-radius: var(--radius);
+  transform: translateX(-50%);
+}
+
+.guide {
+  top: 14px;
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.toast {
+  bottom: 16px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 600;
+  animation: rise 0.18s ease-out;
+  pointer-events: none;
+}
+
+.legend {
+  position: absolute;
+  bottom: 12px;
+  left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend span {
+  color: var(--ink);
+}
+
+.legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.legend .is-hollow {
+  border: 2px solid var(--muted);
+  background: var(--panel);
+}
+
+.toast--danger {
+  background: var(--danger);
+}
+
+.link-bar {
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}
+
+.ops__side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 12px 12px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ops__side .panel:not(.part-info) {
+  display: grid;
+}
+
+.ops__side .panel {
+  flex: none;
+  gap: 10px;
+}
+
+.ops__side h2 {
+  font-size: 20px;
+}
+
+.board-list {
+  display: grid;
+  gap: 2px;
+  font-size: 15px;
+}
+
+.board-list li {
+  display: grid;
+  grid-template-columns: 16px 1fr auto 44px;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.board-list .traffic {
+  display: block;
+}
+
+.board-list .traffic button {
+  display: grid;
+  grid-template-columns: 16px 1fr auto 44px;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 16px);
+  min-height: 30px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.board-list .traffic button:hover,
+.board-list .traffic .is-on {
+  background: var(--paper);
+}
+
+.board-list .num {
+  grid-column: 4;
+  font-family: var(--mono);
+  font-size: 14px;
+  text-align: right;
+}
+
+.board-list .incident {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.board-list .incident span:nth-of-type(1) {
+  grid-column: 2 / 4;
+}
+
+.progress {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--paper-deep);
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--ink);
+}
+
+.progress b {
+  position: absolute;
+  top: -3px;
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--danger);
+}
+
+.inspector header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.inspector header > div {
+  flex: 1;
+}
+
+.inspector .quiet {
+  font-size: 14px;
+}
+
+.advisor ul {
+  display: grid;
+  gap: 8px;
+}
+
+.insight {
+  display: grid;
+  width: 100%;
+  border: 0;
+  text-align: start;
+  padding: 9px 12px 7px;
+  border-radius: var(--radius-small);
+  background: #fff3d1;
+  font-size: 15px;
+}
+
+.insight:enabled {
+  cursor: pointer;
+}
+
+.insight--critical {
+  background: #fbe3e6;
+}
+
+.insight--tip {
+  background: var(--paper);
+}
+
+.confirm {
+  display: grid;
+  gap: 6px;
+}
+
+.confirm > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.confirm > .confirm__steps {
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  align-items: center;
+  text-align: center;
+}
+
+.confirm .is-on,
+.confirm .is-on:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--panel);
+}
+
+/* Palette */
+.palette {
+  grid-area: palette;
+  display: flex;
+  justify-content: safe center;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  background: var(--panel);
+  box-shadow: 0 -4px 18px rgb(22 36 59 / 7%);
+}
+
+.part {
+  position: relative;
+  display: grid;
+  flex: 0 1 104px;
+  justify-items: center;
+  min-width: 0;
+  padding: 8px 4px 5px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: none;
+  line-height: 1.15;
+  cursor: grab;
+  touch-action: none;
+}
+
+@media (hover: hover) {
+  .part:hover {
+    background: var(--paper);
+  }
+}
+
+.part--tape {
+  margin-right: 8px;
+  border-right: 2px solid var(--line);
+  cursor: pointer;
+}
+
+/* What a part does. Only for phones: elsewhere it is a tooltip. */
+.part-info {
+  display: none;
+}
+
+.part-info h2 {
+  flex: 1;
+}
+
+.tape-chip {
+  border-color: #c99a10;
+  background: #fbe5a1;
+  color: var(--ink);
+}
+
+.part.is-on {
+  border-color: var(--ink);
+  background: #ffe9a6;
+}
+
+.part .chip {
+  margin-bottom: 5px;
+}
+
+.part__name {
+  display: grid;
+  align-content: center;
+  max-width: 100%;
+  min-height: 2.3em;
+  font-size: 13px;
+  font-weight: 700;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.part__price {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.part.is-poor > :not(.tip) {
+  opacity: 0.42;
+}
+
+.part.is-poor .part__price {
+  color: var(--danger);
+  opacity: 1;
+}
+
+.part kbd {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  color: var(--muted);
+  font: 600 11px var(--mono);
+}
+
+.part__new {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 2px;
+  padding: 2px 6px 0;
+  border-radius: 5px;
+  background: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tip {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  display: grid;
+  gap: 3px;
+  width: 250px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%);
+  transition: opacity 0.12s 0.15s;
+  pointer-events: none;
+}
+
+.tip .quiet {
+  color: #b9c6d3;
+}
+
+.part:first-child .tip {
+  left: 0;
+  transform: none;
+}
+
+.part:last-child .tip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.part:hover .tip,
+.part:focus-visible .tip {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 1100px) {
+  .ops {
+    --side: 290px;
+  }
+  .part .part__name {
+    min-height: 2.2em;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  .meters {
+    gap: 16px;
+  }
+}
+
+/* Upright: everything in one column, and the board first. */
+@media (max-width: 820px) and (orientation: portrait) {
+  .ops {
+    grid-template:
+      'bar' auto
+      'board' auto
+      'palette' auto
+      'side' minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .bar {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    padding: 4px 12px 8px;
+  }
+  .bar__title {
+    flex: 1;
+  }
+  .meters {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ops__board {
+    display: flex;
+    flex-direction: column;
+  }
+  .ops__scroll {
+    position: relative;
+    inset: auto;
+    height: clamp(250px, 46dvh, max(340px, 55.5vw));
+  }
+  .ops__board .guide {
+    position: static;
+    order: -1;
+    max-width: none;
+    margin: 6px 8px 0;
+    transform: none;
+  }
+  .palette {
+    justify-content: flex-start;
+    overflow-x: auto;
+    min-height: 92px;
+  }
+  .part {
+    touch-action: pan-x;
+  }
+  .ops__side {
+    padding: 8px 8px 16px;
+  }
+}
+
+/* On its side: too low for a row of parts, so they stand in a column. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .ops {
+    --side: 250px;
+    grid-template:
+      'bar bar bar' auto
+      'palette board side' minmax(0, 1fr) / auto minmax(0, 1fr) var(--side);
+  }
+  .bar {
+    padding-block: 2px;
+  }
+  .palette {
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow-y: auto;
+  }
+  .part {
+    touch-action: pan-y;
+  }
+  .ops__side {
+    padding: 8px 8px 8px 0;
+  }
+  .ops__board .guide {
+    top: 6px;
+    width: calc(100% - 16px);
+    max-width: none;
+  }
+}
+
+/* Any phone. */
+@media (max-width: 820px) and (orientation: portrait),
+  (max-height: 520px) and (orientation: landscape) {
+  .bar__title .quiet,
+  .part kbd,
+  .tip,
+  .legend {
+    display: none;
+  }
+  .bar__title h1 {
+    overflow: hidden;
+    font-size: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .meter {
+    min-width: 0;
+  }
+  .meter small {
+    font-size: 11px;
+    letter-spacing: -0.05em;
+  }
+  .speed {
+    width: 68px;
+    margin: 0;
+  }
+  .meter > span {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .meter > strong {
+    font-size: 16px;
+  }
+  .meter--budget {
+    width: 110px;
+  }
+  /* On two lines in Spanish. */
+  .meter--budget > span {
+    white-space: normal;
+  }
+  .guide {
+    padding: 6px 12px 4px;
+    font-size: 14px;
+  }
+  /* Large enough for fingers: the board is wider than the screen, and drags sideways. */
+  .ops__scroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--more)), transparent);
+    animation: board-edge linear both;
+    animation-timeline: scroll(self x);
+  }
+  .ops__board canvas {
+    width: auto;
+    min-width: 100%;
+    aspect-ratio: 18 / 10;
+  }
+  .palette {
+    gap: 2px;
+    padding: 6px 8px;
+  }
+  .part {
+    flex: 0 0 auto;
+    width: 74px;
+    padding: 4px 2px 2px;
+  }
+  .part .chip {
+    margin-bottom: 2px;
+  }
+  .part-info {
+    display: grid;
+  }
+  .ops__side .panel {
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  /* What was just touched comes before the forecast. */
+  .ops__side .inspector,
+  .ops__side .part-info {
+    order: -1;
+  }
+  .board-list .traffic button {
+    min-height: 40px;
+  }
+  /* The most important button stays in sight. */
+  .forecast {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .forecast > * {
+    grid-column: 1 / -1;
+  }
+  .forecast > .forecast__head {
+    grid-column: 1;
+  }
+  .forecast > .btn--go {
+    grid-area: 1 / 2;
+    align-self: start;
+  }
+}
+
+/* The board fades out on the right while there is more of it. */
+@property --more {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes board-edge {
+  from {
+    --more: 36px;
+  }
+}
+
+details.lesson summary,
+.lesson details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+details.lesson[open] summary,
+.lesson details[open] summary {
+  margin-bottom: 8px;
+}
+
+header > p + .lesson {
+  margin-top: 10px;
+}
+
+.lesson + .lesson {
+  margin-top: 10px;
+}
+
+/* The solution of a level. */
+.brief .solution__question {
+  font-size: clamp(22px, 5vw, 28px);
+  line-height: 1.2;
+}
+
+.solution__wave {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 2px solid var(--paper-deep);
+}
+
+.solution__steps {
+  display: grid;
+  gap: 4px;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.plan {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.plan svg {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.plan path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.plan .plan__wire {
+  stroke: #a3b1be;
+}
+
+.plan .plan__wire.is-new {
+  stroke: var(--ink);
+  stroke-width: 2.6;
+}
+
+.plan .plan__zones {
+  stroke: var(--line);
+  stroke-dasharray: 2 7;
+}
+
+.plan__tape {
+  fill: var(--accent);
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.plan__zone {
+  fill: var(--muted);
+  font: 600 12px var(--sans);
+}
+
+.plan__name {
+  fill: var(--ink);
+  font: 600 11px var(--mono);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  text-anchor: middle;
+}
+
+.plan__minimum {
+  fill: var(--muted);
+  font: 600 10px var(--sans);
+  text-anchor: end;
+}
+
+.plan__size circle {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+
+.plan__size.is-new circle {
+  fill: var(--accent);
+}
+
+.plan__size text {
+  fill: var(--ink);
+  font: 700 11px var(--mono);
+  text-anchor: middle;
+}
+
+.scaling > .confirm__steps {
+  grid-template-columns: 1fr 44px 3.2em 44px;
+}
+
+.scaling .confirm__steps span {
+  text-align: left;
+}

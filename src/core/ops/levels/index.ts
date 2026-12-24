@@ -1,0 +1,16 @@
+import { localised } from '../../shared/i18n';
+import type { Level } from '../level';
+import { act1 } from './act1';
+import { act2 } from './act2';
+import { act3 } from './act3';
+import { act4 } from './act4';
+import { act5 } from './act5';
+
+export const LEVELS: readonly Level[] = localised([...act1, ...act2, ...act3, ...act4, ...act5]);
+
+/** The titles of the acts, in order. */
+export const ACTS: readonly string[] = [...new Set(LEVELS.map(({ act }) => act))];
+
+export function levelById(id: string): Level | undefined {
+  return LEVELS.find((level) => level.id === id);
+}

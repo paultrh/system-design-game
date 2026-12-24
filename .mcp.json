@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "system-design-game": {
+      "command": "npx",
+      "args": ["tsx", "scripts/mcp.ts"]
+    }
+  }
+}

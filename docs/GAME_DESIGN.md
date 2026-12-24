@@ -1,0 +1,154 @@
+# Game design
+
+## Principles
+
+1. **The mechanic is the lesson.** If a concept needs a paragraph before it matters, the level is
+   wrong. Things should break first and be explained afterwards.
+2. **Every strength has a price.** Redundancy costs money, caches go cold, size costs overhead.
+   System design is the art of trade-offs.
+3. **Fail readably.** After a loss the player should know what to change.
+
+## Campaign
+
+Availability is the life bar. Each failed request eats into the _error budget_; losing a write hurts
+more than losing a page. Money pays for components, and overbuilding
+can cost a star.
+
+| Act | Levels                                                                                                            | Ideas                                                                                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Hello, World · Hug of Death · The Same Ten Articles                                                               | tiers, horizontal scaling, caching                                                                                         |
+| 2   | Script Kiddies · Lights Out · Pretty Pictures                                                                     | defence, zones and failover, CDN, object storage and distance                                                              |
+| 3   | Works on My Machine · Black Friday · Surge Pricing                                                                | bad deploys and monitoring, queues, autoscaling                                                                            |
+| 4   | The Right Drawer · Did You Mean… · Everyone You Follow · Ana Is Typing… · The Boss Wants a Chart · Processing… 3% | SQL or NoSQL, search indexes, fan-out on write, live connections, event logs and warehouses, asynchronous video processing |
+| 5   | Shard Happens · The Whole World Follows Her · Two Versions of the Truth · Everybody Presses Refresh · Prime Time  | sharding, hot keys, failover that can lose data, retry storms and load shedding, everything together                       |
+
+Stars reward surviving, keeping most of the budget, and a constraint specific to the level, such as
+a maximum price for the board. One quiz question closes each level.
+
+**The world has a size.** Three levels have users in several regions, each with its own internet entry,
+its share of the traffic and its distance: Pretty Pictures (Americas, Asia), Processing… 3% (Americas,
+Europe, Asia) and Prime Time (Americas, Africa, Asia). A region is an area of the board, and a wire that leaves it is as long as the
+ocean it crosses. A file that takes more than 2.2 seconds of game time still arrives, but costs a little
+error budget, so a region without a CDN nearby slowly loses the level. Requests that need the servers make
+the whole trip wherever the CDN is, and people accept that wait. Europe, at 80 ms, can borrow the CDN of
+the Americas. Africa, at 160 ms, and Asia, at 200 ms, cannot. All other levels have a single entry, where speed is not judged.
+
+**The campaign page is a road.** It goes by one stop per level, through one world per act: the company grows from a dorm
+room to a megacorp. The founder stands at the first level that is not won, and walks on after each win. A stop
+shows its number, its stars, and a sign for a win on a harder mode. Choosing it opens a panel with its real-world case, its concept, the
+parts it adds and a picture worked out from its data (`core/ops/blueprint.ts`), with the new parts in yellow. Interview cases stand beside
+the road, since nobody has to pass them to go on. A new level needs no drawing: it is one more stop.
+
+**Every briefing has a cast.** It says what each part does in this story (`roles`), and what each request means to
+the people who send it (`requests`). A read is somebody checking a balance, or opening a recipe. The same words come back when
+a part or a kind of traffic is selected on the board.
+
+**Help fades out.** Act 1 and 2 explain the idea and give the first steps on the board. From act 3 on, the briefing asks a
+question (`clue`), and the approach is one click away. The finale does not even say who does what. After the level, the
+player reads why the other tempting part would not have worked (`tempting`). Within an act, levels go from the smallest build to the
+biggest.
+
+**A level sells answers and mistakes, not a catalogue.** The parts on sale are those the level needs and one
+that a player could wrongly believe in: a replica against too many writes, more servers against bugs. Parts
+with nothing to do are left out, and so are those that stand on the board already. Only the finale, which is an exam, sells everything its traffic can use.
+
+**Three difficulties, one set of levels.** Each adds one thing (`core/ops/difficulty.ts`):
+
+- _Normal_: unlimited money and an advisor. The question is what to build.
+- _Hard_: money is short and nobody helps. The question is what is worth its price.
+- _Chaos monkey_: money, and a monkey. From the second wave on a random part dies, and two in the last wave.
+  It only strikes what the level lets players double, and there is a little more money for spares.
+
+Levels are written with real money. Being rich may be enough to survive, but not for three stars: the tests play each
+level with a pile of everything except its lesson, at the biggest size, and no such attempt may get them. Where a
+pile would work, the third star is a limit on what the board may cost.
+Interviews and stages keep the money that they were written with. A badge shows the hardest mode beaten.
+
+**Money comes from investors, and only buys parts.** There is some at the start and more after each wave. Nothing
+has a running cost and requests earn nothing, so the price on a part is all there is to know. The simulation shows
+what real life would bill by the hour as one price: a group is cheaper than the servers it can become, and each
+server that it always keeps is extra.
+
+**Groups breathe.** A group grows by half of its size every 2.5 seconds while it is busy, loses one server
+every 7 seconds while it is idle, and shrinks back between waves. Players set how many servers it always keeps
+and the load that makes it grow: pay for readiness, or risk a slow start.
+
+**From autoscaling on, levels start with a group.** Once a level has taught it, nobody should have to add servers one
+by one again. Players choose its size and go on to the new idea. The finale sells both, since it is an exam.
+
+**Tape bundles arrows.** Pull it across several arrows and they meet in one place: whatever goes in on one side
+comes out at every part on the other, and one more arrow serves them all. It is free, and the simulation only
+knows the links. Taping adds the links that are missing for this to be true, and says so.
+
+**Parts evolve, once a level has taught why.** Where a level sells both, a server can become an autoscaling group in
+the same square, with the same links, for the difference in price. It is a trade, not a gain: a group
+needs time to grow and a price of its own. The best answer is often a mix of both.
+
+**Every request must reach its data.** A wave is lost if, at its end, some requests still have no way to what they
+need, however few they were: a second server without its link to the database, for example. A store also has to be
+filled before it can answer. Timelines need workers that receive every post, a warehouse needs every sale, and files
+are served by the storage that they were uploaded to (`core/ops/contents.ts`). Repairing the link during the wave is enough.
+
+**An accepted job is a promise.** Jobs still waiting when a wave has drained count as failures. A queue without
+enough workers only moves the outage to later.
+
+**Known parts come back with a harder question.** Three levels of act 5 add no part. They give an old one a new use
+(`revisits`), and each switches on one rule that the other levels do not have:
+
+- _Hot keys._ A share of all requests asks for one record, which lives on one shard. More shards do not
+  help. Two caches do, and one alone is a single point of failure.
+- _Fast or Safe._ Copies are a few seconds behind. A Fast database confirms at once, and loses what was not
+  copied when it dies. A Safe one waits for a copy, and refuses writes when none can answer.
+- _Refresh._ People who get an error try again, up to three times, so a short rush keeps a system down. A
+  rate limiter gets a ceiling here: beyond it, people are asked to come back later, at a tenth of the price.
+
+**The end is an exam.** Prime Time gives money before its last wave, and what survived the third wave does not
+survive the fourth. A test removes each important part of the reference design and expects a loss.
+The expert interviews are guarded the same way: one shopping list, bought whatever the question, must fail
+at least four of the six. In a load test, the moment of the outage changes with each attempt, and the zone follows Murphy's law: it is the one with
+more parts at work, so a board built in one zone is never spared by luck.
+
+**Help fades.** Acts 1 and 2 explain the approach before the level. From act 3 it is folded away, and
+shown in the debrief. In an interview there is no advisor either.
+
+**Every level has a solution.** It answers the question of the level, then shows the board wave by wave: what is new,
+and why. It can also be watched, played live, and that wins no stars. The advisor offers it before a wave, and the
+debrief after the level. It is one good design among others, and the tests play exactly what is shown.
+
+**Our own boards are readable.** Solutions, starting boards, famous systems and the home page use tape where arrows would
+cross. A test refuses an arrow that hides behind a part, and a board that is a tangle.
+
+**Losing teaches.** The debrief names the wave, the bottleneck and the load of each part, and offers to
+return to just before that wave with the same board and money. A level must also reward its own lesson:
+a test plays each one with only the taught build and expects it to clear two waves.
+
+**Words are checked against the drawing.** An interview is won on its contradictions. Whoever says that
+clicks go through a queue and draws none is asked where it is, and cannot get full marks for the
+architecture. A design that goes down in its first load test cannot earn a strong pass. Before the board comes a sketch: one question about the API, and one request to trace step
+by step. An optional strict mode asks for the player's own words before it shows the options.
+
+**One colour, one meaning.** Colour tells the kind of traffic: files, reads, writes, live connections
+or attacks. A component wears the colour of the traffic it exists for, and parts that serve everything
+stay black. So a board flooded with orange squares points at the orange parts. Selecting a kind of
+traffic lights up its path. Green, amber and red outlines are kept for health.
+
+**Cases come after the parts they need.** Each act lists the interview questions it prepares for, and
+the most difficult ones form an act of their own.
+
+| After act | Cases                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------- |
+| 2         | URL shortener, rate limiter                                                                   |
+| 3         | Notifications, leaderboard, ticket sale                                                       |
+| 4         | Autocomplete, nearby places, news feed, chat, ride hailing                                    |
+| 5         | Distributed cache, video platform, file sync, email, web crawler, job scheduler, AI assistant |
+| Expert    | Payments, ad clicks, metrics, message queue, key-value store, shared editor                   |
+
+## Without a mouse
+
+The arrow keys choose a square. Enter selects what is on it, or places the part in hand, C connects two parts or cuts what
+connects them, M moves and Delete sells. Tape has no key of its own there: it is for the eye, and changes nothing else.
+
+## On attacks
+
+The game shows that attacks exist, what they look like and what stops them. It deliberately stays
+at that level: no real tools, no working payloads, no instructions.

@@ -1,0 +1,26 @@
+{
+  "title": "URL shortener",
+  "parts": {
+    "limiter": "limiter",
+    "balancer": "lb",
+    "redirects": ["asg", "Redirects"],
+    "create": ["server", "Create a link"],
+    "popular": ["cache", "Popular links"],
+    "links": ["db", "Links"],
+    "copy": "replica",
+    "clicks": ["queue", "Clicks"],
+    "counter": ["worker", "Counter"],
+    "statistics": ["db", "Statistics"]
+  },
+  "wires": [
+    "www > limiter",
+    "limiter > balancer",
+    "balancer > redirects create",
+    "redirects > popular clicks",
+    "popular > links copy",
+    "links > copy",
+    "create > links",
+    "clicks > counter",
+    "counter > statistics"
+  ]
+}
