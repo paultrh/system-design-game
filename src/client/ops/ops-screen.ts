@@ -5,6 +5,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { advise } from '../../core/ops/advisor';
 import { DIFFICULTY, atDifficulty } from '../../core/ops/difficulty';
 import { currentHint } from '../../core/ops/hints';
+import { History } from '../../core/ops/history';
 import { LEVELS } from '../../core/ops/levels';
 import type { Lesson, Level, Scenario } from '../../core/ops/level';
 import { OpsSim } from '../../core/ops/sim';
@@ -25,8 +26,9 @@ import { icon } from '../ui/icons';
 import { LightElement } from '../ui/light-element';
 import { TOUCH } from '../ui/device';
 import { sound } from '../ui/sound';
-import { loadSave, recordWin, updateSave } from '../ui/storage';
+import { loadSave, recordWin, SPEED_RANGE, updateSave } from '../ui/storage';
 import '../ui/dialog';
+import { isFolded } from '../../core/ops/flat';
 import { BoardRenderer } from './board-renderer';
 import type { BoardView } from './board-renderer';
 import { BoardCursor } from './board-cursor';
@@ -37,7 +39,7 @@ import { PALETTE_KEYS, paletteOf } from './palette';
 import { advisorPanel, forecastPanel, inspectorPanel, legend, palette, partInfo } from './panels';
 import type { Tracing } from './panels';
 import { solutionView } from './solution-view';
-import { SPEED_RANGE, topBar } from './top-bar';
+import { topBar } from './top-bar';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 /** Panels refresh less often than the board: numbers stay readable. */
@@ -45,6 +47,8 @@ const PANEL_REFRESH_MS = 120;
 const TOAST_MS = 3200;
 /** How often a bug is clicked while the solution plays, in ticks. */
 const SQUASH_INTERVAL = 8;
+/** How often the solution looks at its pager, in ticks. */
+const SHOW_REACTION = 30;
 /** Where typing means text, not shortcuts. */
 const FORM_FIELDS = 'input:not([type=range]), textarea, select';
 /** What Space presses, for those who came to it with the Tab key. */
@@ -75,18 +79,23 @@ export class OpsScreen extends LightElement {
   @property() exit = '#/campaign';
 
   @state() private dialog: 'briefing' | 'debrief' | 'solution' | null = null;
+  /** Under the hood: every machine in its zone, where the lane draws them as one part. */
+  @state() private flat = false;
   @state() private paused = false;
   /** Power of two: 0 is normal speed. */
-  @state() private speed = 0;
+  @state() private speed = loadSave().speed;
   /** The solution is being played on this board: a show, which wins no stars. */
   @state() private show: { solution: Solution; names: Names } | null = null;
   /** Traffic whose path stays lit without pointing at it. */
   private pinned: TrafficKind | null = null;
   @state() private answered: number | null = null;
+  /** The answer to the estimate in the briefing. */
+  @state() private estimated: number | null = null;
   @state() private toast: Toast | null = null;
   @state() private muted = sound.muted;
 
   private sim!: OpsSim;
+  private history!: History;
   private renderer: BoardRenderer | null = null;
   private frame = 0;
   private lastFrame = 0;
@@ -143,10 +152,13 @@ export class OpsScreen extends LightElement {
   private subject: ComponentKind | NodeId | null = null;
 
   protected override updated(): void {
+    if (!this.input.isMoving) this.history.note();
     const subject = this.view.placing ?? this.view.selectedNode;
     if (subject === this.subject) return;
     this.subject = subject;
-    if (subject !== null) this.querySelector('.ops__side')!.scrollTop = 0;
+    if (subject === null) return;
+    // Only one of them scrolls: which one depends on the screen.
+    for (const panel of this.querySelectorAll('.ops__panels, .ops__side')) panel.scrollTop = 0;
   }
 
   /** Only the campaign has difficulties. */
@@ -192,8 +204,9 @@ export class OpsScreen extends LightElement {
     // Interviews and stages keep the money that they were written with.
     const level = this.campaignLevel ? atDifficulty(this.level, this.difficulty) : this.level;
     this.sim = new OpsSim(level, 1 + Math.floor(Math.random() * 1_000_000));
+    this.history = new History(this.sim);
     this.accumulator = 0;
-    this.answered = null;
+    this.answered = this.estimated = null;
     this.paused = false;
     this.input.moving = null;
     this.input.clearSelection();
@@ -218,10 +231,13 @@ export class OpsScreen extends LightElement {
           const bug = this.sim.bugs.first;
           if (bug) this.sim.squash(bug.nodeId);
         }
+        if (this.show && this.sim.tick % SHOW_REACTION === 0 && this.sim.waitingForYou)
+          this.sim.promote();
       }
     }
     this.handleEvents(this.sim.drainEvents());
     this.input.scrollAtEdge();
+    this.view.flat = this.flat && this.canUnfold && !this.input.isBuilding;
     this.renderer?.draw(this.sim, this.view, this.accumulator / TICK_MS);
     if (now - this.lastPanelRefresh > PANEL_REFRESH_MS) {
       this.lastPanelRefresh = now;
@@ -271,6 +287,7 @@ export class OpsScreen extends LightElement {
     if (!wave || index === waves.length - 1) return;
     sound.play('start');
     this.buildForShow();
+    this.history.note();
     const isPaid = this.sim.cash !== Infinity && wave.bonus > 0;
     const { name, bonus } = wave;
     this.notify(
@@ -341,6 +358,27 @@ export class OpsScreen extends LightElement {
     this.attempt(this.sim.evolve(this.view.selectedNode), 'place');
   }
 
+  private promote(): void {
+    if (this.sim.waitingForYou && !this.show) this.attempt(this.sim.promote(), 'place');
+  }
+
+  /** You carry the pager: a database is down, and its copy waits. */
+  private renderPager(): TemplateResult | typeof nothing {
+    const call = this.sim.waitingForYou;
+    if (!call || this.show) return nothing;
+    const { primary, copy, ticks } = call;
+    return html`<div class="guide guide--pager" role="alert" data-testid="pager">
+      ${
+        ticks > 0
+          ? html`${t('{name} is down, and you are asleep. Awake in {seconds} s.', { name: primary.name, seconds: Math.ceil(ticks / TICKS_PER_SECOND) })}`
+          : html`<span>${t('{name} is down. Nobody can write.', { name: primary.name })}</span>
+              <button class="btn" data-testid="promote" @click=${() => this.promote()}>
+                ${icon('up', 16)} ${t('Promote {name} (P)', { name: copy.name })}
+              </button>`
+      }
+    </div>`;
+  }
+
   /** A button keeps the focus after a click, and Space must not press it again. */
   private isTabbing = false;
   private readonly onPointerDown = (): void => {
@@ -350,8 +388,9 @@ export class OpsScreen extends LightElement {
   private readonly onKey = (event: KeyboardEvent): void => {
     const { target } = event;
     if (!(target instanceof HTMLElement) || target.closest(FORM_FIELDS)) return;
-    if (this.dialog || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.dialog || event.altKey) return;
     const key = event.key.toLowerCase();
+    if (event.ctrlKey || event.metaKey) return this.command(event, key);
     if (key === 'tab') this.isTabbing = true;
     if (key === ' ' && (this.design || (this.isTabbing && target.closest(PRESSABLE)))) return;
     // Arrows and Enter belong to whatever has the focus. Without any, that is the board.
@@ -365,6 +404,22 @@ export class OpsScreen extends LightElement {
     } else this.shortcut(key);
     this.requestUpdate();
   };
+
+  /** The browser keeps every other key that is held with Ctrl or Cmd. */
+  private command(event: KeyboardEvent, key: string): void {
+    if (key !== 'z' && key !== 'y') return;
+    event.preventDefault();
+    this.travel(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+  }
+
+  /** Back to an earlier board, or forth again. */
+  private travel(way: 'undo' | 'redo'): void {
+    // What the solution builds is not the player's to undo.
+    if (this.show) return;
+    this.view.placing = null;
+    this.input.clearSelection();
+    this.attempt(this.history[way](), 'remove');
+  }
 
   private shortcut(key: string): void {
     switch (key) {
@@ -383,6 +438,9 @@ export class OpsScreen extends LightElement {
       case '+':
       case '=':
         this.setSpeed(Math.floor(this.speed) + 1);
+        break;
+      case 'p':
+        this.promote();
         break;
       case 'u':
         this.upgradeSelected();
@@ -440,7 +498,24 @@ export class OpsScreen extends LightElement {
             ></canvas>
           </div>
           <p class="sr-only" role="status" data-testid="spoken">${this.cursor.spoken}</p>
-          ${legend(sim)} ${this.renderGuide()} ${this.renderSelection()}
+          ${legend(sim)}
+          ${sim.waitingForYou && !this.show ? this.renderPager() : this.renderGuide()}
+          ${this.renderSelection()}
+          <div class="board-tools">
+            ${this.canUnfold ? this.renderHood() : nothing}
+            ${
+              this.history.canUndo && !this.show
+                ? html`<button
+                    class="btn undo"
+                    data-testid="undo"
+                    title=${t('Undo (Ctrl Z). Ctrl Shift Z does it again.')}
+                    @click=${() => this.travel('undo')}
+                  >
+                    ${icon('undo', 18)} ${t('Undo')}
+                  </button>`
+                : nothing
+            }
+          </div>
           ${
             this.toast
               ? html`<div class="toast toast--${this.toast.tone}" role="status">
@@ -449,31 +524,39 @@ export class OpsScreen extends LightElement {
               : nothing
           }
         </main>
-        <aside class="ops__side">
-          ${this.design ? nothing : forecastPanel(sim, this.tracing, () => this.startWave())}
-          ${this.renderShow()}
-          ${this.view.placing ? partInfo(this.view.placing, sim.level, () => this.input.pickPart(null)) : nothing}
+        <div class="ops__panels">
           ${
-            selected
-              ? inspectorPanel(sim, selected, this.input.moving !== null, {
-                  upgrade: () => this.upgradeSelected(),
-                  evolve: () => this.evolveSelected(),
-                  setCeiling: (ceiling) =>
-                    this.attempt(sim.setCeiling(selected!.id, ceiling), 'place'),
-                  setScaling: (minimum, scaleAt) =>
-                    this.attempt(sim.setScaling(selected!.id, minimum, scaleAt), 'place'),
-                  setSafe: (safe) => this.attempt(sim.setSafe(selected!.id, safe), 'place'),
-                  sell: () => this.input.removeSelected(),
-                  move: () => this.input.toggleMove(),
-                  close: () => {
-                    this.input.clearSelection();
-                    this.requestUpdate();
-                  },
-                })
-              : nothing
+            this.design
+              ? nothing
+              : html`<aside class="ops__wave" aria-label=${t('The wave')}>
+                  ${forecastPanel(sim, this.tracing, () => this.startWave())}
+                </aside>`
           }
-          ${this.design?.side ?? this.renderAdvice()}
-        </aside>
+          <aside class="ops__side" aria-label=${t('Details and advice')}>
+            ${this.renderShow()}
+            ${this.view.placing ? partInfo(this.view.placing, sim.level, () => this.input.pickPart(null)) : nothing}
+            ${
+              selected
+                ? inspectorPanel(sim, selected, this.input.moving !== null, {
+                    upgrade: () => this.upgradeSelected(),
+                    evolve: () => this.evolveSelected(),
+                    setCeiling: (ceiling) =>
+                      this.attempt(sim.setCeiling(selected!.id, ceiling), 'place'),
+                    setScaling: (minimum, scaleAt) =>
+                      this.attempt(sim.setScaling(selected!.id, minimum, scaleAt), 'place'),
+                    setSafe: (safe) => this.attempt(sim.setSafe(selected!.id, safe), 'place'),
+                    sell: () => this.input.removeSelected(),
+                    move: () => this.input.toggleMove(),
+                    close: () => {
+                      this.input.clearSelection();
+                      this.requestUpdate();
+                    },
+                  })
+                : nothing
+            }
+            ${this.design?.side ?? this.renderAdvice()}
+          </aside>
+        </div>
         ${palette(sim, this.view.placing, {
           taping: this.input.isTaping,
           tape: () => this.input.pickTape(),
@@ -551,6 +634,7 @@ export class OpsScreen extends LightElement {
 
   private setSpeed(speed: number): void {
     this.speed = Math.min(SPEED_RANGE, Math.max(-SPEED_RANGE, speed));
+    updateSave({ speed: this.speed });
   }
 
   private openSolution(): void {
@@ -604,6 +688,28 @@ export class OpsScreen extends LightElement {
     </div>`;
   }
 
+  /** Does the lane hold anything to take apart? */
+  private get canUnfold(): boolean {
+    return [...this.sim.nodes].some((node) => isFolded(this.sim, node));
+  }
+
+  private renderHood(): TemplateResult {
+    const label = this.flat ? t('Simple view') : t('Under the hood');
+    return html`<button
+      class="btn ${this.flat ? 'is-on' : ''}"
+      data-testid="under-the-hood"
+      aria-label=${label}
+      title=${t('Shows every machine in its zone')}
+      @click=${() => {
+        this.flat = !this.flat;
+        // Chosen squares belong to the simple view.
+        this.cursor.hide();
+      }}
+    >
+      ${icon('layers', 16)} <span>${label}</span>
+    </button>`;
+  }
+
   private renderDialog(): TemplateResult | null {
     const { lesson, sim } = this;
     if (!lesson || !this.dialog) return null;
@@ -613,7 +719,19 @@ export class OpsScreen extends LightElement {
         close: this.dismissDialog,
       });
     if (this.dialog === 'briefing')
-      return briefing(lesson, sim.level, this.difficulty, this.dismissDialog);
+      return briefing(
+        lesson,
+        sim.level,
+        this.difficulty,
+        {
+          answered: this.estimated,
+          answer: (option) => {
+            this.estimated = option;
+            sound.play(option === lesson.estimate?.answer ? 'win' : 'denied');
+          },
+        },
+        this.dismissDialog,
+      );
     const { campaignLevel } = this;
     const next = campaignLevel && LEVELS[LEVELS.indexOf(campaignLevel) + 1];
     return debrief(lesson, this.sim, this.answered, {

@@ -186,6 +186,31 @@
   pointer-events: none;
 }
 
+.board-tools {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.board-tools .is-on {
+  background: var(--accent);
+}
+
+.guide--pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  background: var(--danger);
+  color: #fff;
+}
+
+.guide--pager .btn {
+  color: var(--ink);
+}
+
 .legend {
   position: absolute;
   bottom: 12px;
@@ -239,7 +264,8 @@
   }
 }
 
-.ops__side {
+/* One column, unless the screen has room for two. */
+.ops__panels {
   grid-area: side;
   display: flex;
   flex-direction: column;
@@ -249,16 +275,26 @@
   overscroll-behavior: contain;
 }
 
-.ops__side .panel:not(.part-info) {
+.ops__wave,
+.ops__side {
+  display: contents;
+}
+
+.ops__panels .panel:not(.part-info) {
   display: grid;
 }
 
-.ops__side .panel {
+.ops__panels .panel {
   flex: none;
   gap: 10px;
 }
 
-.ops__side h2 {
+/* A number and its gain need the whole line. */
+.ops__panels .inspector .facts {
+  grid-template-columns: 1fr;
+}
+
+.ops__panels h2 {
   font-size: 20px;
 }
 
@@ -308,6 +344,20 @@
   font-family: var(--mono);
   font-size: 14px;
   text-align: right;
+}
+
+.board-list .ability {
+  grid-template-columns: 16px 1fr auto;
+}
+
+.board-list .ability .num {
+  grid-column: 3;
+}
+
+.gain {
+  color: var(--ok);
+  font-family: var(--mono);
+  font-weight: 700;
 }
 
 .board-list .incident {
@@ -469,6 +519,12 @@
   margin-bottom: 5px;
 }
 
+.part .cloud-mark {
+  position: absolute;
+  top: 3px;
+  left: calc(50% - 28px);
+}
+
 .part__name {
   display: grid;
   align-content: center;
@@ -571,6 +627,80 @@
   }
 }
 
+/* The wave comes from the left, like its traffic: its card stands next to the internet. */
+@media (min-width: 821px) and (min-height: 521px) {
+  .ops:not(.ops--design) {
+    grid-template:
+      'bar bar' auto
+      'side board' minmax(0, 1fr)
+      'palette palette' auto / var(--side) minmax(0, 1fr);
+  }
+  .ops:not(.ops--design) .ops__panels {
+    padding: 12px 0 12px 12px;
+  }
+}
+
+@media (min-width: 1400px) and (min-height: 521px) {
+  .ops:not(.ops--design) {
+    --side: 310px;
+    grid-template:
+      'bar bar bar' auto
+      'wave board side' minmax(0, 1fr)
+      'palette palette palette' auto / 252px minmax(0, 1fr) var(--side);
+  }
+  .ops:not(.ops--design) .ops__panels {
+    display: contents;
+  }
+  .ops:not(.ops--design) :is(.ops__wave, .ops__side) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 12px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .ops:not(.ops--design) .ops__side {
+    grid-area: side;
+    padding-left: 0;
+  }
+  .ops:not(.ops--design) .ops__wave {
+    grid-area: wave;
+    padding-right: 16px;
+  }
+  /* As high as the internet, which is a little above the middle of the board. */
+  .ops__wave::before {
+    content: '';
+    flex: 0.85;
+  }
+  .ops__wave::after {
+    content: '';
+    flex: 1.15;
+  }
+  .ops__wave .forecast {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+  .ops__wave .spark {
+    width: 52px;
+  }
+  .ops__wave .forecast::after {
+    position: absolute;
+    top: calc(50% - 11px);
+    right: -11px;
+    border: 11px solid transparent;
+    border-right: 0;
+    border-left-color: var(--panel);
+    content: '';
+  }
+  .ops__wave .board-list li,
+  .ops__wave .board-list .traffic button {
+    grid-template-columns: 16px 1fr auto 40px;
+    gap: 6px;
+  }
+}
+
 /* Upright: everything in one column, and the board first. */
 @media (max-width: 820px) and (orientation: portrait) {
   .ops {
@@ -618,7 +748,7 @@
   .part {
     touch-action: pan-x;
   }
-  .ops__side {
+  .ops__panels {
     padding: 8px 8px 16px;
   }
 }
@@ -642,7 +772,7 @@
   .part {
     touch-action: pan-y;
   }
-  .ops__side {
+  .ops__panels {
     padding: 8px 8px 8px 0;
   }
   .ops__board .guide {
@@ -721,16 +851,20 @@
   .part .chip {
     margin-bottom: 2px;
   }
+  /* The drawing means enough where there is little room. */
+  .board-tools [data-testid='under-the-hood'] span {
+    display: none;
+  }
   .part-info {
     display: grid;
   }
-  .ops__side .panel {
+  .ops__panels .panel {
     gap: 8px;
     padding: 12px 14px;
   }
   /* What was just touched comes before the forecast. */
-  .ops__side .inspector,
-  .ops__side .part-info {
+  .ops__panels .inspector,
+  .ops__panels .part-info {
     order: -1;
   }
   .board-list .traffic button {
@@ -845,6 +979,17 @@ header > p + .lesson {
 .plan__zone {
   fill: var(--muted);
   font: 600 12px var(--sans);
+}
+
+.plan__zone.is-both {
+  fill: var(--ok);
+  text-anchor: end;
+}
+
+.plan .plan__lane {
+  fill: var(--ok-bright);
+  opacity: 0.12;
+  stroke: none;
 }
 
 .plan__name {

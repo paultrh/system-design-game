@@ -5,7 +5,7 @@ import type { PostMortem } from './post-mortem';
 import { SCALING, COMPONENTS, MAX_LEVEL, priceOf } from './components';
 import { idleParts } from './flows';
 import type { Region, Scenario } from './level';
-import { canStand, entryOf, REGION_LEFT } from './regions';
+import { canStand, entryOf, nearestSpot } from './regions';
 import { OpsSim } from './sim';
 import { TRAFFIC, jobsOf } from './traffic';
 import { BOARD_COLS, BOARD_ROWS, TICKS_PER_SECOND } from './types';
@@ -85,6 +85,7 @@ const WaveSchema = z.object({
   duration: z.number().min(5).max(180),
   spawns: z.array(SpawnSchema).min(1).max(LIMITS.spawns),
   incidents: z.array(IncidentSchema).max(LIMITS.incidents).optional(),
+  asleep: seconds.optional(),
   bonus: z.number().min(0).max(100_000),
 });
 
@@ -130,6 +131,7 @@ export const StageSchema = z.object({
   zones: z.boolean().optional(),
   copiesLag: z.boolean().optional(),
   safe: z.boolean().optional(),
+  byHand: z.boolean().optional(),
   retries: z.number().int().min(0).max(5).optional(),
   ceilings: z.boolean().optional(),
   monkey: z.boolean().optional(),
@@ -334,16 +336,16 @@ export function boardPrice({ nodes }: NonNullable<Scenario['prebuilt']>): number
   return nodes.reduce((sum, node) => sum + priceOf(node), 0);
 }
 
-/** With zones, machines stand in one of them: those outside move right, to the first free square. */
+/** With zones, each part has its place. Those that stand elsewhere move to the nearest free square. */
 function intoZones(stage: Stage): Stage {
   const { nodes } = stage.prebuilt;
   const taken = new Set(nodes.map(cell));
   const moved = nodes.map((node) => {
     if (canStand(stage, node.kind, node).ok) return node;
-    let x = REGION_LEFT;
-    while (taken.has(cell({ x, y: node.y }))) x++;
-    taken.add(cell({ x, y: node.y }));
-    return x < BOARD_COLS ? { ...node, x } : node;
+    const spot = nearestSpot(stage, node.kind, node, (at) => !taken.has(cell(at)));
+    if (!spot) return node;
+    taken.add(cell(spot));
+    return { ...node, ...spot };
   });
   return { ...stage, prebuilt: { ...stage.prebuilt, nodes: moved } };
 }

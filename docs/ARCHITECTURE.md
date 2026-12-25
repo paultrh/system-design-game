@@ -31,8 +31,12 @@ time of requests, so the simulation has no special case for CDNs. A file that co
 in `totals.slow` and costs `SLOW_PENALTY`. Without `regions` none of this runs, and not even a random number
 is drawn for it.
 
+With two regions or more, `shoresOf` also gives the users near home a place, `NEAR_PING` away.
+
 With `zones`, the home region starts at column `REGION_LEFT`. `canStand` keeps machines inside it, and `inBothZones` says what
 survives the loss of one.
+
+“Under the hood” draws the same simulation without the lane: `flat.ts` says which machines a part stands for, and where they go.
 
 Other rules are switched on by a level in the same way, and cost nothing elsewhere: `copiesLag` (databases are
 Fast or Safe), `retries` (people press refresh), `ceilings` (rate limiters shed load), and `hot` and

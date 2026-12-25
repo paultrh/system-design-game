@@ -153,7 +153,7 @@
   "Reads outnumber writes a hundred to one and links almost never change, so I serve them from memory and keep one source of truth behind. Redirects must survive a zone, so servers, cache and data exist in both. Creating links and counting clicks can lag, so they take the slower path. I would shard only when writes or storage outgrow one primary, and I watch the cache hit rate to see it coming.": "Il y a cent lectures pour une écriture et les liens ne changent presque jamais : je les sers depuis la mémoire, avec une seule source de vérité derrière. Les redirections doivent survivre à la perte d’une zone, donc serveurs, cache et données existent dans les deux. La création de liens et le comptage des clics peuvent prendre du retard : ils passent par le chemin lent. Je ne ferais du sharding que le jour où les écritures ou le stockage dépassent un primaire, et je surveille le taux de succès du cache pour le voir venir.",
   "Design a rate limiter": "Concevoir un limiteur de débit",
   "Small box, big consequences": "Petite boîte, grandes conséquences",
-  "Token bucket": "Token bucket",
+  "Token bucket": "Seau à jetons",
   "Shared counters": "Compteurs partagés",
   "Race conditions": "Accès concurrents",
   "Failing open": "Laisser passer en cas de panne",

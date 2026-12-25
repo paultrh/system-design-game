@@ -215,7 +215,7 @@ export const videoStreaming: Interview = {
     prebuilt: {
       nodes: [
         { kind: 'db', x: 15, y: 3 },
-        { kind: 'storage', x: 9, y: 1 },
+        { kind: 'storage', x: 8, y: 4 },
       ],
       links: [],
     },

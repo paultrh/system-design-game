@@ -1,9 +1,31 @@
 import { LEVELS } from '../../src/core/ops/levels';
 import type { Script } from '../../src/core/ops/solution';
 
-export { SOLUTIONS } from '../../src/core/ops/solutions';
+import { SOLUTIONS } from '../../src/core/ops/solutions';
 
-/** An empty board cannot even start its wave. On all others, building nothing must not be enough. */
+export { SOLUTIONS };
+
+/** Where the board has a gap, the shortest way to close it, without the lesson. */
+const SHORTCUTS: Record<string, Script['waves'][number]> = {
+  'hug-of-death': [['link', 'www', 's1']],
+  'script-kiddies': [['link', 'www', 'lb']],
+  'pretty-pictures': [
+    ['link', 'www', 'lb'],
+    ['link', 'www2', 'lb'],
+  ],
+  'upload-complete': [
+    ['link', 'www2', 'cdn'],
+    ['link', 'www3', 'cdn'],
+  ],
+  'shard-happens': [['link', 'a', 'd1']],
+  refresh: [['link', 'www', 'lb']],
+  'second-opinion': [['link', 'www2', 'cdn']],
+};
+
+/** An empty board cannot even start its wave. On all others, buying nothing must not be enough. */
 export const NAIVE: Record<string, Script> = Object.fromEntries(
-  LEVELS.filter(({ prebuilt }) => prebuilt).map(({ id }) => [id, { waves: [] }]),
+  LEVELS.filter(({ prebuilt }) => prebuilt).map(({ id }) => [
+    id,
+    { prebuilt: SOLUTIONS[id]!.prebuilt, waves: [SHORTCUTS[id] ?? []] },
+  ]),
 );

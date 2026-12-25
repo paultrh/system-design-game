@@ -20,6 +20,7 @@ Serves static files and video from the edge. Copies of your files live in hundre
 - For: files
 - Calls: `limiter`, `waf`, `lb`, `server`, `asg`, `storage`, `gateway`
 - Called by: `internet`
+- Your cloud provider looks after it
 - In real life: Cloudflare, Fastly, CloudFront
 - Taught by the level “Pretty Pictures”
 
@@ -30,6 +31,8 @@ Turns away clients that ask too much. Counting requests per client and refusing 
 - For: attacks
 - Calls: `waf`, `lb`, `server`, `asg`, `gateway`
 - Called by: `internet`, `cdn`, `waf`
+- Runs in both zones of a region
+- Your cloud provider looks after it
 - In real life: API gateways, Envoy, token buckets in Redis
 - Taught by the level “Script Kiddies”
 
@@ -40,6 +43,8 @@ Inspects requests and stops injections. A web application firewall reads each re
 - For: attacks
 - Calls: `limiter`, `lb`, `server`, `asg`, `gateway`
 - Called by: `internet`, `cdn`, `limiter`
+- Runs in both zones of a region
+- Your cloud provider looks after it
 - In real life: Cloudflare WAF, AWS WAF, ModSecurity
 - Taught by the level “Script Kiddies”
 
@@ -49,6 +54,8 @@ Spreads requests over healthy servers. One address in front, many servers behind
 
 - Calls: `server`, `asg`, `gateway`
 - Called by: `internet`, `cdn`, `limiter`, `waf`
+- Runs in both zones of a region
+- Your cloud provider looks after it
 - In real life: NGINX, HAProxy, AWS ALB
 - Taught by the level “Hug of Death”
 
@@ -56,7 +63,7 @@ Spreads requests over healthy servers. One address in front, many servers behind
 
 Runs your code. Holds a slot while it waits on others. A server handles a limited number of requests at once. While it waits for a slow database, that slot is still taken, so a slow dependency makes the server look overloaded too.
 
-- Calls: `cache`, `db`, `replica`, `shard`, `storage`, `queue`, `log`, `transcoder`, `feeds`, `index`, `keyval`, `warehouse`
+- Calls: `cache`, `db`, `manageddb`, `replica`, `shard`, `storage`, `queue`, `log`, `transcoder`, `feeds`, `index`, `keyval`, `warehouse`
 - Called by: `internet`, `cdn`, `limiter`, `waf`, `lb`
 - Goes down with its availability zone, so a design needs one in each
 - Can evolve into: `asg`
@@ -67,8 +74,9 @@ Runs your code. Holds a slot while it waits on others. A server handles a limite
 
 Adds and removes identical servers as load changes. Horizontal scaling on autopilot. It only works if servers are stateless, and it reacts with a delay: new instances need time to boot, so a sudden spike still hurts. Its servers are spread over the zones: when one goes dark, half of them are gone, and the rest must carry everybody until new ones have started. A group of one server is still one server.
 
-- Calls: `cache`, `db`, `replica`, `shard`, `storage`, `queue`, `log`, `transcoder`, `feeds`, `index`, `keyval`, `warehouse`
+- Calls: `cache`, `db`, `manageddb`, `replica`, `shard`, `storage`, `queue`, `log`, `transcoder`, `feeds`, `index`, `keyval`, `warehouse`
 - Called by: `internet`, `cdn`, `limiter`, `waf`, `lb`
+- Runs in both zones of a region
 - In real life: AWS Auto Scaling, Kubernetes HPA
 - Taught by the level “Surge Pricing”
 
@@ -77,7 +85,7 @@ Adds and removes identical servers as load changes. Horizontal scaling on autopi
 Answers repeated reads from memory. Starts cold. Most reads ask for the same few things. Keeping them in memory answers in under a millisecond and spares the database. A cold cache helps nobody: it warms up as misses fill it.
 
 - For: reads
-- Calls: `db`, `replica`, `shard`
+- Calls: `db`, `manageddb`, `replica`, `shard`
 - Called by: `server`, `asg`
 - Goes down with its availability zone, so a design needs one in each
 - In real life: Redis, Memcached
@@ -90,15 +98,27 @@ The source of truth. Often the first thing to break. You can clone servers freel
 - Calls: `replica`, `index`
 - Called by: `server`, `asg`, `cache`, `shard`, `worker`, `gateway`
 - Goes down with its availability zone, so a design needs one in each
+- Can evolve into: `manageddb`
 - In real life: PostgreSQL, MySQL
 - Taught by the level “Hello, World”
+
+## `manageddb`: Managed database
+
+A database and its standby, run by your provider. Two databases in two zones, sold as one. Each write reaches both before it is confirmed, so it takes a little longer and nothing confirmed is lost. When the active one dies, the provider moves everybody to the standby. That takes a minute or two in real life, and nobody has to wake up. The standby answers no reads: for those, add replicas.
+
+- Calls: `replica`, `index`
+- Called by: `server`, `asg`, `cache`, `shard`, `worker`, `gateway`
+- Runs in both zones of a region
+- Your cloud provider looks after it
+- In real life: Amazon RDS Multi-AZ, Google Cloud SQL with high availability
+- Taught by the level “Who Wakes Up?”
 
 ## `replica`: Read replica
 
 A live copy: serves reads, takes over if the primary dies. The primary streams its changes to replicas. They share the read load, and one can be promoted if the primary fails. Every write still goes through the primary, so replicas never fix a write bottleneck.
 
 - For: reads
-- Called by: `server`, `asg`, `cache`, `db`, `worker`
+- Called by: `server`, `asg`, `cache`, `db`, `manageddb`, `worker`
 - Goes down with its availability zone, so a design needs one in each
 - In real life: PostgreSQL streaming replication, MySQL replicas
 - Taught by the level “Lights Out”
@@ -108,8 +128,9 @@ A live copy: serves reads, takes over if the primary dies. The primary streams i
 Splits data across several primaries by key. When one primary cannot absorb your writes, split the data: a hash of the user id decides which database owns each user. Each shard takes its share of writes. The price is complexity: a dead shard takes its users down with it, unless it has a replica of its own.
 
 - For: writes
-- Calls: `db`
+- Calls: `db`, `manageddb`
 - Called by: `server`, `asg`, `cache`, `worker`, `gateway`
+- Runs in both zones of a region
 - In real life: Vitess, Citus, MongoDB mongos
 - Taught by the level “Shard Happens”
 
@@ -119,6 +140,8 @@ Cheap, endless home for files. Not a database. Files do not belong in a database
 
 - For: files
 - Called by: `cdn`, `server`, `asg`, `worker`, `transcoder`
+- Runs in both zones of a region
+- Your cloud provider looks after it
 - In real life: Amazon S3, Google Cloud Storage
 - Taught by the level “Pretty Pictures”
 
@@ -129,6 +152,8 @@ Says “accepted” now, lets workers do it later. The user does not need the em
 - For: writes
 - Calls: `worker`, `transcoder`
 - Called by: `server`, `asg`, `gateway`
+- Runs in both zones of a region
+- Your cloud provider looks after it
 - In real life: RabbitMQ, SQS
 - Taught by the level “Black Friday”
 
@@ -139,6 +164,8 @@ Keeps every event, for as many readers as you like. A queue hands each job to on
 - For: writes
 - Calls: `worker`
 - Called by: `server`, `asg`
+- Runs in both zones of a region
+- Your cloud provider looks after it
 - In real life: Kafka, Amazon Kinesis, Pulsar
 - Taught by the level “The Boss Wants a Chart”
 
@@ -147,7 +174,7 @@ Keeps every event, for as many readers as you like. A queue hands each job to on
 Drains the queue at its own steady pace. Workers pull jobs only when they have room, so they can never be flooded. Fewer workers mean a longer queue, not more errors. Here, they also batch writes, which is easier on the database.
 
 - For: writes
-- Calls: `db`, `replica`, `shard`, `storage`, `feeds`, `warehouse`
+- Calls: `db`, `manageddb`, `replica`, `shard`, `storage`, `feeds`, `warehouse`
 - Called by: `queue`, `log`
 - Goes down with its availability zone, so a design needs one in each
 - In real life: Sidekiq, Celery, a Lambda on SQS
@@ -169,7 +196,7 @@ Converts raw video into every format. Slow and hot. Each upload is re-encoded in
 Keeps thousands of quiet connections open at once. A web page asks and leaves. A chat app stays, so the server can push messages to it. An app server built to work hard on a few requests runs out of slots; a gateway does almost nothing per connection and holds a great many. It remembers who is connected, so losing one means its users must reconnect elsewhere.
 
 - For: live
-- Calls: `db`, `shard`, `queue`
+- Calls: `db`, `manageddb`, `shard`, `queue`
 - Called by: `internet`, `cdn`, `limiter`, `waf`, `lb`
 - Goes down with its availability zone, so a design needs one in each
 - In real life: WebSocket servers in Go or Erlang, AWS API Gateway WebSockets
@@ -190,7 +217,7 @@ One ready-made list per user, kept in memory. Instead of gathering posts each ti
 Knows which records contain each word. An inverted index is the list at the end of a book: for each word, the pages where it appears. The database streams its changes to the index, which therefore lags a little behind. It is a copy built for one kind of question, never the source of truth.
 
 - For: reads
-- Called by: `server`, `asg`, `db`
+- Called by: `server`, `asg`, `db`, `manageddb`
 - Goes down with its availability zone, so a design needs one in each
 - In real life: Elasticsearch, OpenSearch, Lucene
 - Taught by the level “Did You Mean…”
@@ -201,6 +228,8 @@ One item per key, at any scale. It cannot join, nor change two items at once. If
 
 - For: writes
 - Called by: `server`, `asg`
+- Runs in both zones of a region
+- Your cloud provider looks after it
 - In real life: Amazon DynamoDB, Apache Cassandra, Riak
 - Taught by the level “The Right Drawer”
 

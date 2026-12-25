@@ -95,6 +95,8 @@ it('does not trust a router that ignores a database in use', () => {
   const [server, db] = ['asg', 'db'].map((kind) => [...sim.nodes].find((n) => n.kind === kind)!.id);
   const router = sim.place('shard', 9, 4).id!;
   const second = sim.place('db', 11, 6).id!;
+  // The old way to the first database is still there.
+  sim.link(server!, db!);
   sim.link(server!, router);
   sim.link(router, second);
   const node = sim.topology.nodes.get(router)!;

@@ -13,6 +13,7 @@ import {
   radiusOf,
   refundValue,
   slotsOf,
+  serviceTicks,
   upgradeCost,
   KEPT_PRICE,
   priceOf,
@@ -26,6 +27,7 @@ import {
   entryOf,
   isTooSlow,
   canStand,
+  nearestSpot,
   regionAt,
   wireLength,
 } from './regions';
@@ -77,8 +79,6 @@ const WARMTH_PER_FILL = 0.05;
 const COPY_LAG_TICKS = 3 * TICKS_PER_SECOND;
 /** Losing what was confirmed hurts this many times than saying no. */
 const BROKEN_PROMISE = 5;
-/** A safe write waits for the trip to a copy and back. */
-const CONFIRM_TICKS = 10;
 /** People press refresh after this long, or up to twice as long. */
 const REFRESH_TICKS = TICKS_PER_SECOND;
 /** What a polite refusal costs, as a share of a failure. */
@@ -86,10 +86,12 @@ const REFUSAL = 0.1;
 const MAX_JOB_ATTEMPTS = 4;
 const DRAIN_LIMIT_TICKS = 45 * TICKS_PER_SECOND;
 
-type Checkpoint = Pick<OpsSim, 'cash' | 'errorBudget' | 'tick' | 'totals'> & {
+/** The board at one moment, without any traffic on it. */
+export type Checkpoint = Pick<OpsSim, 'cash' | 'errorBudget' | 'tick' | 'totals'> & {
   nodes: OpsNode[];
   links: Link[];
   tapes: Tape[];
+  names: [ComponentKind, number][];
 };
 
 /** A request that stood in front of data it had no way to reach. */
@@ -106,6 +108,8 @@ export interface DeadEnd {
  */
 export class OpsSim {
   readonly topology = new Topology();
+  /** When each part last went down. */
+  private readonly fellAt = new Map<NodeId, number>();
   readonly tapes = new Tapes({
     topology: this.topology,
     newId: () => this.nextId++,
@@ -175,6 +179,7 @@ export class OpsSim {
       deployBugs: (count) => this.bugs.deploy(count),
     });
     this.cash = level.cash;
+    this.topology.byHand = level.byHand === true;
     this.errorBudget = level.errorBudget;
     this.sources = level.regions
       ? level.regions.map((region) => this.addSource(entryOf(region), region.name))
@@ -278,10 +283,16 @@ export class OpsSim {
     return false;
   }
 
+  /** Can it be bought now? Some parts arrive later in a level. */
+  isOnSale(kind: ComponentKind): boolean {
+    const { unlocked, arrives } = this.level;
+    return unlocked.includes(kind) && this.waveIndex >= (arrives?.[kind] ?? 0);
+  }
+
   /** What this component could become here, and for how much. */
   evolutionOf(node: OpsNode): { into: ComponentKind; cost: number } | null {
     const into = COMPONENTS[node.kind].evolvesInto;
-    if (!into || !this.level.unlocked.includes(into)) return null;
+    if (!into || !this.isOnSale(into)) return null;
     return { into, cost: evolveCost(node.kind, into, node.level) };
   }
 
@@ -301,7 +312,7 @@ export class OpsSim {
 
   canPlace(kind: ComponentKind, x: number, y: number): Result {
     if (this.finished) return fail(t('This run is over.'));
-    if (!this.level.unlocked.includes(kind)) return fail(t('Not available in this level.'));
+    if (!this.isOnSale(kind)) return fail(t('Not available in this level.'));
     if (!inBoard(x, y)) return fail(t('Outside the board.'));
     if (this.nodeAt(x, y)) return fail(t('This spot is taken.'));
     const stands = canStand(this.level, kind, { x, y });
@@ -333,14 +344,18 @@ export class OpsSim {
     if (!kinds.ok) return kinds;
     if (this.topology.reaches(to, from))
       return fail(t('That would send requests round in circles.'));
-    if (COMPONENTS[target.kind].copy && source.kind === 'db') {
+    if (COMPONENTS[target.kind].copy && COMPONENTS[source.kind].primary) {
       const primary = this.topology.primaryOf(target);
       if (primary)
         return fail(
           t('{name} already copies {primary}.', { name: target.name, primary: primary.name }),
         );
     }
-    if (target.kind === 'db' && source.kind !== 'shard' && this.hasOtherPrimary(target)) {
+    if (
+      COMPONENTS[target.kind].primary &&
+      source.kind !== 'shard' &&
+      this.hasOtherPrimary(target)
+    ) {
       return fail(
         t(
           'Two separate databases would each hold half the truth. Copy with a replica, or split by key with a shard router.',
@@ -357,7 +372,8 @@ export class OpsSim {
   /** Is another database already used directly, without a router deciding who owns what? */
   private hasOtherPrimary(db: OpsNode): boolean {
     return [...this.topology.links.values()].some((link) => {
-      if (link.to === db.id || this.topology.nodes.get(link.to)?.kind !== 'db') return false;
+      const target = this.topology.nodes.get(link.to);
+      if (!target || target === db || !COMPONENTS[target.kind].primary) return false;
       return this.topology.nodes.get(link.from)?.kind !== 'shard';
     });
   }
@@ -398,14 +414,23 @@ export class OpsSim {
     return OK;
   }
 
-  /** Replaces a component by a better one, in the same place and with the same links. */
+  /** Replaces a component by a better one, with the same links, and in the same place if it may stand there. */
   evolve(id: NodeId): Result {
     const node = this.topology.nodes.get(id);
     const evolution = node && this.evolutionOf(node);
     if (!evolution) return fail(t('This cannot evolve.'));
     const { into, cost } = evolution;
     if (this.cash < cost) return fail(t('Evolving costs ${cost}.', { cost }));
+    // A group runs in both zones, so it leaves the zone of the server that it replaces.
+    const stays = canStand(this.level, into, node).ok;
+    const spot = stays
+      ? node
+      : nearestSpot(this.level, into, node, ({ x, y }) => !this.nodeAt(x, y));
+    if (!spot) return fail(t('There is no room left between the zones.'));
     this.spend(cost);
+    node.activeZone = zoneOf(node.y);
+    node.x = spot.x;
+    node.y = spot.y;
     const { instances, slots } = COMPONENTS[into];
     // Start with room for everything that the old machine could hold.
     if (instances) {
@@ -490,16 +515,7 @@ export class OpsSim {
       const who = this.sources.length > 1 ? cutOff.name : t('the internet');
       return fail(t('Connect {who} to something first.', { who }));
     }
-    const { cash, errorBudget, tick, totals } = this;
-    this.saved = structuredClone({
-      cash,
-      errorBudget,
-      tick,
-      totals,
-      nodes: [...this.nodes],
-      links: [...this.topology.links.values()],
-      tapes: [...this.tapes.values()],
-    });
+    this.saved = this.checkpoint();
     this.phase = 'wave';
     this.waveTick = 0;
     this.deadEnds.clear();
@@ -512,26 +528,47 @@ export class OpsSim {
   /** After a defeat: back to the moment before this wave, with the same board and money. */
   rewind(): Result {
     if (this.phase !== 'lost' || !this.saved) return fail(t('Nothing to go back to.'));
-    const { nodes, links, tapes, totals, ...rest } = structuredClone(this.saved);
-    Object.assign(this, rest);
-    Object.assign(this.totals, totals);
     this.requests.clear();
     this.refreshing = [];
     this.bugs.clear();
     this.incidents.endWave();
     this.waveTick = 0;
     this.events = [];
+    this.restore(this.saved);
+    this.phase = 'build';
+    return OK;
+  }
+
+  checkpoint(): Checkpoint {
+    const { cash, errorBudget, tick, totals } = this;
+    return structuredClone({
+      cash,
+      errorBudget,
+      tick,
+      totals,
+      nodes: [...this.nodes],
+      links: [...this.topology.links.values()],
+      tapes: [...this.tapes.values()],
+      names: [...this.nameCounters],
+    });
+  }
+
+  /** Puts the board back as it was. */
+  restore(checkpoint: Checkpoint): void {
+    const { nodes, links, tapes, names, totals, ...rest } = structuredClone(checkpoint);
+    Object.assign(this, rest);
+    Object.assign(this.totals, totals);
     this.topology.nodes.clear();
     this.topology.links.clear();
     this.tapes.restore(tapes);
+    this.nameCounters.clear();
+    for (const [kind, count] of names) this.nameCounters.set(kind, count);
     for (const node of nodes) {
       const source = this.sources.find(({ id }) => id === node.id);
       this.topology.nodes.set(node.id, source ? Object.assign(source, node) : node);
     }
     for (const link of links) this.topology.links.set(link.id, link);
     this.topology.rebuild();
-    this.phase = 'build';
-    return OK;
   }
 
   // ------------------------------------------------------------- simulation
@@ -570,7 +607,12 @@ export class OpsSim {
         );
       }
       if (promoted) this.promoted.add(node.id);
-      else this.promoted.delete(node.id);
+      else {
+        this.promoted.delete(node.id);
+        // The old primary is back, and takes its job again.
+        const primary = node.standsIn && this.topology.primaryOf(node);
+        if (primary && primary.downTicks === 0) node.standsIn = false;
+      }
     }
   }
 
@@ -721,13 +763,10 @@ export class OpsSim {
   }
 
   private beginService(node: OpsNode, request: Request): void {
-    const spec = COMPONENTS[node.kind];
-    const op = request.route[request.step];
     node.busy++;
     request.phase = 'service';
-    const base = (op !== undefined ? spec.service[op] : undefined) ?? spec.forward ?? 1;
-    const confirmation = node.safe && op === 'put' ? CONFIRM_TICKS : 0;
-    request.timer = Math.round(base * this.bugs.slowdownOf(node.id)) + confirmation;
+    const op = request.route[request.step];
+    request.timer = serviceTicks(node, op, this.bugs.slowdownOf(node.id));
   }
 
   private finishService(node: OpsNode, request: Request): void {
@@ -1083,7 +1122,47 @@ export class OpsSim {
     this.takeDown(node, fall);
   }
 
-  private takeDown(node: OpsNode, fall: Fall, ticks = this.recoveryTicks(node)): void {
+  /** Whose copy waits to be promoted, and for how many ticks you still sleep. */
+  get waitingForYou(): { primary: OpsNode; copy: OpsNode; ticks: number } | null {
+    if (!this.level.byHand || this.phase !== 'wave') return null;
+    for (const primary of this.nodes) {
+      if (primary.downTicks === 0 || !COMPONENTS[primary.kind].primary) continue;
+      // The provider is on it already.
+      if (primary.downTicks <= (COMPONENTS[primary.kind].failover ?? 0)) continue;
+      const copy = this.topology.liveCopies(primary)[0];
+      if (!copy || this.topology.heirOf(primary)) continue;
+      const asleep = (this.wave?.asleep ?? 0) * TICKS_PER_SECOND;
+      const awake = (this.fellAt.get(primary.id) ?? 0) + asleep;
+      return { primary, copy, ticks: Math.max(0, awake - this.tick) };
+    }
+    return null;
+  }
+
+  /** You, on call: makes the copy of a dead database take its place. */
+  promote(): Result {
+    const call = this.waitingForYou;
+    if (!call) return fail(t('Nothing waits to be promoted.'));
+    if (call.ticks > 0) return fail(t('You are still asleep.'));
+    call.copy.standsIn = true;
+    return OK;
+  }
+
+  /** The zone where the standby of this pair can take over, if it has power. */
+  private standbyZone({ kind, activeZone }: OpsNode): Zone | null {
+    const other = activeZone === 'A' ? 'B' : 'A';
+    return COMPONENTS[kind].failover && this.outage?.zone !== other ? other : null;
+  }
+
+  private takeDown(node: OpsNode, fall: Fall, planned = this.recoveryTicks(node)): void {
+    let ticks = planned;
+    // Too much work would drown the standby as well.
+    const standby = fall === 'accident' && node.downTicks === 0 ? this.standbyZone(node) : null;
+    if (standby) {
+      ticks = COMPONENTS[node.kind].failover!;
+      node.activeZone = standby;
+      this.announce(t('{name} moves to its standby by itself.', { name: node.name }), 'info');
+    }
+    this.fellAt.set(node.id, this.tick);
     this.diary.noteFall(node, fall);
     node.downTicks = Math.max(node.downTicks, ticks);
     node.strain = 0;

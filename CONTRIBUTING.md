@@ -102,7 +102,8 @@ The simulation handles what an entry can say. A part that behaves like no other 
 
 You can sketch a level in the stage builder first (`#/builder`). The exported file uses the same fields as a
 level, so `waves`, `prebuilt` and `regions` can be copied over. A level also needs what it teaches: `introduces`,
-`clue`, `debrief`, `quiz` and a solution.
+`clue`, `estimate`, `debrief`, `quiz` and a solution. The numbers in an `estimate` that come from the board are checked in
+`tests/ops/estimates.test.ts`.
 
 ### Add an interview case
 

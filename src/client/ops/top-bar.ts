@@ -5,11 +5,11 @@ import { DIFFICULTY } from '../../core/ops/difficulty';
 import type { OpsSim } from '../../core/ops/sim';
 import type { Difficulty } from '../../core/ops/types';
 import { money, percent } from '../ui/format';
+import { SPEED_RANGE } from '../ui/storage';
 import { icon } from '../ui/icons';
 import { describeChallenge } from './panels';
 
 /** Speeds are powers of two, from ×0.25 to ×4. Slow motion helps to follow one request. */
-export const SPEED_RANGE = 2;
 
 interface BarState {
   paused: boolean;

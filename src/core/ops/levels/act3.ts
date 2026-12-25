@@ -35,6 +35,14 @@ export const act3: readonly Level[] = [
       'Availability is time between failures against time to repair. Halving the repair time helps exactly as much as halving the failures, and is usually cheaper.',
       'Good teams watch four golden signals: latency, traffic, errors and saturation.',
     ],
+    estimate: {
+      question:
+        'You promise to answer 99% of 1,000 requests. 15 arrive each second, shared by 3 servers. A bug makes one server fail all that it gets. How long until the promise is broken?',
+      options: ['2 seconds', '20 seconds', '200 seconds'],
+      answer: 0,
+      explanation:
+        '1% of 1,000 is 10 failures, and the broken server makes 5 a second. That allowance is an error budget. Two seconds is faster than any person can react, so detection has to be automatic.',
+    },
     quiz: {
       question:
         'Service A fails once a year for 8 hours. Service B fails monthly for 5 minutes. Which has better availability?',
@@ -145,6 +153,14 @@ export const act3: readonly Level[] = [
       'The price is eventual consistency: for a few seconds a customer may not see their order in their history. The interface has to be honest about that.',
       'Failed jobs were retried, so a job can run twice. Workers must be idempotent: processing the same order twice must charge it once.',
     ],
+    estimate: {
+      question:
+        'The rush is over, and 140 orders wait in the queue. The database stores 10 a second, while 3 new ones still arrive each second. When is the queue empty?',
+      options: ['After 11 seconds', 'After 14 seconds', 'After 20 seconds'],
+      answer: 2,
+      explanation:
+        'It shrinks by 10 − 3 = 7 a second, and 140 ÷ 7 = 20. If as many arrive as you can store, it never empties, so leave some room.',
+    },
     quiz: {
       question:
         'Orders arrive faster than workers handle them, all day, every day. What does the queue do?',
@@ -242,10 +258,19 @@ export const act3: readonly Level[] = [
       why: 'Enough servers for midnight would survive it. They would also do nothing for the rest of the day, and the budget would be gone.',
     },
     debrief: [
+      'You just handed over a job for the first time. The provider starts, checks and replaces the servers by itself. What runs on them is still yours, so the group has no cloud: a bug in your code is a bug on every one of them.',
       'You matched capacity to demand, which is the economic promise of the cloud. Fixed servers cover the base load; autoscaling covers the peaks.',
       'Scaling reacts to the past. For known peaks, such as a match or a sale, teams scale up on a schedule before it starts.',
       'Autoscaled servers can crush a database that does not scale with them. Always ask what the next bottleneck is.',
     ],
+    estimate: {
+      question:
+        'At midnight, 57 people a second ask for a ride. With a warm cache, each keeps a server slot for about 0.8 s. How many servers of 8 slots do you need at that moment?',
+      options: ['2', '6', '15'],
+      answer: 1,
+      explanation:
+        '57 × 0.8 is about 46 slots, so 6 servers, and some more to have room. The minute before, one was enough. That gap is what the group has to climb, and climbing takes time.',
+    },
     quiz: {
       question:
         'Your group scales up when CPU passes 95%. Users still see errors at every peak. Best fix?',

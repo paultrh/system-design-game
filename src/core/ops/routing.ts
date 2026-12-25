@@ -71,6 +71,8 @@ export class Topology {
   readonly links = new Map<number, Link>();
   /** The zones cannot reach each other. */
   split = false;
+  /** A copy waits for somebody to promote it. */
+  byHand = false;
   private outgoing = new Map<NodeId, NodeId[]>();
   /** Stores that lack a part of their data, and routers that lack a database. Worked out when asked for. */
   private incomplete = new Map<NodeId, boolean>();
@@ -101,14 +103,15 @@ export class Topology {
     for (const link of this.links.values()) {
       if (link.to !== replica.id) continue;
       const source = this.nodes.get(link.from);
-      if (source?.kind === 'db') return source;
+      if (source && COMPONENTS[source.kind].primary) return source;
     }
     return undefined;
   }
 
   /** A shard has its own keys and no others, and so does its copy. */
   private holds(node: OpsNode, key: number): boolean {
-    const primary = node.kind === 'db' ? node : COMPONENTS[node.kind].copy && this.primaryOf(node);
+    const { primary: isPrimary, copy } = COMPONENTS[node.kind];
+    const primary = isPrimary ? node : copy && this.primaryOf(node);
     if (!primary) return true;
     const shards = this.shardsWith(primary);
     return shards[Math.floor(key * shards.length)] === primary;
@@ -124,7 +127,9 @@ export class Topology {
   /** The copy that stands in for a dead database. Only one: two would each write their own truth. */
   heirOf(db: OpsNode): OpsNode | undefined {
     if (db.downTicks === 0) return undefined;
-    return this.targets(db.id).find((node) => isStandby(node) && node.downTicks === 0);
+    return this.targets(db.id).find(
+      (node) => isStandby(node) && node.downTicks === 0 && (node.standsIn || !this.byHand),
+    );
   }
 
   /** What a database may do now, or null where there are no copies to tell apart. */
@@ -134,7 +139,7 @@ export class Topology {
       if (!primary) return null;
       return this.heirOf(primary) === node ? 'promoted' : 'copy';
     }
-    const copied = node.kind === 'db' && this.targets(node.id).some(isStandby);
+    const copied = COMPONENTS[node.kind].primary && this.targets(node.id).some(isStandby);
     return copied ? 'primary' : null;
   }
 
@@ -171,7 +176,7 @@ export class Topology {
       if (WRITES.includes(op)) {
         if (primary.downTicks === 0) return false;
         const heir = this.heirOf(primary);
-        if (heir && heir !== node) return false;
+        if (heir ? heir !== node : this.byHand) return false;
       }
     }
     if ((READS_OF_OTHERS.includes(op) || node.kind === 'shard') && this.isIncomplete(node))

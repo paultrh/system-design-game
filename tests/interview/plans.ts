@@ -115,7 +115,7 @@ export const PLANS: Record<string, { plan: Plan; essential: ComponentKind }> = {
     plan: [
       [
         ...FRONT,
-        ['shard', 11, 6],
+        ['shard', 11, 5],
         ['gateway', 9, 2],
         ['queue', 10, 5],
         ['worker', 12, 6],
@@ -124,7 +124,7 @@ export const PLANS: Record<string, { plan: Plan; essential: ComponentKind }> = {
       [
         ['gateway', 9, 7],
         ['worker', 12, 3],
-        ['shard', 11, 3],
+        ['shard', 11, 4],
       ],
       [
         ['up', 'gateway', 1],
@@ -203,9 +203,9 @@ export const PLANS: Record<string, { plan: Plan; essential: ComponentKind }> = {
       [
         ...FRONT,
         ['shard', 11, 4],
-        ['storage', 12, 1],
+        ['storage', 12, 4],
         ['index', 13, 6],
-        ['queue', 10, 7],
+        ['queue', 10, 5],
         ['worker', 12, 8],
         ['replica', 15, 6],
       ],
@@ -218,7 +218,7 @@ export const PLANS: Record<string, { plan: Plan; essential: ComponentKind }> = {
         ['index', 13, 2],
         ['server', 9, 8],
         ['worker', 12, 3],
-        ['shard', 11, 8],
+        ['shard', 11, 5],
         ['server', 9, 1],
         ['up', 'server', 3],
         ['up', 'server', 3],
@@ -371,7 +371,7 @@ export const PLANS: Record<string, { plan: Plan; essential: ComponentKind }> = {
         ['server', 9, 8],
         ['worker', 12, 3],
         ['up', 'replica', 0],
-        ['storage', 7, 1],
+        ['storage', 7, 4],
         ['gateway', 8, 8],
         ['server', 8, 0],
         ['up', 'server', 3],
@@ -393,7 +393,7 @@ export const PLANS: Record<string, { plan: Plan; essential: ComponentKind }> = {
         ['up', 'replica', 0],
         ['up', 'db', 0],
         ['server', 9, 8],
-        ['storage', 14, 8],
+        ['storage', 14, 5],
         ['server', 9, 1],
         ['up', 'server', 3],
       ],

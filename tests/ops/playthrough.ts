@@ -2,10 +2,8 @@ import type { Scenario } from '../../src/core/ops/level';
 import { namesOn, takeStep, tapeUp } from '../../src/core/ops/solution';
 import type { Names, Script, Step } from '../../src/core/ops/solution';
 import { OpsSim } from '../../src/core/ops/sim';
+import { onCall } from './on-call';
 import { TICKS_PER_SECOND } from '../../src/core/ops/types';
-
-/** A person clicks bugs a few times per second at best. */
-const CLICK_INTERVAL = 8;
 
 export interface WaveReport {
   wave: string;
@@ -44,10 +42,7 @@ export function play(
     if (!started.ok) throw new Error(started.reason);
     while (sim.phase === 'wave') {
       sim.step();
-      if (options.clicks !== false && sim.tick % CLICK_INTERVAL === 0) {
-        const bug = sim.bugs.values().next().value;
-        if (bug) sim.squash(bug.nodeId);
-      }
+      if (options.clicks !== false) onCall(sim);
       if (sim.waveTick > 300 * TICKS_PER_SECOND) throw new Error('Wave never ends');
     }
     reports.push({

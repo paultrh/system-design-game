@@ -112,6 +112,7 @@ export type Change =
   | { type: 'scale'; part: Part }
   | { type: 'ceiling'; part: Part }
   | { type: 'safe'; part: Part }
+  | { type: 'evolve'; part: Part; before: string }
   | { type: 'tape' };
 
 export type Part = Pick<
@@ -139,7 +140,7 @@ export interface Build {
 
 /** The board of a solution before each wave. The first item is the board that the level starts with. */
 export function buildsOf(level: Scenario, solution: Script): Build[] {
-  const sim = new OpsSim({ ...level, cash: Infinity });
+  const sim = new OpsSim({ ...level, cash: Infinity, arrives: undefined });
   const names = namesOn(sim, solution);
   const start = snapshot(sim);
   const builds = [{ ...start, changes: [] as Change[] }];
@@ -206,6 +207,10 @@ function changesBetween(before: Board, now: Board): Change[] {
     names: parts.map(({ name }) => name),
     size,
   }));
+  const evolved = now.parts.flatMap((part): Change[] => {
+    const was = old.get(part.id);
+    return was && was.kind !== part.kind ? [{ type: 'evolve', part, before: was.name }] : [];
+  });
   const settings = now.parts.flatMap((part): Change[] => {
     const { minimum = 1, ceiling = 0, safe = false } = old.get(part.id) ?? {};
     return [
@@ -217,5 +222,5 @@ function changesBetween(before: Board, now: Board): Change[] {
   const shape = ({ tapes }: Board) =>
     String(tapes.map(({ x, y, from, to }) => [x, y, ...from, '>', ...to]).sort());
   const taped: Change[] = shape(now) === shape(before) ? [] : [{ type: 'tape' }];
-  return [...places, ...wires, ...upgrades, ...settings, ...taped];
+  return [...evolved, ...places, ...wires, ...upgrades, ...settings, ...taped];
 }

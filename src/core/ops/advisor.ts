@@ -73,6 +73,8 @@ const SLOW_QUERIES = {
 };
 
 export function advise(sim: OpsSim): Insight[] {
+  const waiting = sim.phase === 'build' ? shutOut(sim) : [];
+  if (waiting.length > 0) return [...waiting, ...(sim.level.unwarned ? [] : forecastRisks(sim))];
   const insights: Insight[] = [
     ...missingPaths(sim),
     ...incompleteStores(sim),
@@ -114,6 +116,22 @@ function incompleteStores(sim: OpsSim): Insight[] {
 }
 
 /** Traffic announced for this wave that the current design cannot answer. */
+/** Users without any link. Until they have one, nothing else on the board means much. */
+function shutOut({ sources, topology }: OpsSim): Insight[] {
+  return sources
+    .filter(({ id }) => topology.targets(id).length === 0)
+    .map(({ id, name }) => ({
+      id: `shut-out-${id}`,
+      severity: 'critical',
+      nodeId: id,
+      title:
+        sources.length > 1
+          ? t('{name} is not connected yet', { name })
+          : t('The internet is not connected yet'),
+      advice: t('Drag its yellow dot to the part that should meet the visitors first.'),
+    }));
+}
+
 export function missingPaths(sim: OpsSim): Insight[] {
   const insights = new Map<Op, Insight>();
   for (const kind of new Set(sim.wave?.spawns.map((s) => s.kind))) {

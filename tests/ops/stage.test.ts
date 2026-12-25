@@ -124,11 +124,12 @@ it('notices what nobody could survive', () => {
 
 it('tells whether the starting board survives alone', () => {
   expect(rehearse(newStage())).toMatchObject({ problem: expect.stringContaining('Connect') });
-  const alone = rehearse(stageFrom(LEVELS[1]!));
+  const news = stageFrom(LEVELS.find(({ id }) => id === 'read-heavy')!);
+  const alone = rehearse(news);
   expect(alone).toHaveProperty('postMortem.cause.advice');
   expect(alone).toMatchObject({ won: false });
   const quiet = { ...newStage().waves[0]!, spawns: [{ kind: 'read' as const, rate: 1 }] };
-  const easy = { ...stageFrom(LEVELS[1]!), waves: [quiet] };
+  const easy = { ...news, waves: [quiet] };
   expect(rehearse(easy)).toMatchObject({ won: true });
 });
 

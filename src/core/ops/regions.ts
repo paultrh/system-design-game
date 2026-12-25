@@ -3,7 +3,7 @@ import type { Result } from '../shared/result';
 import { t } from '../shared/i18n';
 import { COMPONENTS } from './components';
 import type { Region, Scenario } from './level';
-import { BOARD_ROWS, TICKS_PER_SECOND } from './types';
+import { BOARD_COLS, BOARD_ROWS, TICKS_PER_SECOND, zoneOf } from './types';
 import type { ComponentKind, OpsNode } from './types';
 
 /**
@@ -33,23 +33,61 @@ export const HOME_ENTRY: Cell = { x: 1, y: Math.floor(BOARD_ROWS / 2) - 1 };
 /** With zones, your region starts at this column. Users, and other regions, are on its left. */
 export const REGION_LEFT = 4;
 /** What may stand between the users and your region. */
-const AT_THE_EDGE: readonly ComponentKind[] = ['cdn', 'limiter', 'waf', 'lb', 'monitor'];
+const AT_THE_EDGE: readonly ComponentKind[] = ['cdn', 'limiter', 'waf'];
 
-/** Zones are buildings of one region, so whatever runs in a building must stand in that region. */
+/** The rows between zone A and zone B. What runs in both of them stands here. */
+export const LANE = { top: 4, bottom: 5 } as const;
+
+const inLane = ({ y }: Cell): boolean => y >= LANE.top && y <= LANE.bottom;
+
+/** Is it spread over the zones of a region? A CDN is in every city, and monitoring looks from outside. */
+export function spansZones(kind: ComponentKind): boolean {
+  return !COMPONENTS[kind].zonal && !['internet', 'cdn', 'monitor'].includes(kind);
+}
+
+/**
+ * Zones are buildings of one region, so whatever runs in a building must stand in that region. The
+ * place tells the rest: a machine is in one zone, and what runs in both has the lane between them.
+ */
 export function canStand(
   { zones, regions = [] }: Pick<Scenario, 'zones' | 'regions'>,
   kind: ComponentKind,
   at: Cell,
 ): Result {
-  const fits =
-    !zones || at.x >= REGION_LEFT || AT_THE_EDGE.includes(kind) || !!regionAt(regions, at);
-  return fits ? OK : fail(t('This runs in a data center: place it in zone A or zone B.'));
+  if (!zones || kind === 'monitor' || regionAt(regions, at)) return OK;
+  if (at.x < REGION_LEFT)
+    return AT_THE_EDGE.includes(kind)
+      ? OK
+      : fail(t('This runs in a data center: place it inside your region.'));
+  if (kind === 'cdn' || spansZones(kind) === inLane(at)) return OK;
+  return fail(
+    inLane(at)
+      ? t('This runs on one machine: place it in zone A or zone B.')
+      : t('This runs in both zones: place it in the lane between them.'),
+  );
 }
 
-/** Does this go on when one zone goes dark? The provider runs it in both, or a group has servers in each. */
+/** The nearest free square where it may stand. A machine stays in its zone. */
+export function nearestSpot(
+  scenario: Pick<Scenario, 'zones' | 'regions'>,
+  kind: ComponentKind,
+  from: Cell,
+  isFree: (at: Cell) => boolean,
+): Cell | undefined {
+  const cells = Array.from({ length: BOARD_COLS * BOARD_ROWS }, (_, i) => ({
+    x: i % BOARD_COLS,
+    y: Math.floor(i / BOARD_COLS),
+  }));
+  return cells
+    .filter((at) => at.x >= REGION_LEFT && canStand(scenario, kind, at).ok && isFree(at))
+    .filter((at) => spansZones(kind) || zoneOf(at.y) === zoneOf(from.y))
+    .sort((a, b) => pathLength(from, a) - pathLength(from, b))[0];
+}
+
+/** Does this go on when one zone goes dark? A group with a single server has it in one of them. */
 export function inBothZones({ kind, x, instances }: OpsNode): boolean {
-  if (x < REGION_LEFT || kind === 'cdn' || kind === 'monitor') return false;
-  return COMPONENTS[kind].instances ? instances > 1 : !COMPONENTS[kind].zonal;
+  if (x < REGION_LEFT || !spansZones(kind)) return false;
+  return !COMPONENTS[kind].instances || instances > 1;
 }
 
 /** Where the users of a region come in. */
@@ -65,10 +103,36 @@ export function regionAt(regions: readonly Region[], { x, y }: Cell): Region | u
   });
 }
 
+/** Around the users who live near your servers. */
+const HOME_USERS = { x: 0, y: 3, width: 4, height: 4 };
+/** Even they are not next door. */
+export const NEAR_PING = 5;
+
+/**
+ * The places where users live, as soon as there are two. The one near home has no area of its own in a
+ * level, so it gets one here, unless another region takes that room.
+ */
+export function shoresOf(regions: readonly Region[]): Required<Region>[] {
+  if (regions.length < 2) return [];
+  const { x, y, width, height } = HOME_USERS;
+  const isTaken = regions.some(
+    ({ area: a }) =>
+      a && a.x < x + width && a.x + a.width > x && a.y < y + height && a.y + a.height > y,
+  );
+  return regions.flatMap((region) => {
+    if (region.area) return [{ ...region, area: region.area }];
+    return isTaken ? [] : [{ ...region, area: HOME_USERS, ping: region.ping || NEAR_PING }];
+  });
+}
+
+/** Does a wire of this many milliseconds cross an ocean? */
+export const isFar = (ping: number): boolean => ping > NEAR_PING;
+
 /** Round trip between two cells, in milliseconds. Everything goes through home. */
 export function pingBetween(regions: readonly Region[], a: Cell, b: Cell): number {
-  const from = regionAt(regions, a);
-  const to = regionAt(regions, b);
+  const shores = shoresOf(regions);
+  const from = regionAt(shores, a);
+  const to = regionAt(shores, b);
   return from === to ? 0 : (from?.ping ?? 0) + (to?.ping ?? 0);
 }
 

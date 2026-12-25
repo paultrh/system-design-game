@@ -12,7 +12,7 @@ or fail. A bad design breaks for the same reasons as in production.
 
 ## What is inside
 
-- **Campaign.** 21 outages, each with one new idea to survive: from load balancing and caching to sharding, hot keys, safe
+- **Campaign.** 22 outages, each with one new idea to survive: from load balancing and caching to sharding, hot keys, safe
   failover and load shedding. Stuck? Every level has a tested solution, to read or to watch.
 - **Interview.** 23 classic questions, such as a URL shortener, a news feed or payments. Clarify, estimate, design,
   survive a load test, defend your choices, and read your scorecard.

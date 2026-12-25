@@ -38,6 +38,14 @@ export const act2: readonly Level[] = [
       'The cheap filter goes first. Refusing a request costs microseconds; serving it costs a server slot and a query.',
       'The WAF bought you time. The cure for SQL injection is in the code: parameterised queries, never string concatenation.',
     ],
+    estimate: {
+      question:
+        'At its worst, the botnet sends 260 requests a second, and each keeps a server slot for 0.35 s. How many small servers of 8 slots would the bots alone fill?',
+      options: ['About 3', 'About 11', 'About 33'],
+      answer: 1,
+      explanation:
+        '260 × 0.35 = 91 slots, so more than 11 servers, for nobody. One filter in front costs less than two of them.',
+    },
     quiz: {
       question: 'Where should the rate limiter sit?',
       options: [
@@ -49,6 +57,7 @@ export const act2: readonly Level[] = [
       explanation:
         'The point is to spend as little as possible on junk. Every layer a bad request passes through is capacity a real user did not get.',
     },
+    cloudless: true,
     introduces: ['limiter', 'waf'],
     // Tempting: more servers, which only feed the bots.
     unlocked: ['server', 'db', 'lb', 'waf', 'limiter'],
@@ -63,7 +72,6 @@ export const act2: readonly Level[] = [
         { kind: 'db', x: 14, y: 4 },
       ],
       links: [
-        [-1, 0],
         [0, 1],
         [0, 2],
         [1, 3],
@@ -132,7 +140,7 @@ export const act2: readonly Level[] = [
     story:
       'Moggybank promises its customers the bank never closes. The data center has other plans: your region has two availability zones, A and B, and today both will lose power, one after the other.',
     lesson:
-      'A cloud region is a part of the world, such as Ireland. It has several availability zones: separate buildings, each with its own power, close enough to copy data in a millisecond or two. Your users are outside, on the internet: a power cut in a zone does not touch them.\n\nServers, caches and databases live in one zone and die with it. Load balancers and storage run in every zone of the region, marked “A+B” on the board, and a CDN is outside the region, near the users.\n\nPut servers in both zones. For data, link the database to a replica in the other zone: it shares reads, and is promoted if the primary goes dark: its label changes to “now primary”, and it takes the writes. It only works if your servers are linked to it.',
+      'A cloud region is a part of the world, such as Ireland. It has several availability zones: separate buildings, each with its own power, close enough to copy data in a millisecond or two. Your users are outside, on the internet: a power cut in a zone does not touch them.\n\nServers, caches and databases are machines. Each stands in one zone, and dies with it. A load balancer runs in both, so it stands in the lane between them. A CDN is outside the region, near the users.\n\nPut servers in both zones. For data, link the database to a replica in the other zone: it shares reads, and is promoted if the primary goes dark: its label changes to “now primary”, and it takes the writes. It only works if your servers are linked to it.',
     roles: {
       lb: 'Sends customers to the servers that still have power. The provider runs it in both buildings.',
       server:
@@ -145,17 +153,36 @@ export const act2: readonly Level[] = [
       read: 'Check a balance. A replica can answer this too.',
       write: 'Send money. Only the primary may save it, or the replica that took its place.',
     },
+    bargain: {
+      theirs: [
+        'Runs a copy in each building, and replaces machines that die',
+        'Installs updates, and answers the pager at three in the morning',
+      ],
+      yours: [
+        'Your code, your data, and who may see it',
+        'How much of it you need, and how it is wired',
+        'The bill, and living with the limits that the provider sets',
+      ],
+    },
     clue: 'Half of your machines lose power at once. What must the other half already have?',
     tempting: {
       kind: 'server',
       why: 'More servers do not help once the only database is in the dark: they have nothing to say.',
     },
     debrief: [
-      'The primary stayed in zone A all along, and the replica in zone B was promoted while it was down. Our primary takes its job back when the power returns. Most real systems do not: the new primary stays, and the old one comes back as its replica.',
+      'The primary stayed in zone A all along, and the replica in zone B was promoted while it was down. Our primary takes its job back when the power returns. Most real systems do not: the new primary stays, and the old one comes back as its replica. Here the game did the promotion for you. Later, you will carry the pager yourself.',
       'You ran active-active servers and a primary with a hot standby: the baseline for anything people depend on.',
       'Replication usually lags by a few milliseconds. A failover can lose the last writes unless you wait for the replica to confirm, which makes every write slower. That is the latency against consistency trade-off (the “ELSE” in PACELC). CAP is about the harder case: when the zones cannot reach each other, you refuse writes or risk two diverging copies.',
       'Untested failover does not work. Netflix built Chaos Monkey to kill its own servers in daylight, when engineers are awake.',
     ],
+    estimate: {
+      question:
+        'At the peak, your servers need about 14 slots. One zone out of two may go dark. How many slots do you put in each zone?',
+      options: ['7, so 14 in all', '14, so 28 in all', '28, so 56 in all'],
+      answer: 1,
+      explanation:
+        'After the power cut, one zone must carry everything. With two zones you pay for twice what you use. With three it would be one and a half times, which is why many companies use three.',
+    },
     quiz: {
       question:
         'Two independent servers are each up 99% of the time. How often is at least one up?',
@@ -266,6 +293,14 @@ export const act2: readonly Level[] = [
       'Moving files off the server disk also made your servers stateless again, so you can add and remove them freely.',
       'To update a cached file, teams rename it instead: app.3f9a.js can be cached forever, because new content gets a new name.',
     ],
+    estimate: {
+      question:
+        'At the global launch, people ask for 170 images a second. A CDN finds 93% of them in its own copies. How many does it have to fetch from you?',
+      options: ['About 12', 'About 79', 'About 158'],
+      answer: 0,
+      explanation:
+        'Only the misses: 170 × 0.07 is about 12 a second. Look at what remains, not at the percentage: from 93% to 96.5%, the work left for you is halved.',
+    },
     quiz: {
       question: 'Which of these is a poor fit for a CDN?',
       options: [
@@ -293,8 +328,6 @@ export const act2: readonly Level[] = [
         { kind: 'db', x: 13, y: 4 },
       ],
       links: [
-        [-1, 0],
-        [-2, 0],
         [0, 1],
         [1, 2],
       ],

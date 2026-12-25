@@ -46,6 +46,14 @@ export const act5: readonly Level[] = [
       'The choice of key is everything. Shard by country and one shard melts; shard by a hash of the user id and the load spreads evenly.',
       'Sharding is a last resort, because it is hard to undo. Indexes, caching, replicas and a bigger machine come first.',
     ],
+    estimate: {
+      question:
+        'The final brings 31 writes a second. A small primary stores 10 a second, and you want none of them more than 80% busy. How many shards?',
+      options: ['2', '4', '8'],
+      answer: 1,
+      explanation:
+        'At 80%, each takes 8 writes a second, and 31 ÷ 8 is just under 4. Keep that margin: near 100%, the lines grow without end. Fewer and bigger ones would work too.',
+    },
     quiz: {
       question:
         'You shard posts by author. A celebrity with 100 million followers joins. What is the risk?',
@@ -73,7 +81,6 @@ export const act5: readonly Level[] = [
       links: [
         [-1, 0],
         [0, 1],
-        [1, 2],
       ],
     },
     waves: [
@@ -143,6 +150,14 @@ export const act5: readonly Level[] = [
       'Losing a cache at the peak is a classic outage. The database behind it was sized for the few reads that got through, and suddenly it gets them all. Real systems keep several cache copies, and let only one request per key go through to refill them.',
       'Hot writes are harder, because a cache does not absorb them. The usual answer is to split one counter into many small ones, and to add them up when somebody reads it.',
     ],
+    estimate: {
+      question:
+        '38 reads arrive each second, and 70% ask for the same cat. You have 2 shards, and grow to 8. How many reads a second does the busiest shard get now?',
+      options: ['About 5', 'About 14', 'At least 27'],
+      answer: 2,
+      explanation:
+        '38 × 0.7 is about 27, on the one shard that holds the cat, whether you have 2 or 200. Averages lie when one key is famous. Ask how the load is spread.',
+    },
     quiz: {
       question: 'One product page gets 60% of all reads. You have four shards. What do you do?',
       options: [
@@ -242,6 +257,14 @@ export const act5: readonly Level[] = [
       'Safe with a single copy lost availability and gained no speed: either of the two machines could stop all writes. That is why serious systems keep three copies and wait for a majority, which is called a quorum.',
       'When the copy takes over, somebody must also make sure that the old primary really stopped. Two primaries that both accept transfers are worse than none.',
     ],
+    estimate: {
+      question:
+        '12 transfers a second are confirmed at once, and the copy is 3 seconds behind. The primary dies. How many customers were told “done” for nothing?',
+      options: ['None', 'Up to 36', 'Up to 720'],
+      answer: 1,
+      explanation:
+        '12 × 3 = 36 transfers. The seconds of data you may lose have a name, the recovery point objective, or RPO. For a ledger it is zero, and that is what Safe buys.',
+    },
     quiz: {
       question:
         'Your social network counts likes on a primary with one copy. Which setting do you choose?',
@@ -266,16 +289,13 @@ export const act5: readonly Level[] = [
     prebuilt: {
       nodes: [
         { kind: 'lb', x: 4, y: 4 },
-        { kind: 'asg', x: 7, y: 2 },
-        { kind: 'asg', x: 7, y: 7 },
+        { kind: 'asg', x: 7, y: 4, level: 2, minimum: 2 },
         { kind: 'db', x: 12, y: 2, level: 2 },
       ],
       links: [
         [-1, 0],
         [0, 1],
-        [0, 2],
-        [1, 3],
-        [2, 3],
+        [1, 2],
       ],
     },
     waves: [
@@ -320,6 +340,140 @@ export const act5: readonly Level[] = [
     challenge: { type: 'availability', value: 0.96 },
   },
   {
+    id: 'pager',
+    act: ACT,
+    title: 'Who Wakes Up?',
+    company: 'Moggybank, open day and night',
+    concept: 'Managed services',
+    story:
+      'The ledger has a copy in the other zone, but nothing promotes it by itself: that is your job. Since Monday you carry the pager. By day you react in a second. At night, the phone rings on the bedside table, and the bank waits while you look for your glasses.',
+    lesson:
+      'While the primary is down, the copy still answers reads, but nobody may save a transfer. When it is your turn, press Promote on the board, or P: the copy becomes the primary.\n\nFrom the second wave on, your provider offers to do this for you. Select the database and evolve it into a managed database. It is two databases in both zones, so it moves to the lane. When one dies, the other takes over by itself.\n\nYou pay about twice the price, and each write waits for both. And the provider only runs the database. If it is too small for the crowd, it stays too small until you upgrade it.',
+    bargain: {
+      theirs: [
+        'Notices that the active database died, and moves everybody to the standby',
+        'Installs patches, and makes backups every night',
+        'Replaces the broken machine, and copies the data to a new standby',
+      ],
+      yours: [
+        'Choose the size, and notice when it is too small',
+        'Design the tables and write the queries: a slow one stays slow',
+        'Restore a backup after a mistake, because the standby copies mistakes too',
+        'Pay for two machines, of which one waits',
+      ],
+    },
+    roles: {
+      manageddb:
+        'The ledger, twice, in both zones. The provider watches it and changes over by itself. The standby answers no reads.',
+      db: 'The ledger. You look after it yourself, at any hour.',
+      replica:
+        'A copy of the ledger. It answers reads, and can take over once somebody promotes it.',
+      lb: 'Sends customers to the servers that still have power.',
+      asg: 'Runs the banking app, in both zones.',
+    },
+    requests: {
+      read: 'Check a balance. The copy can answer this, even while the primary is down.',
+      write: 'Send money. While there is no primary, nobody can.',
+    },
+    clue: 'The primary dies at three in the morning. How long until transfers work again, and who does the work?',
+    tempting: {
+      kind: 'replica',
+      why: 'A second copy is one more machine that waits for you to wake up. Nobody promotes it either.',
+    },
+    debrief: [
+      'By hand, most of the outage is not the repair. It is noticing, waking up, logging in, and making sure that the old primary really stopped. Teams measure the whole of it as the mean time to recovery, or MTTR.',
+      'A managed failover is quick, not instant. AWS gives 60 to 120 seconds for its classic pair of databases. The app must reconnect and try again.',
+      'You can also automate failover yourself, with tools such as Patroni for PostgreSQL. Then you look after the tool, and three machines must agree on who is dead, so that a cut cable does not give you two primaries.',
+      'In an interview, say what you hand over and why: “I would take a managed database, because a team of four should not be on call for failovers.” Then name the price: money, less control, and a provider that is hard to leave.',
+    ],
+    estimate: {
+      question:
+        'An uptime of 99.99% allows 53 minutes of outage a year. By hand, each failover takes you 15 minutes. How many can you afford in a year?',
+      options: ['None', '3', '30'],
+      answer: 1,
+      explanation:
+        '53 ÷ 15 is a little more than 3. At 2 minutes each, a managed failover leaves room for 26. A person on call rarely delivers four nines, however good they are.',
+    },
+    quiz: {
+      question:
+        'A colleague deletes the wrong table in your managed database, which has a standby. What brings it back?',
+      options: [
+        'The standby, which still has the table',
+        'The provider, which notices the mistake',
+        'A backup from before the mistake',
+      ],
+      answer: 2,
+      explanation:
+        'The standby copies everything at once, the mistake included. A copy protects you from dead machines, and a backup from living colleagues. Try to restore one before you need it.',
+    },
+    introduces: ['manageddb'],
+    // Tempting: another copy, which waits for you as well.
+    unlocked: ['lb', 'asg', 'db', 'manageddb', 'replica'],
+    given: ['lb', 'asg', 'db'],
+    arrives: { manageddb: 1 },
+    byHand: true,
+    cash: 260,
+    errorBudget: 360,
+    zones: true,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 4, y: 4 },
+        { kind: 'asg', x: 7, y: 4, level: 2, minimum: 3 },
+        { kind: 'db', x: 12, y: 2 },
+        { kind: 'replica', x: 12, y: 7 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [1, 2],
+      ],
+    },
+    waves: [
+      {
+        name: 'Your first day on call',
+        forecast:
+          'Zone A, with the primary, loses power in broad daylight. When the copy waits for you, press Promote.',
+        duration: 30,
+        spawns: [
+          { kind: 'write', rate: 4 },
+          { kind: 'read', rate: 5 },
+        ],
+        incidents: [{ at: 10, type: 'zoneOutage', zone: 'A', duration: 12 }],
+        bonus: 330,
+      },
+      {
+        name: 'Three in the morning',
+        forecast:
+          'The primary dies while you sleep. It takes you 5 seconds to reach the keyboard. Your provider now sells a managed database.',
+        duration: 32,
+        spawns: [
+          { kind: 'write', rate: 4 },
+          { kind: 'read', rate: 5 },
+        ],
+        incidents: [{ at: 10, type: 'zoneOutage', zone: 'A', duration: 12 }],
+        asleep: 5,
+        bonus: 520,
+      },
+      {
+        name: 'The night before the holidays',
+        forecast:
+          'Everybody sends money at once, and the power of zone A fails twice. You sleep deeply: 12 seconds each time.',
+        duration: 54,
+        spawns: [
+          { kind: 'write', rate: 12, shape: 'ramp' },
+          { kind: 'read', rate: 8, shape: 'ramp' },
+        ],
+        incidents: [
+          { at: 8, type: 'zoneOutage', zone: 'A', duration: 12 },
+          { at: 32, type: 'zoneOutage', zone: 'A', duration: 11 },
+        ],
+        asleep: 12,
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'availability', value: 0.95 },
+  },
+  {
     id: 'refresh',
     act: ACT,
     title: 'Everybody Presses Refresh',
@@ -352,6 +506,14 @@ export const act5: readonly Level[] = [
       'How high should a ceiling be? Requests in progress = requests per second × seconds that each one takes. This is Little’s law. A site that answers 500 per second in 0.2 seconds has 100 in progress. Let in more, and they only wait.',
       'Clients can help. Wait longer before each new attempt, add some randomness so that they do not all return in the same second, and give up after a few.',
     ],
+    estimate: {
+      question:
+        '120 fans a second arrive for 4 seconds. Nearly all of them get an error, and each tries 3 more times. How many requests is that in all?',
+      options: ['About 480', 'About 1,900', 'About 5,800'],
+      answer: 1,
+      explanation:
+        '480 fans × 4 attempts = 1,920. The rush you must survive is four times the one you planned for. That is why apps should wait longer before each new try, and stop after a few.',
+    },
     quiz: {
       question: 'A short rush broke your site. It is over, and the site is still down. What helps?',
       options: [
@@ -380,7 +542,6 @@ export const act5: readonly Level[] = [
         { kind: 'db', x: 13, y: 3, level: 2 },
       ],
       links: [
-        [-1, 0],
         [0, 1],
         [1, 2],
         [1, 3],
@@ -462,6 +623,14 @@ export const act5: readonly Level[] = [
       'Not every single point of failure is worth fixing. A second copy costs money every month, so compare it with what an hour of silence costs.',
       'The system never failed because it had never been tested. “It has always worked” describes the past, not the design.',
     ],
+    estimate: {
+      question:
+        'A request passes a load balancer, a server and a database, one of each. Each one works 99.9% of the time. How often does the whole chain work?',
+      options: ['99.9%', 'About 99.7%', 'About 97%'],
+      answer: 1,
+      explanation:
+        'All three must be up: 0.999 × 0.999 × 0.999 is about 99.7%, or 26 hours of trouble a year instead of 9. Parts in a row make it worse, and spares side by side make it better.',
+    },
     quiz: {
       question:
         'A system has two servers, two caches, and a database with a replica, all in one zone. What do you say first?',
@@ -486,14 +655,13 @@ export const act5: readonly Level[] = [
       nodes: [
         { kind: 'cdn', x: 3, y: 4 },
         { kind: 'lb', x: 5, y: 4 },
-        { kind: 'storage', x: 7, y: 1 },
+        { kind: 'storage', x: 4, y: 5 },
         { kind: 'asg', x: 7, y: 4, level: 2, minimum: 3 },
-        { kind: 'cache', x: 11, y: 3 },
-        { kind: 'db', x: 14, y: 4, level: 2 },
+        { kind: 'cache', x: 8, y: 1 },
+        { kind: 'db', x: 14, y: 3, level: 2 },
       ],
       links: [
         [-1, 0],
-        [-2, 0],
         [0, 1],
         [0, 2],
         [1, 3],
@@ -568,6 +736,14 @@ export const act5: readonly Level[] = [
       'Every piece was added because something broke without it. That is the honest way to design systems: start simple, measure, and fix the next bottleneck.',
       'Nobody reaches 100%. Five nines is about five minutes of downtime a year, and as a rule of thumb each extra nine costs several times more than the one before.',
     ],
+    estimate: {
+      question:
+        'In the finale, people ask for 360 video segments a second, of 2 MB each. The CDNs hold 92% of them. How much data leaves your storage each second?',
+      options: ['About 6 MB', 'About 58 MB', 'About 660 MB'],
+      answer: 1,
+      explanation:
+        '360 × 0.08 is about 29 segments, × 2 MB = 58 MB a second. The CDNs send the other 660 MB. Without them, that would be more than 5 gigabits a second out of your data center.',
+    },
     quiz: {
       question:
         'A new product expects 50 users in its first month. Which architecture do you pick?',
@@ -628,7 +804,7 @@ export const act5: readonly Level[] = [
           { kind: 'read', rate: 12 },
           { kind: 'write', rate: 4 },
           { kind: 'upload', rate: 1.5 },
-          { kind: 'flood', rate: 320, from: 8, to: 32, shape: 'spike' },
+          { kind: 'flood', rate: 350, from: 8, to: 32, shape: 'spike' },
           { kind: 'inject', rate: 0.6 },
         ],
         bonus: 1380,
@@ -661,7 +837,7 @@ export const act5: readonly Level[] = [
           { kind: 'read', rate: 44, shape: 'ramp', hot: 0.5, cold: 0.35 },
           { kind: 'write', rate: 26, shape: 'ramp' },
           { kind: 'upload', rate: 7, shape: 'spike' },
-          { kind: 'flood', rate: 400, from: 20, to: 45, shape: 'spike' },
+          { kind: 'flood', rate: 435, from: 20, to: 45, shape: 'spike' },
           { kind: 'inject', rate: 1.2 },
         ],
         incidents: [

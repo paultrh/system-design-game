@@ -2,8 +2,17 @@ import { percentage, t } from '../../core/shared/i18n';
 import { COMPLAINS, healthOf } from '../../core/ops/advisor';
 import { pathOf } from '../../core/ops/flows';
 import { COMPONENTS, radiusOf, slotsOf } from '../../core/ops/components';
+import { copiesBetween, handlerOf, unfold, wiresBetween } from '../../core/ops/flat';
+import type { Tile } from '../../core/ops/flat';
 import type { Region } from '../../core/ops/level';
-import { inBothZones, pingBetween, REGION_LEFT } from '../../core/ops/regions';
+import {
+  isFar,
+  LANE,
+  pingBetween,
+  REGION_LEFT,
+  shoresOf,
+  spansZones,
+} from '../../core/ops/regions';
 import type { Duty } from '../../core/ops/routing';
 import type { OpsSim } from '../../core/ops/sim';
 import { arrowsOf, isTape } from '../../core/ops/tape';
@@ -29,8 +38,18 @@ import {
   healthColor,
   trafficColor,
 } from '../ui/theme';
+import { CLOUD } from '../ui/cloud';
 import { traceShape } from './request-shapes';
 import { crossing, distanceToWire, pointAlong, wireCurve, wirePoints } from './wires';
+
+const CLOUD_PATH = new Path2D(CLOUD);
+
+interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 /** What the player is currently doing, as far as drawing is concerned. */
 export interface BoardView {
@@ -51,6 +70,8 @@ export interface BoardView {
   hoverNode: NodeId | null;
   /** The square chosen with the keyboard. */
   cursor: Point | null;
+  /** Every machine in its zone, without the lane. */
+  flat: boolean;
 }
 
 interface Effect {
@@ -71,10 +92,11 @@ const REQUEST_SIZE = 0.075;
 const CONNECTOR_SIZE = 0.09;
 /** In cells. */
 export const TAPE_STRIP = { width: 0.24, height: 0.66 };
-const DUTY_TEXT: Record<Duty, string> = {
+const DUTY_TEXT: Record<Duty | 'standby', string> = {
   primary: t('reads + writes'),
   copy: t('reads only'),
   promoted: t('now primary'),
+  standby: t('standby'),
 };
 const REASON_LABEL: Record<FailReason, string> = {
   timeout: t('504 timeout'),
@@ -117,6 +139,8 @@ export class BoardRenderer {
   private height = 0;
   private effects: Effect[] = [];
   private arrows: Arrow[] = [];
+  /** What stands on the board while it is flat, and null otherwise. */
+  private tiles: Tile[] | null = null;
   private readonly lastFailText = new Map<NodeId, number>();
   private readonly lastBlockRing = new Map<NodeId, number>();
 
@@ -154,11 +178,17 @@ export class BoardRenderer {
     };
   }
 
+  /** The part whose machine is under this point, on a flat board. */
+  partAt(p: Point): OpsNode | undefined {
+    return this.tiles?.find(({ x, y }) => Math.max(Math.abs(x - p.x), Math.abs(y - p.y)) < 0.5)
+      ?.node;
+  }
+
   /** The arrow under this point. */
   arrowAt(sim: OpsSim, p: Point): Arrow | null {
     let best: Arrow | null = null;
     let bestDistance = 0.18;
-    for (const arrow of arrowsOf(sim.topology, sim.tapes.values())) {
+    for (const arrow of this.tiles ? this.arrows : arrowsOf(sim.topology, sim.tapes.values())) {
       const d = distanceToWire(p, wireOf(arrow));
       if (d < bestDistance) {
         best = arrow;
@@ -188,7 +218,8 @@ export class BoardRenderer {
       if (!('nodeId' in event)) continue;
       const node = sim.topology.nodes.get(event.nodeId);
       if (!node) continue;
-      const at = { x: node.x, y: node.y, born: now };
+      const { x, y } = this.placeOf(node);
+      const at = { x, y, born: now };
       switch (event.type) {
         case 'fail': {
           this.effects.push({
@@ -236,6 +267,11 @@ export class BoardRenderer {
     }
   }
 
+  /** Where something happens to this part. On a flat board, that is at one of its machines. */
+  private placeOf(node: OpsNode): Point {
+    return handlerOf(this.tiles ?? [], node.id, Math.floor(Math.random() * 100)) ?? node;
+  }
+
   private text(at: Point & { born: number }, text: string, color: string, life = 1000): void {
     this.effects.push({ ...at, kind: 'text', life, color, text });
   }
@@ -244,16 +280,26 @@ export class BoardRenderer {
   draw(sim: OpsSim, view: BoardView, alpha: number): void {
     const { ctx } = this;
     ctx.clearRect(0, 0, this.width, this.height);
-    this.drawGrid(sim);
+    this.tiles = view.flat ? unfold(sim) : null;
+    this.drawGrid(sim, view);
     this.drawRanges(sim, view);
-    this.arrows = arrowsOf(sim.topology, sim.tapes.values());
+    this.arrows = this.tiles
+      ? wiresBetween(this.tiles, sim.topology.links.values()).map(({ from, to, link }) => ({
+          from: asNode(from),
+          to: asNode(to),
+          links: [link],
+        }))
+      : arrowsOf(sim.topology, sim.tapes.values());
     this.drawLinks(sim, view);
-    for (const region of sim.regions) this.drawDistance(region);
+    for (const shore of shoresOf(sim.regions)) this.drawDistance(shore);
     if (sim.level.zones) this.drawHome(sim.regions[0]);
     this.drawDraggedLink(view);
     this.drawRequests(sim, view, alpha);
-    for (const node of sim.nodes) this.drawNode(sim, node, view);
-    for (const tape of sim.tapes.values()) this.drawTape(tape, view);
+    if (this.tiles) for (const tile of this.tiles) this.drawNode(sim, asNode(tile), view, tile);
+    else {
+      for (const node of sim.nodes) this.drawNode(sim, node, view);
+      for (const tape of sim.tapes.values()) this.drawTape(tape, view);
+    }
     if (view.taping) this.drawTapeInHand(view.taping);
     this.drawGhost(view);
     if (view.cursor) this.drawCursor(view.cursor);
@@ -262,10 +308,10 @@ export class BoardRenderer {
 
   // ------------------------------------------------------------- background
 
-  private drawGrid(sim: OpsSim): void {
+  private drawGrid(sim: OpsSim, view: BoardView): void {
     const { ctx, cell } = this;
-    if (sim.level.zones) this.drawZones(sim);
-    for (const region of sim.regions) this.drawRegion(region);
+    if (sim.level.zones) this.drawZones(sim, view);
+    for (const shore of shoresOf(sim.regions)) this.drawRegion(shore);
     ctx.fillStyle = THEME.grid;
     for (let y = 0; y < BOARD_ROWS; y++) {
       for (let x = 0; x < BOARD_COLS; x++) {
@@ -277,35 +323,62 @@ export class BoardRenderer {
     }
   }
 
-  private drawZones(sim: OpsSim): void {
-    const { ctx, cell } = this;
+  private drawZones(sim: OpsSim, { placing, flat }: BoardView): void {
+    const { cell } = this;
     const left = this.originX + cell * REGION_LEFT + SHORE;
-    const right = this.originX + cell * BOARD_COLS - SHORE;
-    this.drawShore(left, this.originY + 10, right - left, cell * BOARD_ROWS - 20);
-    for (const [i, zone] of (['A', 'B'] as const).entries()) {
+    const width = this.originX + cell * BOARD_COLS - SHORE - left;
+    this.drawShore(left, this.originY + 10, width, cell * BOARD_ROWS - 20);
+    const inside = { x: left + 6, width: width - 12 };
+    const rows = (from: number, to: number) => ({
+      ...inside,
+      y: this.originY + from * cell,
+      height: (to - from) * cell,
+    });
+    const lane = rows(LANE.top, LANE.bottom + 1);
+    for (const zone of ['A', 'B'] as const) {
       const dark = sim.outage?.zone === zone;
-      const top = this.originY + (i * cell * BOARD_ROWS) / 2 + (i ? 4 : 16);
-      const height = (cell * BOARD_ROWS) / 2 - 20;
-      ctx.beginPath();
-      ctx.roundRect(left + 6, top, right - left - 12, height, 12);
-      ctx.fillStyle = dark ? '#16243b2e' : '#ffffff70';
-      ctx.fill();
-      ctx.font = `700 ${Math.max(12, Math.round(cell * 0.2))}px ${FONT_SANS}`;
-      ctx.fillStyle = dark ? THEME.danger : THEME.muted;
-      ctx.textAlign = 'left';
+      const area = flat
+        ? rows(zone === 'A' ? 0 : BOARD_ROWS / 2, zone === 'A' ? BOARD_ROWS / 2 : BOARD_ROWS)
+        : zone === 'A'
+          ? rows(0, LANE.top)
+          : rows(LANE.bottom + 1, BOARD_ROWS);
+      const box = { ...area, y: zone === 'A' ? area.y + 16 : area.y + 5, height: area.height - 21 };
+      this.fillArea(box, dark ? '#16243b2e' : '#ffffff70');
+      const text = dark ? t('Zone {zone}: power lost', { zone }) : t('Zone {zone}', { zone });
       // In the outer corners, where fewer arrows pass.
-      ctx.textBaseline = i ? 'bottom' : 'top';
-      ctx.fillText(
-        dark ? t('Zone {zone}: power lost', { zone }) : t('Zone {zone}', { zone }),
-        left + 18,
-        i ? top + height - 10 : top + 12,
-      );
+      this.nameArea(box, text, dark ? THEME.danger : THEME.muted, zone === 'A');
     }
+    if (flat) return;
+    const wanted = placing !== null && spansZones(placing);
+    this.fillArea(lane, wanted ? '#1a9c7440' : '#1a9c741c');
+    this.nameArea(lane, t('In both zones'), THEME.ok, false, true);
+  }
+
+  private fillArea({ x, y, width, height }: Area, color: string): void {
+    const { ctx } = this;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 12);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  private nameArea(
+    { x, y, width, height }: Area,
+    text: string,
+    color: string,
+    atTop: boolean,
+    atRight = false,
+  ): void {
+    const { ctx, cell } = this;
+    ctx.font = `700 ${Math.max(12, Math.round(cell * 0.2))}px ${FONT_SANS}`;
+    ctx.fillStyle = color;
+    ctx.textAlign = atRight ? 'right' : 'left';
+    ctx.textBaseline = atTop ? 'top' : 'bottom';
+    ctx.fillText(text, atRight ? x + width - 12 : x + 12, atTop ? y + 10 : y + height - 10);
   }
 
   /** A piece of another continent. */
-  private drawRegion({ area }: Region): void {
-    if (!area) return;
+  private drawRegion({ area }: Required<Region>): void {
     const { cell } = this;
     const { x, y } = this.toPixels({ x: area.x - 0.5, y: area.y - 0.5 });
     this.drawShore(
@@ -331,13 +404,13 @@ export class BoardRenderer {
   }
 
   /** The distance is written on the shore that faces home, over the wires that leave from it. */
-  private drawDistance({ name, ping, area }: Region): void {
-    if (!area) return;
+  private drawDistance({ name, ping, area }: Required<Region>): void {
     const { cell } = this;
     const facesDown = area.y + area.height / 2 < BOARD_ROWS / 2;
     const edge = facesDown ? area.y + area.height : area.y;
     const { x, y } = this.toPixels({ x: area.x - 0.5, y: edge - 0.5 });
-    const shore = facesDown ? y - SHORE : y + SHORE;
+    // Near home, the neighbours write on both shores, so this one stands under the users.
+    const shore = !isFar(ping) ? y + cell * 3.1 : facesDown ? y - SHORE : y + SHORE;
     this.drawPlace(t('{name}, {ping} ms away', { name, ping }), x + cell * 0.3, shore);
   }
 
@@ -391,6 +464,7 @@ export class BoardRenderer {
   // ------------------------------------------------------------------ links
 
   private drawLinks(sim: OpsSim, view: BoardView): void {
+    if (this.tiles) for (const pair of copiesBetween(this.tiles)) this.drawCopying(pair);
     const { traced } = view;
     const path = traced && pathOf(sim.topology, sim.sources, traced);
     for (const arrow of this.arrows) {
@@ -407,12 +481,26 @@ export class BoardRenderer {
       const { from, to } = arrow;
       const [first] = links;
       // Wires carry every kind of traffic, so only a traced path has a colour.
-      const ocean = pingBetween(sim.regions, nodes.get(first!.from)!, nodes.get(first!.to)!) > 0;
+      const ocean = isFar(pingBetween(sim.regions, nodes.get(first!.from)!, nodes.get(first!.to)!));
       if (!path) this.strokeWire(from, to, THEME.wire, selected, ocean);
       else if (links.some(({ id }) => path.has(id)))
         this.strokeWire(from, to, trafficColor(traced), true, ocean);
       else this.strokeWire(from, to, THEME.grid, false, ocean);
     }
+  }
+
+  /** The two halves keep each other up to date. */
+  private drawCopying([a, b]: readonly [Tile, Tile]): void {
+    const { ctx, cell } = this;
+    const [from, to] = [this.toPixels(a), this.toPixels(b)];
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.lineWidth = Math.max(3, cell * 0.09);
+    ctx.setLineDash([cell * 0.12, cell * 0.1]);
+    ctx.strokeStyle = THEME.cloud;
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   /** Wires that cross an ocean are dashed: the same length on screen, but a longer trip. */
@@ -426,7 +514,9 @@ export class BoardRenderer {
     ctx.lineCap = 'round';
     ctx.strokeStyle = THEME.paper;
     ctx.stroke();
-    ctx.lineWidth = Math.max(2, cell * (strong ? 0.1 : 0.065));
+    // A flat board has many of them.
+    const width = strong ? 0.1 : this.tiles ? 0.035 : 0.065;
+    ctx.lineWidth = Math.max(this.tiles ? 1 : 2, cell * width);
     ctx.strokeStyle = color + (strong ? 'cc' : '6e');
     if (ocean) ctx.setLineDash([cell * 0.02, cell * 0.17]);
     ctx.stroke();
@@ -439,7 +529,7 @@ export class BoardRenderer {
     const tip = pointAlong(points, 0.54);
     const tail = pointAlong(points, 0.5);
     const angle = Math.atan2(tip.y - tail.y, tip.x - tail.x);
-    const size = cell * 0.1;
+    const size = cell * (this.tiles ? 0.065 : 0.1);
     ctx.save();
     ctx.translate(tip.x, tip.y);
     ctx.rotate(angle);
@@ -478,7 +568,10 @@ export class BoardRenderer {
       const { nodes } = sim.topology;
       const [a, b] = [nodes.get(request.from), nodes.get(request.to)];
       if (!a || !b) continue;
+      const machines =
+        this.tiles && [a, b].map(({ id }) => handlerOf(this.tiles!, id, request.id)!);
       const wire =
+        (machines && wireCurve(machines[0]!, machines[1]!)) ??
         wires.get(`${a.id}>${b.id}`) ??
         wires.get(`${b.id}>${a.id}`)?.toReversed() ??
         wireCurve(a, b);
@@ -513,7 +606,8 @@ export class BoardRenderer {
 
   // ------------------------------------------------------------------ nodes
 
-  private drawNode(sim: OpsSim, node: OpsNode, view: BoardView): void {
+  /** `tile`: the machine that is drawn, when it is not the whole part. */
+  private drawNode(sim: OpsSim, node: OpsNode, view: BoardView, tile?: Tile): void {
     const { ctx, cell } = this;
     const center = this.toPixels(node);
     const size = cell * NODE_SIZE;
@@ -537,29 +631,42 @@ export class BoardRenderer {
     }
 
     this.drawStack(node, x, y, size);
-    const duty = sim.topology.duty(node);
+    const whole = tile?.node ?? node;
+    const duty = tile?.half ? dutyOf(tile.half) : sim.topology.duty(whole);
     this.drawBody(node, duty, x, y, size);
 
     if (node.kind === 'internet') {
       if (sim.sources.length > 1) this.drawUsers(sim, node, center, size);
-    } else {
-      this.drawLoad(node, x, y, size);
-      this.drawBadges(node, x, y, size);
-      this.drawLabel(
-        sim.level.zones && inBothZones(node) ? `${node.name} A+B` : node.name,
-        node,
-        center,
-        size,
-      );
-      if (duty) this.drawDuty(duty, down, center, size);
-    }
-    if (showsConnector(sim, node, view)) this.drawConnector(center.x + size / 2, center.y);
+    } else this.drawFace(node, duty, center, size, isRented(sim, whole));
+    if (!tile && showsConnector(sim, node, view)) this.drawConnector(center.x + size / 2, center.y);
     this.drawBugs(sim, node, center, size);
     ctx.restore();
   }
 
+  /** All that is written on a part and around it. */
+  private drawFace(
+    node: OpsNode,
+    duty: Duty | 'standby' | null,
+    center: Point,
+    size: number,
+    rented: boolean,
+  ): void {
+    const { x, y } = { x: center.x - size / 2, y: center.y - size / 2 };
+    this.drawLoad(node, x, y, size);
+    this.drawBadges(node, x, y, size);
+    if (rented) this.drawCloud(x, y, size);
+    this.drawLabel(node.name, node, center, size);
+    if (duty) this.drawDuty(duty, node.downTicks > 0, center, size);
+  }
+
   /** The tile and its icon. */
-  private drawBody(node: OpsNode, duty: Duty | null, x: number, y: number, size: number): void {
+  private drawBody(
+    node: OpsNode,
+    duty: Duty | 'standby' | null,
+    x: number,
+    y: number,
+    size: number,
+  ): void {
     const { ctx, cell } = this;
     const down = node.downTicks > 0;
     const isInternet = node.kind === 'internet';
@@ -575,6 +682,21 @@ export class BoardRenderer {
     // A promoted copy is the database now, so it looks like one.
     const look = duty === 'promoted' ? 'db' : node.kind;
     drawIcon(ctx, look, x + size / 2, y + size / 2, size * 0.56);
+  }
+
+  /** Your cloud provider looks after this part. */
+  private drawCloud(x: number, y: number, size: number): void {
+    const { ctx, cell } = this;
+    const width = Math.max(12, cell * 0.3);
+    ctx.save();
+    ctx.translate(x + size * 0.12 - width / 2, y - width / 2);
+    ctx.scale(width / 24, width / 24);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = THEME.panel;
+    ctx.stroke(CLOUD_PATH);
+    ctx.fillStyle = THEME.cloud;
+    ctx.fill(CLOUD_PATH);
+    ctx.restore();
   }
 
   private drawConnector(x: number, y: number): void {
@@ -687,7 +809,7 @@ export class BoardRenderer {
   }
 
   /** Says which database takes the writes: that changes when one dies. */
-  private drawDuty(duty: Duty, down: boolean, center: Point, size: number): void {
+  private drawDuty(duty: Duty | 'standby', down: boolean, center: Point, size: number): void {
     const { ctx, cell } = this;
     if (cell < 38) return;
     const text = down ? t('down') : DUTY_TEXT[duty];
@@ -702,7 +824,11 @@ export class BoardRenderer {
     ctx.roundRect(center.x - width / 2, y - height / 2, width, height, height / 2);
     ctx.fillStyle = promoted ? THEME.accent : THEME.paper;
     ctx.fill();
-    ctx.fillStyle = down ? THEME.danger : duty === 'copy' ? THEME.muted : THEME.ink;
+    ctx.fillStyle = down
+      ? THEME.danger
+      : duty === 'copy' || duty === 'standby'
+        ? THEME.muted
+        : THEME.ink;
     ctx.fillText(text, center.x, y + 1);
   }
 
@@ -906,6 +1032,23 @@ function isDue(last: Map<NodeId, number>, id: NodeId, now: number, gap: number):
   last.set(id, now);
   return true;
 }
+
+/** Does the provider run it, and has the campaign said so already? */
+const isRented = (sim: OpsSim, { kind }: OpsNode): boolean =>
+  !sim.level.cloudless && COMPONENTS[kind].managed !== undefined;
+
+const dutyOf = (half: 'active' | 'standby') => (half === 'active' ? 'primary' : 'standby');
+
+/** One machine of a part, to be drawn like a part. */
+const asNode = ({ node, look, name, x, y, count, downTicks }: Tile): OpsNode => ({
+  ...node,
+  kind: look,
+  name,
+  x,
+  y,
+  instances: count,
+  downTicks,
+});
 
 function queueFill(node: OpsNode): number {
   return node.jobs.length / (COMPONENTS[node.kind].capacity?.[node.level - 1] ?? 1);

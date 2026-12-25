@@ -33,6 +33,12 @@ export interface ComponentSpec {
   forward?: number;
   /** Zonal components go down with their availability zone. */
   zonal: boolean;
+  /** Your cloud provider runs it: what you no longer do, and what is still up to you. */
+  managed?: string;
+  /** Holds the truth. Its copies follow it. */
+  primary?: true;
+  /** Has a standby in the other zone, which takes over by itself after this many ticks. */
+  failover?: number;
   maxOut: number;
   hitRate?: Partial<Record<Op, number>>;
   blocks?: Partial<Record<TrafficKind, number>>;
@@ -94,6 +100,15 @@ const COMPUTE_CALLS: readonly ComponentKind[] = [
   'index',
   'keyval',
 ];
+/** Whoever may use a database may use one that the provider runs. */
+const DATABASE_CALLERS: readonly ComponentKind[] = [
+  'server',
+  'asg',
+  'cache',
+  'shard',
+  'worker',
+  'gateway',
+];
 const FRONT: readonly ComponentKind[] = ['lb', 'waf', 'limiter', 'cdn', 'internet'];
 
 /** In the order of the palette and the codex. */
@@ -131,6 +146,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     service: { static: 1, video: 2 },
     forward: 1,
     zonal: false,
+    managed:
+      'No machines to run in a hundred cities. But an old copy stays until it expires, or until you clear it.',
     maxOut: 3,
     hitRate: { static: 0.93, video: 0.92 },
     calls: ['waf', 'limiter', 'lb', 'server', 'asg', 'gateway', 'storage'],
@@ -151,6 +168,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     service: {},
     forward: 1,
     zonal: false,
+    managed:
+      'No counters to keep in step between machines. But you choose the limit, and a wrong one turns away customers.',
     maxOut: 1,
     blocks: { flood: 0.92 },
     calls: ['waf', 'lb', 'server', 'asg', 'gateway'],
@@ -171,6 +190,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     service: {},
     forward: 1,
     zonal: false,
+    managed:
+      'No list of attacks to keep up to date. But you answer for the honest requests that it stops by mistake.',
     maxOut: 1,
     blocks: { inject: 0.98, flood: 0.25 },
     calls: ['limiter', 'lb', 'server', 'asg', 'gateway'],
@@ -191,6 +212,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     service: {},
     forward: 1,
     zonal: false,
+    managed:
+      'No machine to replace at night. But the servers behind it are yours, and so is their number.',
     maxOut: 12,
     calls: ['server', 'asg', 'gateway'],
     drawnAfter: [['waf', 'limiter', 'cdn', 'internet']],
@@ -276,6 +299,33 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     calls: ['replica', 'index'],
     drawnAfter: [['shard', 'cache', 'server', 'asg'], ['worker']],
     rank: { get: 3, put: 2, feed: 3, find: 3 },
+    primary: true,
+    evolvesInto: 'manageddb',
+  },
+  manageddb: {
+    label: 'Managed database',
+    short: 'PAIR',
+    role: 'store',
+    helps: null,
+    tagline: 'A database and its standby, run by your provider.',
+    lesson:
+      'Two databases in two zones, sold as one. Each write reaches both before it is confirmed, so it takes a little longer and nothing confirmed is lost. When the active one dies, the provider moves everybody to the standby. That takes a minute or two in real life, and nobody has to wake up. The standby answers no reads: for those, add replicas.',
+    realWorld: 'Amazon RDS Multi-AZ, Google Cloud SQL with high availability',
+    price: 330,
+    slots: [5, 9, 15],
+    backlog: 10,
+    // Each write waits for the standby too.
+    service: { ...DATABASE_SERVICE, put: 14 },
+    zonal: false,
+    managed:
+      'No failover, backup or patch to do at night. But you choose the size, the tables and the queries, and you pay for two machines.',
+    maxOut: 4,
+    calls: ['replica', 'index'],
+    calledBy: DATABASE_CALLERS,
+    drawnAfter: [['shard', 'cache', 'server', 'asg'], ['worker']],
+    rank: { get: 3, put: 2, feed: 3, find: 3 },
+    primary: true,
+    failover: 30,
   },
   replica: {
     label: 'Read replica',
@@ -293,7 +343,7 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     zonal: true,
     maxOut: 0,
     calls: [],
-    drawnAfter: [['db']],
+    drawnAfter: [['db', 'manageddb']],
     rank: { get: 1, put: 3, feed: 1, find: 1, sum: 4 },
     copy: true,
   },
@@ -331,6 +381,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     backlog: 20,
     service: { static: 8, video: 10, blob: 10 },
     zonal: false,
+    managed:
+      'No disk to replace, and no space to plan. But you pay for what is stored and downloaded, and you decide who may read it.',
     maxOut: 0,
     calls: [],
     drawnAfter: [['cdn', 'server', 'asg'], ['transcoder']],
@@ -351,6 +403,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     backlog: 30,
     service: { put: 1, transcode: 1 },
     zonal: false,
+    managed:
+      'No machine to repair. But a message can arrive twice, so your workers must cope with that.',
     maxOut: 6,
     calls: ['worker', 'transcoder'],
     drawnAfter: [['server'], ['asg'], ['gateway']],
@@ -371,6 +425,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     backlog: 40,
     service: { record: 1, put: 1 },
     zonal: false,
+    managed:
+      'No cluster to repair. But you choose how many partitions it has, and how long it keeps events.',
     maxOut: 6,
     calls: ['worker'],
     calledBy: ['server', 'asg'],
@@ -486,6 +542,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     backlog: 30,
     service: { item: 2 },
     zonal: false,
+    managed:
+      'No cluster to repair or to spread. But it finds things by their key only, and your code depends on this provider.',
     maxOut: 0,
     calls: [],
     drawnAfter: [['server'], ['asg']],
@@ -575,6 +633,16 @@ export function evolveCost(from: ComponentKind, into: ComponentKind, level: numb
 
 /** How a group may be set. Below the lowest load it would never stop growing. */
 export const SCALING = { lowest: 0.3, highest: 0.9, usual: 0.75 };
+
+/** A safe write waits for the trip to a copy and back. */
+const CONFIRM_TICKS = 10;
+
+/** How long this step keeps a slot, not counting what the part waits for elsewhere. */
+export function serviceTicks({ kind, safe }: OpsNode, op: Op | undefined, slowdown = 1): number {
+  const { service, forward = 1 } = COMPONENTS[kind];
+  const own = Math.round(((op && service[op]) ?? forward) * slowdown);
+  return own + (safe && op === 'put' ? CONFIRM_TICKS : 0);
+}
 
 export function slotsOf(node: OpsNode): number {
   return (COMPONENTS[node.kind].slots[node.level - 1] ?? 0) * node.instances;

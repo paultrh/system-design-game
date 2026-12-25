@@ -90,6 +90,12 @@ function describe(change: Change): string {
         name: change.part.name,
         count: change.part.minimum,
       });
+    case 'evolve':
+      return t('Evolve {before} into {name} ({part}).', {
+        before: change.before,
+        name: change.part.name,
+        part: inSentence(COMPONENTS[change.part.kind].label),
+      });
     case 'ceiling':
       return t('Set the ceiling of {name} to {count} requests.', {
         name: change.part.name,

@@ -3,8 +3,10 @@ import { html, nothing, svg } from 'lit';
 import type { SVGTemplateResult, TemplateResult } from 'lit';
 import type { Scenario } from '../../core/ops/level';
 import type { Build, Drawn, Part } from '../../core/ops/solution';
-import { REGION_LEFT } from '../../core/ops/regions';
+import { LANE, REGION_LEFT } from '../../core/ops/regions';
 import type { Point } from '../../core/ops/types';
+import { COMPONENTS } from '../../core/ops/components';
+import { cloudShape } from '../ui/cloud';
 import { ICONS } from '../ui/icons';
 import { componentColor } from '../ui/theme';
 import { TAPE_STRIP } from './board-renderer';
@@ -17,8 +19,9 @@ const TILE = 34;
 const READABLE = 0.55;
 /** Free squares around the parts. */
 const MARGIN = 0.75;
-/** The line between the zones is above this row. */
-const ZONE_LINE = 4.5;
+/** The lane between the zones, in squares. */
+const LANE_TOP = LANE.top - 0.5;
+const LANE_HEIGHT = LANE.bottom + 0.5 - LANE_TOP;
 
 /**
  * The board before one wave, with what is new in yellow. `frame` is the last board, so that all
@@ -41,7 +44,7 @@ export function boardPicture(
   const old = new Map(before.parts.map((part) => [part.id, part]));
   const known = new Set(before.links.map(String));
   const px = (cells: number) => cells * CELL;
-  const isSplit = level.zones && top < ZONE_LINE - 1 && top + height > ZONE_LINE + 1;
+  const isSplit = level.zones && top < LANE_TOP - 1 && top + height > LANE_TOP + LANE_HEIGHT + 1;
   // The users stand outside the region, and so outside its zones.
   const region = Math.max(left, REGION_LEFT - 0.5);
   return html`<div class="plan">
@@ -53,7 +56,9 @@ export function boardPicture(
     >
       ${
         isSplit
-          ? svg`<path class="plan__zones" d="M${px(region)} ${px(top)}v${px(height)}M${px(region)} ${px(ZONE_LINE)}H${px(left + width)}" />
+          ? svg`<path class="plan__zones" d="M${px(region)} ${px(top)}v${px(height)}" />
+              <rect class="plan__lane" x=${px(region)} y=${px(LANE_TOP)} width=${px(left + width - region)} height=${px(LANE_HEIGHT)} />
+              <text class="plan__zone is-both" x=${px(left + width) - 8} y=${px(LANE_TOP) + 16}>${t('In both zones')}</text>
               <text class="plan__zone" x=${px(region) + 8} y=${px(top) + 16}>${t('Zone A')}</text>
               <text class="plan__zone" x=${px(region) + 8} y=${px(top + height) - 8}>${t('Zone B')}</text>`
           : nothing
@@ -64,7 +69,8 @@ export function boardPicture(
           arrow.links.some((link) => !known.has(link)),
         ),
       )}
-      ${now.tapes.map(strip)} ${now.parts.map((part) => tile(part, old.get(part.id)))}
+      ${now.tapes.map(strip)}
+      ${now.parts.map((part) => tile(part, old.get(part.id), !level.cloudless))}
     </svg>
   </div>`;
 }
@@ -79,9 +85,9 @@ function wire({ from, to }: Drawn, isNew: boolean): SVGTemplateResult {
   return svg`<path class="plan__wire ${isNew ? 'is-new' : ''}" d="M${points.join('L')}" />`;
 }
 
-function tile(part: Part, old: Part | undefined): SVGTemplateResult {
+function tile(part: Part, old: Part | undefined, clouds: boolean): SVGTemplateResult {
   const { kind, name, x, y, level, minimum } = part;
-  const look = kind === 'internet' ? 'is-users' : old ? '' : 'is-new';
+  const look = kind === 'internet' ? 'is-users' : old?.kind === kind ? '' : 'is-new';
   const grew = level > (old?.level ?? 1);
   const color = look ? 'currentColor' : componentColor(kind);
   const half = TILE / 2;
@@ -89,6 +95,11 @@ function tile(part: Part, old: Part | undefined): SVGTemplateResult {
     <rect x=${-half} y=${-half} width=${TILE} height=${TILE} rx="8" />
     <path transform="translate(-10.5 -10.5) scale(0.875)" d=${ICONS[kind]} stroke=${color} />
     <text class="plan__name" y=${half + 12}>${name}</text>
+    ${
+      clouds && COMPONENTS[kind].managed
+        ? svg`<g transform="translate(${-half - 7} ${-half - 8}) scale(0.7)">${cloudShape()}</g>`
+        : nothing
+    }
     ${
       level > 1
         ? svg`<g class="plan__size ${grew ? 'is-new' : ''}" transform="translate(${half} ${-half})">

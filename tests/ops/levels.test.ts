@@ -1,23 +1,31 @@
 import { describe, expect, it } from 'vitest';
+import { COMPONENTS } from '../../src/core/ops/components';
 import { idleParts } from '../../src/core/ops/flows';
 import type { Level } from '../../src/core/ops/level';
 import { currentHint } from '../../src/core/ops/hints';
 import { ACTS, LEVELS } from '../../src/core/ops/levels';
+import { OpsSim } from '../../src/core/ops/sim';
 import type { ComponentKind } from '../../src/core/ops/types';
 import { playWithoutTheLesson } from './bypass';
 import { play } from './playthrough';
-import type { Script } from '../../src/core/ops/solution';
+import { buildsOf } from '../../src/core/ops/solution';
+import type { Change, Script } from '../../src/core/ops/solution';
 import { NAIVE, SOLUTIONS } from './solutions';
 
 /** An exam: no briefing, no roles, no hints. */
 const isExam = (level: Level) => level === LEVELS.at(-1);
 const taught = (level: Level) => [...level.introduces, ...(level.revisits ?? [])];
 
+const EVOLVED = new Set(Object.values(COMPONENTS).flatMap(({ evolvesInto = [] }) => evolvesInto));
+
 /** The same build order, had the player never bought this kind of component. */
 function without(script: Script, kind: ComponentKind): Script {
   const missing = new Set(
     script.waves.flat().flatMap((step) => (step[0] === 'place' && step[1] === kind ? step[4] : [])),
   );
+  // A part that replaces a simpler one: the player kept the old one.
+  if (EVOLVED.has(kind) && missing.size === 0)
+    return { ...script, waves: script.waves.map((w) => w.filter(([verb]) => verb !== 'evolve')) };
   expect(missing.size).toBeGreaterThan(0);
   const waves = script.waves.map((wave) =>
     wave.filter((step) => !step.slice(1).some((part) => missing.has(String(part)))),
@@ -25,12 +33,17 @@ function without(script: Script, kind: ComponentKind): Script {
   return { ...script, waves };
 }
 
+const bought = (changes: Change[]) =>
+  changes.flatMap((change) =>
+    change.type === 'place' || change.type === 'evolve' ? [change.part.kind] : [],
+  );
+
 /** A design that cannot even start its wave does not win either. */
 function outcome(level: Level, script: Script, seed: number): string {
   try {
     return play(level, script, { seed }).sim.phase;
   } catch (error) {
-    expect((error as Error).message).toContain('Connect the internet');
+    expect((error as Error).message).toMatch(/^Connect .+ to something first/);
     return 'not started';
   }
 }
@@ -76,7 +89,7 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
     for (const kind of given) expect(prebuilt?.nodes.map((node) => node.kind)).toContain(kind);
     const onSale = unlocked.filter((kind) => !given.includes(kind));
     const needed = new Set(
-      SOLUTIONS[id]!.waves.flat().flatMap((step) => (step[0] === 'place' ? [step[1]] : [])),
+      buildsOf(level, SOLUTIONS[id]!).flatMap(({ changes }) => bought(changes)),
     );
     // One idea that does not work is a lesson. A queue comes with its worker.
     const decoys = onSale.filter((kind) => !needed.has(kind));
@@ -112,6 +125,14 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
     for (const part of [level.story, ...level.lesson.split('\n\n')]) {
       expect(part.split(/\s+/).length).toBeLessThanOrEqual(75);
     }
+  });
+
+  it('starts with gaps to fill, not with links to undo', () => {
+    const start = new OpsSim(level, 1);
+    const { sim } = play(level, SOLUTIONS[id]!);
+    const kept = [...sim.topology.links.values()].map(({ from, to }) => `${from} > ${to}`);
+    for (const { from, to } of start.topology.links.values())
+      expect(kept).toContain(`${from} > ${to}`);
   });
 
   it('has hints that lead to the solution', () => {

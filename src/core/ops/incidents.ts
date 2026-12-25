@@ -4,7 +4,7 @@ import { COMPONENTS } from './components';
 import type { Incident, Scenario } from './level';
 import type { Topology } from './routing';
 import { TICKS_PER_SECOND } from './types';
-import type { OpsNode, Zone } from './types';
+import type { ComponentKind, OpsNode, Zone } from './types';
 
 /** What incidents need from the simulation that they strike. */
 interface World {
@@ -20,6 +20,10 @@ interface World {
   loseInstances(group: OpsNode): void;
   deployBugs(count: number): void;
 }
+
+/** A database stays a target when the provider runs it. */
+const isTarget = (kind: ComponentKind, target: ComponentKind): boolean =>
+  kind === target || (target === 'db' && COMPONENTS[kind].primary === true);
 
 /** What goes wrong without being anybody's fault: planned by the level, or by the monkey. */
 export class Incidents {
@@ -89,7 +93,7 @@ export class Incidents {
         world.announce(t('The line between the zones is cut!'), 'danger');
         break;
       case 'crash': {
-        const victim = world.rng.pick(this.victims(({ kind }) => kind === incident.target));
+        const victim = world.rng.pick(this.victims(({ kind }) => isTarget(kind, incident.target)));
         if (victim) {
           world.announce(t('{name} died: hardware failure.', { name: victim.name }), 'danger');
           world.takeDown(victim);
@@ -108,8 +112,9 @@ export class Incidents {
     world.totals.outages++;
     world.announce(t('Zone {zone} lost power!', { zone }), 'danger');
     for (const node of world.topology.nodes.values()) {
-      const { instances, zonal } = COMPONENTS[node.kind];
+      const { instances, zonal, failover } = COMPONENTS[node.kind];
       if (instances) this.cutGroup(node, zone);
+      else if (failover && node.activeZone === zone) world.takeDown(node, ticks);
       else if (zonal && world.zoneOf(node) === zone) world.takeDown(node, ticks);
     }
   }
@@ -167,7 +172,7 @@ export class Incidents {
     const { unlocked } = this.world.level;
     if (kind === 'db') return unlocked.includes('replica');
     if (kind === 'server') return unlocked.includes('server') && unlocked.includes('lb');
-    if (COMPONENTS[kind].instances) return true;
+    if (COMPONENTS[kind].instances || COMPONENTS[kind].failover) return true;
     return COMPONENTS[kind].zonal && unlocked.includes(kind);
   }
 

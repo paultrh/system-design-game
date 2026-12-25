@@ -4,8 +4,9 @@ import { INTERVIEWS } from '../../src/core/interview';
 import { LEVELS } from '../../src/core/ops/levels';
 import { LIBRARY } from '../../src/core/ops/library';
 import { asLevel } from '../../src/core/ops/library/system';
-import { canStand, entryOf, inBothZones, REGION_LEFT } from '../../src/core/ops/regions';
+import { canStand, entryOf, inBothZones, LANE, REGION_LEFT } from '../../src/core/ops/regions';
 import { OpsSim } from '../../src/core/ops/sim';
+import { BOARD_COLS } from '../../src/core/ops/types';
 import { buildsOf } from '../../src/core/ops/solution';
 import { SOLUTIONS } from '../../src/core/ops/solutions';
 import { exportStage, importStage, newStage } from '../../src/core/ops/stage';
@@ -57,23 +58,62 @@ describe('a region with two zones', () => {
     const sim = new OpsSim(ZONED);
     expect(sim.place('server', REGION_LEFT - 1, 2).ok).toBe(false);
     expect(sim.place('cdn', REGION_LEFT - 1, 2).ok).toBe(true);
+    expect(sim.place('lb', REGION_LEFT - 1, 4).ok).toBe(false);
     const server = sim.place('server', REGION_LEFT, 2);
     expect(server.ok).toBe(true);
     expect(sim.move(server.id!, REGION_LEFT - 2, 2).ok).toBe(false);
   });
 
+  it('keeps the lane between the zones for what runs in both', () => {
+    const sim = new OpsSim(ZONED);
+    for (const y of [LANE.top, LANE.bottom]) {
+      expect(sim.place('server', 6, y)).toMatchObject({
+        reason: 'This runs on one machine: place it in zone A or zone B.',
+      });
+      expect(sim.place('lb', 6, y).ok).toBe(true);
+    }
+    for (const y of [LANE.top - 1, LANE.bottom + 1]) {
+      expect(sim.place('server', 6, y).ok).toBe(true);
+      expect(sim.place('asg', 7, y)).toMatchObject({
+        reason: 'This runs in both zones: place it in the lane between them.',
+      });
+    }
+  });
+
+  it('moves a server into the lane when it becomes a group', () => {
+    const sim = new OpsSim(ZONED);
+    const id = sim.place('server', 8, 2).id!;
+    sim.link(sim.internet.id, id);
+    expect(sim.evolve(id).ok).toBe(true);
+    expect(sim.topology.nodes.get(id)).toMatchObject({ kind: 'asg', x: 8, y: LANE.top });
+    expect(sim.topology.targets(sim.internet.id).map((node) => node.id)).toEqual([id]);
+  });
+
+  it('refuses a group when the lane is full, and keeps the money', () => {
+    const sim = new OpsSim({ ...ZONED, cash: 1e6 });
+    const id = sim.place('server', 8, 2).id!;
+    for (let x = REGION_LEFT; x < BOARD_COLS; x++)
+      for (const y of [LANE.top, LANE.bottom]) expect(sim.place('lb', x, y).ok).toBe(true);
+    const { cash } = sim;
+    expect(sim.evolve(id)).toMatchObject({ reason: 'There is no room left between the zones.' });
+    expect(sim.cash).toBe(cash);
+  });
+
   it('does not limit boards without zones', () => {
-    expect(new OpsSim({ ...ZONED, zones: false }).place('server', 2, 2).ok).toBe(true);
+    const sim = new OpsSim({ ...ZONED, zones: false });
+    expect(sim.place('server', 2, 2).ok).toBe(true);
+    expect(sim.place('server', 6, LANE.top).ok).toBe(true);
+    expect(sim.place('lb', 7, 0).ok).toBe(true);
   });
 
   it('knows what runs in both zones', () => {
     const sim = new OpsSim(ZONED);
-    const at = (kind: 'lb' | 'server' | 'asg' | 'cdn', x: number) => {
-      const { id } = sim.place(kind, x, 2);
+    const at = (kind: 'lb' | 'server' | 'asg' | 'cdn', x: number, y: number = LANE.top) => {
+      const { id } = sim.place(kind, x, y);
       return sim.topology.nodes.get(id!)!;
     };
     expect(inBothZones(at('lb', 5))).toBe(true);
-    expect(inBothZones(at('server', 6))).toBe(false);
+    expect(inBothZones(at('server', 6, 2))).toBe(false);
     expect(inBothZones(at('cdn', 3))).toBe(false);
     const group = at('asg', 8);
     group.instances = 1;
@@ -82,10 +122,12 @@ describe('a region with two zones', () => {
     expect(inBothZones(group)).toBe(true);
   });
 
-  it('moves the machines of an older stage inside', () => {
+  it('moves the parts of an older stage to where they belong', () => {
     const nodes = [
       { kind: 'server' as const, x: 2, y: 3 },
       { kind: 'db' as const, x: REGION_LEFT, y: 3 },
+      { kind: 'storage' as const, x: 9, y: 7 },
+      { kind: 'worker' as const, x: 12, y: 5 },
     ];
     const stage = {
       ...newStage(),
@@ -94,7 +136,16 @@ describe('a region with two zones', () => {
     };
     const read = importStage(exportStage(stage));
     expect(read).toMatchObject({
-      stage: { prebuilt: { nodes: [{ kind: 'server', x: REGION_LEFT + 1, y: 3 }, nodes[1]] } },
+      stage: {
+        prebuilt: {
+          nodes: [
+            { kind: 'server', x: REGION_LEFT, y: 2 },
+            nodes[1],
+            { kind: 'storage', x: 9, y: LANE.bottom },
+            { kind: 'worker', x: 12, y: LANE.bottom + 1 },
+          ],
+        },
+      },
     });
   });
 });

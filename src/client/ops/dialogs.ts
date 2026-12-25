@@ -16,7 +16,8 @@ import type { FailReason } from '../../core/ops/types';
 import { money, percent } from '../ui/format';
 import { icon } from '../ui/icons';
 import { chip } from '../ui/chip';
-import { describeChallenge, trafficMark } from './panels';
+import { cloudMark } from '../ui/cloud';
+import { cloudNote, describeChallenge, trafficMark } from './panels';
 
 /** Early levels explain the solution up front. Later ones let the player look for it. */
 const GUIDED_ACTS = ACTS.slice(0, 2);
@@ -26,6 +27,7 @@ export function briefing(
   level: Lesson,
   played: Scenario,
   difficulty: Difficulty,
+  sizing: Pick<Asked, 'answered' | 'answer'>,
   onStart: () => void,
 ): TemplateResult {
   return html`<article class="brief">
@@ -43,7 +45,16 @@ export function briefing(
           </section>`
         : approach(level)
     }
-    ${cast(level)} ${requests(level)}
+    ${cast(level)} ${deal(level)} ${requests(level)}
+    ${
+      level.estimate
+        ? quiz(level.estimate, {
+            title: t('Do the numbers'),
+            order: [...level.estimate.options.keys()],
+            ...sizing,
+          })
+        : nothing
+    }
     ${
       difficulty === 'normal'
         ? nothing
@@ -120,10 +131,29 @@ function cast(level: Lesson): TemplateResult | typeof nothing {
                     : nothing
               }
               <p>${level.roles?.[kind] ?? COMPONENTS[kind].tagline}</p>
+              ${level.cloudless || !taught.includes(kind) ? nothing : cloudNote(kind)}
             </div>
           </li>`,
       )}
     </ul>
+  </section>`;
+}
+
+/** What you hand over, and what you do not. */
+function deal({ bargain }: Lesson): TemplateResult | typeof nothing {
+  if (!bargain) return nothing;
+  const side = (title: string, jobs: readonly string[]) =>
+    html`<div>
+      <h3>${title}</h3>
+      <ul>
+        ${jobs.map((job) => html`<li>${job}</li>`)}
+      </ul>
+    </div>`;
+  return html`<section data-testid="bargain">
+    <h2>${cloudMark()} ${t('What the cloud does for you')}</h2>
+    <div class="bargain">
+      ${side(t('Your provider'), bargain.theirs)} ${side(t('Still you'), bargain.yours)}
+    </div>
   </section>`;
 }
 
@@ -319,7 +349,16 @@ function learnt(
         </section>`
       : nothing
   }
-  ${level.quiz ? quiz(level.quiz, sim.seed, answered, actions) : nothing}
+  ${
+    level.quiz
+      ? quiz(level.quiz, {
+          title: t('Design review'),
+          order: shuffled([...level.quiz.options.keys()], sim.seed),
+          answered,
+          answer: actions.answer,
+        })
+      : nothing
+  }
   ${actions.endOfAct ? newCases(level) : nothing}`;
 }
 
@@ -378,25 +417,28 @@ function newCases(level: Lesson): TemplateResult | typeof nothing {
   </section>`;
 }
 
-function quiz(
-  q: Quiz,
-  seed: number,
-  answered: number | null,
-  actions: DebriefActions,
-): TemplateResult {
+interface Asked {
+  title: string;
+  /** Where each option stands. */
+  order: readonly number[];
+  answered: number | null;
+  answer(option: number): void;
+}
+
+function quiz(q: Quiz, { title, order, answered, answer }: Asked): TemplateResult {
   return html`<section class="quiz">
-    <h2>${t('Design review')}</h2>
+    <h2>${title}</h2>
     <p>${q.question}</p>
     <div class="quiz__options">
-      ${shuffled([...q.options.entries()], seed).map(([i, option]) => {
+      ${order.map((i) => {
         const state =
           answered === null ? '' : i === q.answer ? 'is-right' : i === answered ? 'is-wrong' : '';
         return html`<button
           class="btn ${state}"
           ?disabled=${answered !== null}
-          @click=${() => actions.answer(i)}
+          @click=${() => answer(i)}
         >
-          ${option}
+          ${q.options[i]}
         </button>`;
       })}
     </div>

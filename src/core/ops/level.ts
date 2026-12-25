@@ -34,6 +34,8 @@ export interface Wave {
   duration: number;
   spawns: readonly Spawn[];
   incidents?: readonly Incident[];
+  /** You are on call, and asleep: seconds between a crash and the moment you can act. */
+  asleep?: number;
   /** Cash granted once the wave is cleared. */
   bonus: number;
   /** What the forecast keeps from the player. */
@@ -106,6 +108,12 @@ export interface Scenario {
   unwarned?: boolean;
   /** A chaos monkey kills a random part in every wave, and two in the last one. */
   monkey?: boolean;
+  /** A copy takes over only once somebody promotes it. */
+  byHand?: boolean;
+  /** Parts that go on sale later: the index of the first wave before which they can be bought. */
+  arrives?: Partial<Record<ComponentKind, number>>;
+  /** Before anybody has explained what the provider runs, its parts bear no cloud. */
+  cloudless?: boolean;
   /** Two availability zones are drawn and matter. */
   zones?: boolean;
   /** Home first. Without regions, everybody comes from one internet entry nearby. */
@@ -120,7 +128,10 @@ export interface Scenario {
       minimum?: number;
       scaleAt?: number;
     }[];
-    /** Pairs of indexes into `nodes`; -1 is the internet, -2 that of the second region, and so on. */
+    /**
+     * Pairs of indexes into `nodes`; -1 is the internet, -2 that of the second region, and so on.
+     * Leave a gap where the level has something to add: nobody should have to undo a link first.
+     */
     links: readonly (readonly [number, number])[];
     /** Bundles of links: each part in `from` is linked to each in `to`. Indexes, as in `links`. */
     tapes?: readonly { x: number; y: number; from: readonly number[]; to: readonly number[] }[];
@@ -141,17 +152,22 @@ export interface Lesson extends Scenario {
   story: string;
   /** What the level teaches. An empty line starts a new paragraph. */
   lesson: string;
+  /** What the provider does for its parts, and what stays your job. */
+  bargain?: { theirs: readonly string[]; yours: readonly string[] };
   /** The question that the level asks. Where the approach is not explained up front, it points to it. */
   clue?: string;
   /** The part on sale that does not solve the problem, and why not. Told afterwards. */
   tempting?: { kind: ComponentKind; why: string };
   /** Post-mortem: how this plays out in real systems. */
   debrief: readonly string[];
+  /** Sizing on the back of an envelope, before anything is built. From the smallest number to the biggest. */
+  estimate?: Quiz;
   quiz?: Quiz;
 }
 
 /** A campaign level. */
 export interface Level extends Lesson {
+  estimate: Quiz;
   quiz: Quiz;
   /** Its answer is in the solution. */
   clue: string;

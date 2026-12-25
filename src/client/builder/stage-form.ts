@@ -89,6 +89,9 @@ export function stageTab(stage: Stage, change: Change): TemplateResult {
         stage.copiesLag ?? false,
         (lag) => change({ copiesLag: lag || undefined }),
       )}
+      ${toggle(t('Copies wait until the player promotes them'), stage.byHand ?? false, (byHand) =>
+        change({ byHand: byHand || undefined }),
+      )}
       ${toggle(t('Rate limiters have a ceiling'), stage.ceilings ?? false, (ceilings) =>
         change({ ceilings: ceilings || undefined }),
       )}

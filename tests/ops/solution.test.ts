@@ -51,7 +51,7 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))(
       builds.slice(1).forEach(({ changes }, i) => {
         expect(changes.length > 0).toBe(solution.waves[i]!.length > 0);
       });
-      const sim = new OpsSim({ ...level, cash: Infinity });
+      const sim = new OpsSim({ ...level, cash: Infinity, arrives: undefined });
       const names = namesOn(sim, solution);
       for (const step of solution.waves.flat()) expect(takeStep(sim, names, step).ok).toBe(true);
       expect(builds.at(-1)!.parts.map(({ name, level }) => [name, level])).toEqual(
@@ -71,7 +71,6 @@ it('tells the changes in the words of the board', () => {
   expect(told).toEqual([
     ['shrd-1', 'asg-1', 'sql-1'],
     ['sql-2', 'shrd-1'],
-    { type: 'unlink', from: ['asg-1'], to: 'sql-1' },
   ]);
   expect(last!.changes.filter(({ type }) => type === 'scale')).toHaveLength(1);
 });

@@ -16,6 +16,8 @@ export const THEME = {
   busy: '#f0a202',
   danger: '#d42a3c',
   accent: '#f5b700',
+  /** Whatever the cloud provider runs. */
+  cloud: '#2b3f8f',
 } as const;
 
 /**

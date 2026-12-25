@@ -132,7 +132,7 @@ function fullServer(sim: OpsSim, node: OpsNode): Insight {
 
 /** A shard that was at least twice as full as any other. */
 function standsOut({ topology, diary }: OpsSim, node: OpsNode): boolean {
-  if (node.kind !== 'db') return false;
+  if (!COMPONENTS[node.kind].primary) return false;
   const others = topology.shardsWith(node).filter((shard) => shard !== node);
   const peakOf = ({ id }: OpsNode) => diary.peaks.get(id) ?? 0;
   return others.length > 0 && others.every((shard) => peakOf(shard) <= peakOf(node) / 2);

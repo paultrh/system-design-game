@@ -3,24 +3,28 @@ import { html, nothing, svg } from 'lit';
 import type { TemplateResult } from 'lit';
 import { COMPLAINS } from '../../core/ops/advisor';
 import type { Insight } from '../../core/ops/advisor';
+import { atFullSize, mostPerSecond, oneSizeUp } from '../../core/ops/capacity';
 import {
+  blockRateOf,
   SCALING,
   COMPONENTS,
   KEPT_PRICE,
   refundValue,
+  radiusOf,
   slotsOf,
   upgradeCost,
 } from '../../core/ops/components';
 import type { Challenge, Incident, Region, Scenario, Spawn, Wave } from '../../core/ops/level';
 import { mayCall } from '../../core/ops/routing';
 import { spawnRate } from '../../core/ops/arrivals';
-import { inBothZones, REGION_LEFT } from '../../core/ops/regions';
+import { inBothZones, isFar, NEAR_PING, REGION_LEFT } from '../../core/ops/regions';
 import type { OpsSim } from '../../core/ops/sim';
 import { FLOWS, FLOW_INFO, FLOW_OF } from '../../core/ops/flows';
 import { TRAFFIC } from '../../core/ops/traffic';
 import { TICKS_PER_SECOND } from '../../core/ops/types';
 import type { ComponentKind, OpsNode, TrafficKind, Point } from '../../core/ops/types';
 import { money } from '../ui/format';
+import { cloudMark } from '../ui/cloud';
 import { icon } from '../ui/icons';
 import { chip } from '../ui/chip';
 import { trafficColor } from '../ui/theme';
@@ -221,7 +225,7 @@ function tracedRequest(
 /** What the part in hand does, for screens without tooltips. */
 export function partInfo(
   kind: ComponentKind,
-  { roles }: Scenario,
+  { roles, cloudless }: Scenario,
   onCancel: () => void,
 ): TemplateResult {
   const spec = COMPONENTS[kind];
@@ -233,9 +237,19 @@ export function partInfo(
       </button>
     </header>
     <p>${roles?.[kind] ?? spec.tagline}</p>
-    ${helps(kind)}
+    ${helps(kind)} ${cloudless ? nothing : cloudNote(kind)}
     <p class="quiet">${t('Choose a free square on the board.')}</p>
   </section>`;
+}
+
+/** What the provider takes off your hands, and what it does not. */
+export function cloudNote(kind: ComponentKind): TemplateResult | typeof nothing {
+  const { managed } = COMPONENTS[kind];
+  if (!managed) return nothing;
+  return html`<p class="cloud-note" data-testid="cloud-note">
+    ${cloudMark()}
+    <span><b>${t('Run by your provider.')}</b> ${managed}</span>
+  </p>`;
 }
 
 /** Colour code of the board: only the traffic this level has shown so far. */
@@ -257,7 +271,24 @@ export function legend(sim: OpsSim): TemplateResult {
     <li title=${t('Every request comes back to the user')}>
       <i class="is-hollow"></i> ${t('Answers')}
     </li>
+    ${
+      hasClouds(sim)
+        ? html`<li
+            data-testid="cloud-legend"
+            title=${t('Your cloud provider looks after these parts, day and night')}
+          >
+            ${cloudMark()} <span>${t('Run by your provider')}</span>
+          </li>`
+        : nothing
+    }
   </ul>`;
+}
+
+/** Is there anything to explain about the cloud here? */
+function hasClouds(sim: OpsSim): boolean {
+  if (sim.level.cloudless) return false;
+  const kinds = [...[...sim.nodes].map(({ kind }) => kind), ...paletteOf(sim)];
+  return kinds.some((kind) => COMPONENTS[kind].managed);
 }
 
 export function advisorPanel(
@@ -315,8 +346,11 @@ export interface InspectorActions {
   close(): void;
 }
 
-function describeRegion({ name, ping, area }: Region): string {
-  if (!area) return t('They live near your servers, so a good design is all they need.');
+function describeRegion({ name, ping }: Region): string {
+  if (!isFar(ping))
+    return t('They live near your servers, {ping} ms away, so a good design is all they need.', {
+      ping: ping || NEAR_PING,
+    });
   return t(
     'A trip to your servers and back takes {ping} ms. Only a CDN inside the {name} area can spare them that trip, and only for files.',
     { ping, name },
@@ -356,16 +390,18 @@ export function inspectorPanel(
     }
     ${sim.level.copiesLag && node.kind === 'db' ? confirmSwitch(node, actions) : nothing}
     ${sim.level.ceilings && node.kind === 'limiter' ? ceilingControl(node, actions) : nothing}
-    ${spec.instances ? scalingControl(node, spec.instances[node.level - 1]!, actions) : nothing}
+    ${spec.instances ? scalingControl(node, spec.instances, actions) : nothing}
     <dl class="facts">
-      ${[...placeOf(sim, node), ...facts(node, region)].map(
-        ({ name, value, bad }) =>
+      ${[...placeOf(sim, node), ...facts(node, region), ...powers(sim, node)].map(
+        ({ name, value, bad, gain }) =>
           html`<div class=${bad ? 'bad' : ''}>
             <dt>${name}</dt>
-            <dd>${value}</dd>
+            <dd>${value} ${gained(gain)}</dd>
           </div>`,
       )}
     </dl>
+    ${whoRunsIt(sim, node)} ${sim.level.cloudless ? nothing : cloudNote(node.kind)}
+    ${isInternet ? nothing : abilities(sim, node)}
     ${
       callable.length > 0
         ? html`<p class="quiet">
@@ -381,9 +417,22 @@ interface Fact {
   name: string;
   value: string | number;
   bad?: boolean;
+  /** What one size up adds to it. */
+  gain?: number | string;
 }
 
-/** The numbers of a part, as far as they mean something. */
+/** In green, next to the number that an upgrade raises. */
+const gained = (gain: number | string | undefined) =>
+  gain
+    ? html`<span class="gain" title=${t('With the upgrade')}
+        >+${typeof gain === 'number' ? plain(gain) : gain}</span
+      >`
+    : nothing;
+
+/** Big numbers without decimals: nobody counts them. */
+const rounded = (value: number): number =>
+  value < 10 ? Math.round(value * 10) / 10 : Math.floor(value);
+
 /** Which building it stands in, on boards where one can lose power. */
 function placeOf(sim: OpsSim, node: OpsNode): Fact[] {
   if (!sim.level.zones || (node.x < REGION_LEFT && !COMPONENTS[node.kind].zonal)) return [];
@@ -392,10 +441,36 @@ function placeOf(sim: OpsSim, node: OpsNode): Fact[] {
   return zone ? [{ name: t('Zone'), value: zone }] : [];
 }
 
+/** Why a power cut stops this part, or does not. */
+function whoRunsIt(sim: OpsSim, node: OpsNode): TemplateResult | typeof nothing {
+  if (placeOf(sim, node).length === 0) return nothing;
+  const { instances, managed, failover } = COMPONENTS[node.kind];
+  const isGroup = instances !== undefined;
+  const text = isGroup
+    ? inBothZones(node)
+      ? t('Its servers are spread over both zones. A power cut takes half of them.')
+      : t('A single server runs, in this zone. Keep at least two, and each zone has one.')
+    : inBothZones(node)
+      ? failover
+        ? t(
+            'Its active half is in zone {zone}. If that one goes dark, the other half takes over by itself.',
+            { zone: node.activeZone },
+          )
+        : managed
+          ? t('Your cloud provider runs it in both zones, so a power cut in one does not stop it.')
+          : t('You run a copy of it in each zone, so a power cut in one does not stop it.')
+      : t(
+          'It runs on a machine in this zone, and stops when the zone loses power. Keep a spare in the other one.',
+        );
+  return html`<p class="quiet" data-testid="who-runs-it">${text}</p>`;
+}
+
+/** The numbers of a part, as far as they mean something. */
 function facts(node: OpsNode, region: Region | undefined): Fact[] {
   const { role, hitRate, capacity } = COMPONENTS[node.kind];
   const { hits, misses, served, dropped } = node.stats;
   const slots = slotsOf(node);
+  const next = oneSizeUp(node);
   const found: Fact[] = [];
   if (region) {
     found.push(
@@ -405,7 +480,11 @@ function facts(node: OpsNode, region: Region | undefined): Fact[] {
   }
   if (slots > 0 && node.kind !== 'internet') {
     found.push(
-      { name: t('Slots in use'), value: `${node.busy} / ${slots}` },
+      {
+        name: t('Slots in use'),
+        value: `${node.busy} / ${slots}`,
+        gain: next ? slotsOf(next) - slots : 0,
+      },
       { name: t('Waiting'), value: node.waiting.length },
     );
   }
@@ -413,12 +492,84 @@ function facts(node: OpsNode, region: Region | undefined): Fact[] {
   if (dropped > 0) found.push({ name: t('Dropped'), value: dropped, bad: true });
   if (hitRate && hits + misses > 0)
     found.push({ name: t('Hit rate'), value: percentage(hits / (hits + misses)) });
-  if (role === 'queue')
+  if (role === 'queue') {
+    const room = capacity?.[node.level - 1] ?? 0;
     found.push({
       name: t('Jobs parked'),
-      value: `${node.jobs.length} / ${capacity?.[node.level - 1] ?? 0}`,
+      value: `${node.jobs.length} / ${room}`,
+      gain: (capacity?.[node.level] ?? room) - room,
+    });
+  }
+  return found;
+}
+
+/** What filters and monitoring do, which slots do not tell. */
+function powers({ level }: OpsSim, node: OpsNode): Fact[] {
+  const { blocks = {}, radius } = COMPONENTS[node.kind];
+  const next = oneSizeUp(node);
+  const percent = (part: OpsNode, kind: TrafficKind) =>
+    Math.round(blockRateOf(part, kind) * 1000) / 10;
+  const threats = new Set(level.waves.flatMap(({ spawns }) => spawns.map(({ kind }) => kind)));
+  const found: Fact[] = (Object.keys(blocks) as TrafficKind[])
+    .filter((kind) => threats.has(kind))
+    .map((kind) => ({
+      name: t('Stops: {traffic}', { traffic: TRAFFIC[kind].label }),
+      value: `${plain(percent(node, kind))}%`,
+      gain: next ? Math.round((percent(next, kind) - percent(node, kind)) * 10) / 10 : 0,
+    }));
+  if (radius !== undefined)
+    found.push({
+      name: t('Reach, in squares'),
+      value: plain(rounded(radiusOf(node))),
+      gain: next ? rounded(radiusOf(next) - radiusOf(node)) : 0,
     });
   return found;
+}
+
+/** The numbers to size it with. Those of a server depend on the parts behind it. */
+function abilities(sim: OpsSim, node: OpsNode): TemplateResult | typeof nothing {
+  const { role, instances } = COMPONENTS[node.kind];
+  const met = sim.level.waves.slice(0, sim.waveIndex + 1);
+  if (met.some(({ hidden }) => hidden?.rates)) return nothing;
+  const waits = role === 'compute';
+  if (!waits && role !== 'store' && node.kind !== 'cache') return nothing;
+  const next = oneSizeUp(node);
+  const most = (part: OpsNode, kind: TrafficKind) => mostPerSecond(sim, atFullSize(part), kind);
+  const kinds = [...new Set(met.flatMap(({ spawns }) => spawns.map(({ kind }) => kind)))];
+  const rows = kinds
+    .filter((kind) => !TRAFFIC[kind].threat)
+    .flatMap((kind) => {
+      const now = most(node, kind);
+      if (now === null) return [];
+      const then = next ? most(next, kind)! : now;
+      return [{ kind, now: rounded(now), gain: rounded(rounded(then) - rounded(now)) }];
+    });
+  if (rows.length === 0) return nothing;
+  return html`<div data-testid="abilities">
+    <p class="quiet">
+      ${
+        instances
+          ? t('What it can do each second with all its servers, if it does nothing else:')
+          : t('What it can do each second, if it does nothing else:')
+      }
+    </p>
+    <ul class="board-list">
+      ${rows.map(
+        ({ kind, now, gain }) =>
+          html`<li class="ability">
+            ${trafficMark(kind)}<span>${TRAFFIC[kind].label}</span>
+            <span class="num">${plain(now)}/s ${gained(gain)}</span>
+          </li>`,
+      )}
+    </ul>
+    ${
+      waits
+        ? html`<p class="quiet">
+            ${t('It keeps a slot while it waits for the parts behind it. The faster they are, the more it can do.')}
+          </p>`
+        : nothing
+    }
+  </div>`;
 }
 
 /** Upgrade, move and sell. */
@@ -549,8 +700,13 @@ function ceilingControl({ ceiling }: OpsNode, actions: InspectorActions): Templa
 
 const SCALE_STEP = 5;
 
-function scalingControl(node: OpsNode, max: number, actions: InspectorActions): TemplateResult {
-  const { minimum, instances } = node;
+function scalingControl(
+  node: OpsNode,
+  sizes: readonly number[],
+  actions: InspectorActions,
+): TemplateResult {
+  const { minimum, instances, level } = node;
+  const max = sizes[level - 1]!;
   const percent = Math.round(node.scaleAt * 100);
   const steps = (
     label: string,
@@ -567,7 +723,10 @@ function scalingControl(node: OpsNode, max: number, actions: InspectorActions): 
   const keep = (count: number) => () => actions.setScaling(count, node.scaleAt);
   const addAt = (value: number) => () => actions.setScaling(minimum, value / 100);
   return html`<div class="confirm scaling" data-testid="scaling">
-    <strong>${t('{instances} running, {max} at most', { instances, max })}</strong>
+    <strong
+      >${t('{instances} running, {max} at most', { instances, max })}
+      ${gained((sizes[level] ?? max) - max)}</strong
+    >
     ${steps(
       t('Always keep'),
       String(minimum),
@@ -649,6 +808,7 @@ export function palette(
         }}
       >
         ${isNew ? html`<span class="part__new">${t('New')}</span>` : nothing} ${chip(kind, 24)}
+        ${spec.managed && !sim.level.cloudless ? cloudMark() : nothing}
         <span class="part__name">${spec.label}</span>
         <span class="part__price mono">${money(spec.price)}</span>
         <kbd>${PALETTE_KEYS[i]?.toUpperCase()}</kbd>

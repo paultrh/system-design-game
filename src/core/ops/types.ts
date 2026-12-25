@@ -21,6 +21,7 @@ export type ComponentKind =
   | 'cdn'
   | 'storage'
   | 'db'
+  | 'manageddb'
   | 'replica'
   | 'shard'
   | 'waf'
@@ -136,6 +137,10 @@ export interface OpsNode {
   jobs: Job[];
   /** Rate limiters only: how many requests may be in progress behind it. 0: no ceiling. */
   ceiling: number;
+  /** Copies only: somebody promoted it by hand while its primary was down. */
+  standsIn: boolean;
+  /** Pairs run by the provider only: the zone of the half that does the work. */
+  activeZone: Zone;
   /** Databases only: a write is confirmed once a copy has it too, and not before. */
   safe: boolean;
   /** Writes confirmed so recently that no copy has them yet. */

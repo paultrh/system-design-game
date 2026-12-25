@@ -61,7 +61,7 @@ export const DESIGNS = {
         ['place', 'lb', 4, 4, 'lb'],
         ['link', 'www', 'lb'],
         ['place', 'server', 7, 3, 'a'],
-        ['place', 'server', 7, 4, 'b'],
+        ['place', 'server', 7, 1, 'b'],
         ['link', 'lb', 'a'],
         ['link', 'lb', 'b'],
         ['place', 'cache', 11, 3, 'ca'],

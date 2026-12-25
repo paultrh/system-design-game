@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LANGUAGES, currentLanguage } from '../shared/i18n';
 import { COMPONENTS } from './components';
-import { entryOf, REGION_LEFT } from './regions';
+import { entryOf, LANE, REGION_LEFT, spansZones } from './regions';
 import { PARTS, STAGE_HEADER, StageSchema, TRAFFIC_KINDS, stageFrom } from './stage';
 import { LEVELS } from './levels';
 import { TRAFFIC } from './traffic';
@@ -38,8 +38,9 @@ ${BOARD_COLS} columns (x from 0) and ${BOARD_ROWS} rows (y from 0). The internet
 Requests flow from left to right. \`prebuilt\` is what stands there at the start. It may be empty, or a system
 that works today and will not survive tomorrow. \`links\` are pairs [from, to] of positions in \`nodes\`, and -1 is
 the internet. Links go one way, towards the part that is asked. Leave \`tapes\` out.
-With \`zones\`, your region starts at x ${REGION_LEFT}: zone A is the upper half, and zone B the lower half. Only the parts at the
-edge (cdn, limiter, waf, lb, monitor) may stand further left, next to the users.
+With \`zones\`, your region starts at x ${REGION_LEFT}: zone A is rows 0 to ${LANE.top - 1}, and zone B rows ${LANE.bottom + 1} to ${BOARD_ROWS - 1}.
+Rows ${LANE.top} and ${LANE.bottom}, between them, are for what runs in both zones, and for nothing else: ${PARTS.filter(spansZones).join(', ')}.
+Only cdn, limiter and waf may stand further left, next to the users.
 With \`regions\`, the first one is home and has no \`area\`, and the shares add up to 1.
 
 ## Parts
@@ -85,6 +86,7 @@ function describePart(kind: ComponentKind): string {
     calls.length > 0 && `Links to ${calls.join(', ')}.`,
     COMPONENTS.internet.calls.includes(kind) && 'The internet links to it.',
     zonal && 'Dies with its zone.',
+    spansZones(kind) && 'Runs in both zones.',
   ]
     .filter(Boolean)
     .join(' ');

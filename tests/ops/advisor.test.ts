@@ -4,7 +4,7 @@ import { postMortem } from '../../src/core/ops/post-mortem';
 import type { Insight } from '../../src/core/ops/advisor';
 import { COMPONENTS } from '../../src/core/ops/components';
 import type { Incident, Level, Spawn } from '../../src/core/ops/level';
-import { ACTS, LEVELS } from '../../src/core/ops/levels';
+import { ACTS, LEVELS, levelById } from '../../src/core/ops/levels';
 import { OpsSim } from '../../src/core/ops/sim';
 import { namesOn, takeStep } from '../../src/core/ops/solution';
 import type { Step } from '../../src/core/ops/solution';
@@ -60,7 +60,7 @@ function heard(sim: OpsSim): Insight[] {
   return [...said.values()];
 }
 
-const CHAIN = { parts: ['server 5 4', 'db 9 4'], wires: ['www > server', 'server > db'] };
+const CHAIN = { parts: ['server 5 3', 'db 9 3'], wires: ['www > server', 'server > db'] };
 /** Servers that are never the problem, in front of a small database. */
 const FLEET = {
   parts: ['lb 3 4', 'asg 5 4', 'db 9 4'],
@@ -76,7 +76,7 @@ describe('before a wave, the advisor', () => {
   it.each<[string, Case, id: string, advice: string]>([
     [
       'asks for a way in',
-      { parts: [], wires: [], traffic: [{ kind: 'page', rate: 1 }] },
+      { parts: ['lb 3 4'], wires: ['www > lb'], traffic: [{ kind: 'page', rate: 1 }] },
       'gap-static',
       'CDN with storage behind it',
     ],
@@ -248,7 +248,7 @@ describe('during a wave, the advisor', () => {
     [
       'waits for the power when the other zone has the data',
       {
-        parts: ['lb 3 4', 'server 5 3', 'server2 5 6', 'db 9 3', 'replica 9 6'],
+        parts: ['lb 4 4', 'server 5 3', 'server2 5 6', 'db 9 3', 'replica 9 6'],
         wires: [
           'www > lb',
           'lb > server',
@@ -603,4 +603,10 @@ it('reads the health of a part from its load', () => {
   expect(at({ load: 0.8 })).toBe('busy');
   expect(at({ load: 1 })).toBe('saturated');
   expect(at({ load: 0.5, downTicks: 10 })).toBe('down');
+});
+
+it('says first who is not connected, and does not blame the parts behind', () => {
+  const titles = (id: string) => advise(new OpsSim(levelById(id)!, 1)).map(({ title }) => title);
+  expect(titles('hug-of-death')).toEqual(['The internet is not connected yet']);
+  expect(titles('second-opinion')).toEqual(['Asia is not connected yet']);
 });

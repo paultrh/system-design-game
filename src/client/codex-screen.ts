@@ -5,7 +5,7 @@ import { customElement } from 'lit/decorators.js';
 import { COMPONENTS } from '../core/ops/components';
 import { TRAFFIC } from '../core/ops/traffic';
 import type { ComponentKind, TrafficKind } from '../core/ops/types';
-import { trafficMark } from './ops/panels';
+import { cloudNote, trafficMark } from './ops/panels';
 import { icon } from './ui/icons';
 import { LightElement } from './ui/light-element';
 import { chip } from './ui/chip';
@@ -54,6 +54,7 @@ export class CodexScreen extends LightElement {
                     <h3>${spec.label}</h3>
                   </header>
                   <p>${spec.lesson}</p>
+                  ${cloudNote(kind)}
                   <p class="quiet">
                     ${t('In the wild: {realWorld}', { realWorld: spec.realWorld })}
                   </p>

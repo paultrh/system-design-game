@@ -204,6 +204,10 @@ test('a faraway region is served by a CDN of its own', async ({ page }) => {
   await page.goto('/#/level/pretty-pictures');
   await page.getByTestId('begin').click();
   const board = new Board(page);
+  await expect(page.getByText('Asia is not connected yet')).toBeVisible();
+  // The short way to the servers is a long way for a photo.
+  await board.link([1, 4], [6, 4]);
+  await board.link([1, 8], [6, 4]);
   await expect(page.getByText('Asia waits too long for files')).toBeVisible();
   await board.place('storage', 5, 2);
   await board.place('cdn', 3, 8);
@@ -269,6 +273,11 @@ test('time can be slowed down and sped up', async ({ page }) => {
   await shown('×4');
   // The gauge keeps the focus, and the keys of the board still work.
   await page.keyboard.press('-');
+  await shown('×2');
+  // It stays for the next level, and the next visit.
+  await page.goto('/#/level/hug-of-death');
+  await page.reload();
+  await page.getByTestId('begin').click();
   await shown('×2');
   await speed.dblclick();
   await shown('×1');

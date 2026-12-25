@@ -16,13 +16,20 @@ const without = (...names: string[]) => ({
 });
 
 it.each([
-  ['the CDN in Asia', ['asia']],
   ['the replica', ['r']],
   ['the queue', ['q', 'w', 'w2']],
   ['the second worker', ['w2']],
 ])('is lost without %s', (_, names) => {
   for (const seed of [1, 2, 3, 4, 5]) {
     expect(play(LEVEL, without(...names), { seed }).sim.phase).toBe('lost');
+  }
+});
+
+it('is lost when Asia is sent to the CDN at home', () => {
+  const [first = [], ...rest] = without('asia').waves;
+  const faraway = { ...REVIEW, waves: [[['link', 'www2', 'cdn'] as const, ...first], ...rest] };
+  for (const seed of [1, 2, 3, 4, 5]) {
+    expect(play(LEVEL, faraway, { seed }).sim.phase).toBe('lost');
   }
 });
 

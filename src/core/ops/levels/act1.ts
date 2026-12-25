@@ -30,6 +30,14 @@ export const act1: readonly Level[] = [
       'The board is a scale model. Count each dot as about a hundred requests, and the limits come close to real machines: a server answers a thousand requests per second or so, and a database stores about a thousand rows per second. Use the real figures in an interview.',
       'Shorter wires mean faster answers. In reality that is network latency: about 0.5 ms inside a data center, about 80 ms across an ocean.',
     ],
+    estimate: {
+      question:
+        'A small database works on 5 requests at once: it has 5 slots. A write keeps a slot for half a second. How many writes can it store each second?',
+      options: ['2 or 3', '5', '10'],
+      answer: 2,
+      explanation:
+        'Each slot is free again after half a second, so it takes 2 writes a second. 5 slots × 2 = 10. Select a part on the board to see what it can take.',
+    },
     quiz: {
       question: 'Why put a server between the browser and the database?',
       options: [
@@ -41,6 +49,7 @@ export const act1: readonly Level[] = [
       explanation:
         'Anything the browser runs can be tampered with. The server is the first place you control, so authentication, validation and business rules live there.',
     },
+    cloudless: true,
     introduces: ['server', 'db'],
     unlocked: ['server', 'db'],
     cash: 300,
@@ -129,6 +138,14 @@ export const act1: readonly Level[] = [
       'And if the load balancer dies? An interviewer will ask. In reality it is several machines behind one address, and cloud providers run them for you. The game assumes the same.',
       'All those servers still share one database. That is your next bottleneck.',
     ],
+    estimate: {
+      question:
+        'In the second wave, 14 pages and 8 reads arrive each second. A page keeps a server slot for 0.3 s. A read keeps it for 1.2 s, because the server waits for the database. How many slots are busy at once?',
+      options: ['About 5', 'About 14', 'About 22'],
+      answer: 1,
+      explanation:
+        'Arrivals per second × seconds each: 14 × 0.3 + 8 × 1.2 is about 14. That is two small servers of 8 slots, and a third if one may die. This rule is called Little’s law, and it sizes nearly everything.',
+    },
     quiz: {
       question: 'You run 3 servers behind a load balancer, each 80% busy. One dies. What happens?',
       options: [
@@ -140,6 +157,7 @@ export const act1: readonly Level[] = [
       explanation:
         '240% of work over two machines is 120% each. Redundancy only counts if the survivors can carry the load, so teams plan for N+1 capacity.',
     },
+    cloudless: true,
     introduces: ['lb'],
     unlocked: ['server', 'db', 'lb'],
     given: ['db'],
@@ -150,10 +168,7 @@ export const act1: readonly Level[] = [
         { kind: 'server', x: 5, y: 4 },
         { kind: 'db', x: 9, y: 4 },
       ],
-      links: [
-        [-1, 0],
-        [0, 1],
-      ],
+      links: [[0, 1]],
     },
     hints: [
       {
@@ -161,7 +176,7 @@ export const act1: readonly Level[] = [
         goal: { type: 'has', kind: 'lb', count: 1 },
       },
       {
-        text: 'Connect the Internet to it. This replaces the old arrow: visitors only know one address.',
+        text: 'Connect the Internet to it: this is the one address that visitors know.',
         goal: { type: 'linked', from: 'internet', to: 'lb' },
       },
       {
@@ -247,6 +262,14 @@ export const act1: readonly Level[] = [
       'A cache that restarts comes back empty, and the full load lands on the database at once. This is a cold cache, and it has taken down very large sites.',
       'You skipped the hard part: deciding when a cached answer is too old. Expiry times and invalidation on write are where the real bugs live.',
     ],
+    estimate: {
+      question:
+        'On election night, 48 reads arrive each second. A warm cache answers about 85% of them. How many still reach the database?',
+      options: ['About 7', 'About 24', 'About 41'],
+      answer: 0,
+      explanation:
+        'The 15% that miss: 48 × 0.15 is about 7. A small database can do 14 reads a second, so the cache turns an impossible night into a quiet one.',
+    },
     quiz: {
       question:
         'Your cache hit rate goes from 90% to 80%. How much more load does the database get?',
@@ -255,6 +278,7 @@ export const act1: readonly Level[] = [
       explanation:
         'Misses went from 10% to 20% of all reads. The database only sees misses, so its load doubled. Small drops in hit rate hurt a lot.',
     },
+    cloudless: true,
     introduces: ['cache'],
     unlocked: ['server', 'db', 'lb', 'cache'],
     given: ['db', 'lb'],

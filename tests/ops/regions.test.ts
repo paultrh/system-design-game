@@ -3,7 +3,14 @@ import { advise } from '../../src/core/ops/advisor';
 import { pathOf } from '../../src/core/ops/flows';
 import type { Level, Region, Spawn } from '../../src/core/ops/level';
 import { LEVELS } from '../../src/core/ops/levels';
-import { entryOf, pathLength, pingBetween, regionAt, wireLength } from '../../src/core/ops/regions';
+import {
+  entryOf,
+  pathLength,
+  pingBetween,
+  regionAt,
+  shoresOf,
+  wireLength,
+} from '../../src/core/ops/regions';
 import { OpsSim } from '../../src/core/ops/sim';
 import { BOARD_COLS, BOARD_ROWS } from '../../src/core/ops/types';
 import type { ComponentKind, NodeId, TrafficKind } from '../../src/core/ops/types';
@@ -68,6 +75,25 @@ describe('geography', () => {
     expect(wireLength([], inside, home)).toBe(pathLength(inside, home));
   });
 
+  it('keeps the users near home in a place of their own, a few milliseconds away', () => {
+    expect(shoresOf(REGIONS).map(({ name, ping }) => [name, ping])).toEqual([
+      ['Americas', 5],
+      ['Asia', 200],
+    ]);
+    const [home] = shoresOf(REGIONS);
+    expect(regionAt([home!], entryOf(REGIONS[0]!))).toBe(home);
+    expect(pingBetween(REGIONS, entryOf(REGIONS[0]!), { x: 5, y: 4 })).toBe(5);
+    // Alone, they need no box. And they give way to a region that stands there.
+    expect(shoresOf(REGIONS.slice(0, 1))).toEqual([]);
+    const middle = {
+      name: 'Oceania',
+      share: 0,
+      ping: 90,
+      area: { x: 0, y: 4, width: 4, height: 3 },
+    };
+    expect(shoresOf([REGIONS[0]!, middle]).map(({ name }) => name)).toEqual(['Oceania']);
+  });
+
   it('counts both trips between two faraway regions', () => {
     const area = { x: 0, y: 0, width: 4, height: 3 };
     const three = [...REGIONS, { name: 'Europe', share: 0, ping: 90, area }];
@@ -128,7 +154,10 @@ describe('several internet entries', () => {
       ok: false,
       reason: 'Connect Asia to something first.',
     });
-    expect(advise(sim)[0]).toMatchObject({ id: 'gap-static', nodeId: sim.sources[1]!.id });
+    expect(advise(sim)[0]).toMatchObject({
+      title: 'Asia is not connected yet',
+      nodeId: sim.sources[1]!.id,
+    });
   });
 
   it('traces a kind of traffic from every entry', () => {

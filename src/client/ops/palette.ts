@@ -8,9 +8,13 @@ const ALL_PARTS = Object.keys(COMPONENTS) as ComponentKind[];
 export const PALETTE_KEYS = '1234567890qwertyiopasdfhjkl';
 
 export function paletteOf(sim: OpsSim): ComponentKind[] {
-  const { unlocked, given = [] } = sim.level;
-  const standing = new Set([...sim.nodes].map(({ kind }) => kind));
+  const { given = [] } = sim.level;
+  const there = new Set([...sim.nodes].map(({ kind }) => kind));
+  // What it became counts as well.
+  const standing = new Set(
+    ALL_PARTS.filter((kind) => there.has(kind) || there.has(COMPONENTS[kind].evolvesInto!)),
+  );
   return ALL_PARTS.filter(
-    (kind) => unlocked.includes(kind) && !(given.includes(kind) && standing.has(kind)),
+    (kind) => sim.isOnSale(kind) && !(given.includes(kind) && standing.has(kind)),
   );
 }

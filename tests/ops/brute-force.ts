@@ -1,5 +1,8 @@
 import type { Level } from '../../src/core/ops/level';
 import { OpsSim } from '../../src/core/ops/sim';
+import { namesOn, takeSteps } from '../../src/core/ops/solution';
+import { onCall } from './on-call';
+import { NAIVE } from './solutions';
 import { BOARD_COLS, BOARD_ROWS } from '../../src/core/ops/types';
 import type { ComponentKind } from '../../src/core/ops/types';
 
@@ -23,7 +26,6 @@ const PLANS: readonly (readonly ComponentKind[])[] = [
   ['server', 'asg', 'cache', 'replica'],
   PARTS,
 ];
-const CLICK_INTERVAL = 8;
 
 /**
  * Players with more money than ideas: a pile of everything but the lesson, at the biggest size,
@@ -52,6 +54,8 @@ function attempt(
   minimum: number,
 ): number {
   const sim = new OpsSim(level, seed);
+  const plain = NAIVE[level.id];
+  if (plain) takeSteps(sim, namesOn(sim, plain), plain, 0);
   const lesson = [...level.introduces, ...(level.revisits ?? [])];
   const cells = Array.from({ length: BOARD_COLS * BOARD_ROWS }, (_, i) => ({
     x: i % BOARD_COLS,
@@ -76,8 +80,7 @@ function attempt(
   while (!sim.finished && sim.startWave().ok) {
     while (sim.phase === 'wave') {
       sim.step();
-      const bug = sim.tick % CLICK_INTERVAL === 0 && sim.bugs.values().next().value;
-      if (bug) sim.squash(bug.nodeId);
+      onCall(sim);
     }
   }
   return sim.stars().count;

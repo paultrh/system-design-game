@@ -24,6 +24,7 @@ const NOTHING_SELECTED = {
   dragging: null,
   hoverNode: null,
   cursor: null,
+  flat: false,
 };
 
 /** A board that runs by itself, to look at. It repeats the first wave for ever. */

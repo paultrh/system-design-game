@@ -14,7 +14,7 @@ const FILLERS: Partial<Record<ComponentKind, (topology: Topology) => OpsNode[]>>
   // Queue workers store each new post, then copy it into the timelines. Any of them may get it.
   feeds: (topology) => {
     const storesPosts = (worker: OpsNode) =>
-      topology.targets(worker.id).some(({ kind }) => kind === 'db' || kind === 'shard');
+      topology.targets(worker.id).some(({ kind }) => COMPONENTS[kind].primary || kind === 'shard');
     const queues = hostsUsing(topology, 'feeds')
       .filter(storesPosts)
       .flatMap((worker) => queuesOf(topology, worker));
@@ -49,7 +49,7 @@ export function isFilled(topology: Topology, store: OpsNode): boolean {
 export function knowsAllShards(topology: Topology, router: OpsNode): boolean {
   return [...topology.nodes.values()].every(
     (node) =>
-      node.kind !== 'db' ||
+      !COMPONENTS[node.kind].primary ||
       callersOf(topology, node.id).length === 0 ||
       topology.hasLink(router.id, node.id),
   );

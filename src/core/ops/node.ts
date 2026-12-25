@@ -1,4 +1,5 @@
 import { SCALING } from './components';
+import { zoneOf } from './types';
 import type { ComponentKind, NodeId, OpsNode, Point } from './types';
 
 /** A part fresh out of the box: nothing in it, and nothing wrong with it. */
@@ -27,6 +28,8 @@ export const newNode = (
   slow: 0,
   jobs: [],
   ceiling: 0,
+  standsIn: false,
+  activeZone: zoneOf(y),
   safe: false,
   unsent: [],
   roundRobin: 0,
@@ -42,6 +45,7 @@ export function rest(node: OpsNode): void {
     waiting: [],
     jobs: [],
     unsent: [],
+    standsIn: false,
     strain: 0,
     load: 0,
     slow: 0,

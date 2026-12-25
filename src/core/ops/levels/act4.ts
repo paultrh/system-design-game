@@ -40,6 +40,14 @@ export const act4: readonly Level[] = [
       'NoSQL is a family, not one thing: key-value stores, document stores, wide-column stores and graph databases. Each gives up some freedom to be good at one kind of question.',
       'Many of these stores let you choose how many copies must answer. Fewer is faster, but you may read an old cart. For a cart that is fine. For a bank balance it is not.',
     ],
+    estimate: {
+      question:
+        'The night before the holidays brings 42 cart updates a second. In the SQL database, each keeps a slot for half a second. The biggest one has 15 slots. Is that enough?',
+      options: ['Yes, with a third to spare', 'Only just', 'No, it needs about 21'],
+      answer: 2,
+      explanation:
+        '42 × 0.5 = 21 slots, before the first order. A key-value store needs a tenth of a second for the same cart: about 4 slots.',
+    },
     quiz: {
       question: 'Which of these belongs in a key-value store?',
       options: [
@@ -138,6 +146,14 @@ export const act4: readonly Level[] = [
       'Do not write to the database and the index separately from your code. One day the second write fails, and they disagree forever. Follow the database’s own change log instead.',
       'PostgreSQL and MySQL also offer full-text indexes. For a small site they are often enough, and one system less to run.',
     ],
+    estimate: {
+      question:
+        'In a real recipe site, 2 million recipes of 2 KB each are searched for one word, without an index. How much text is read for each search?',
+      options: ['4 MB', '400 MB', '4 GB'],
+      answer: 2,
+      explanation:
+        '2 million × 2 KB = 4 GB, for one visitor. In interviews, multiply round numbers and keep the unit: thousand × KB is MB, million × KB is GB.',
+    },
     quiz: {
       question: 'Your search index is lost in a disk failure. What do you do?',
       options: [
@@ -235,6 +251,14 @@ export const act4: readonly Level[] = [
       'Push breaks for celebrities: one post becomes 100 million copies. Real networks push for ordinary people and pull for the few accounts with huge audiences, then merge the two.',
       'Nobody pays to fill the lists of people who left. Skip users who have not opened the app for weeks, and rebuild their list when they return.',
     ],
+    estimate: {
+      question:
+        'At the peak, 15 posts a second are written, and an author has 200 followers on average. How many timelines must your workers update each second?',
+      options: ['215', '3,000', '30,000'],
+      answer: 1,
+      explanation:
+        '15 × 200 = 3,000 small writes, which is fine in the background. The average hides the danger, though: one author with 80 million followers makes 80 million writes with a single post.',
+    },
     quiz: {
       question:
         'An account with 80 million followers posts. Your workers fall an hour behind. What is the best fix?',
@@ -334,6 +358,14 @@ export const act4: readonly Level[] = [
       'Two friends are usually on different gateways. The sender’s gateway has to find the other one, through a table of who is connected where, or by publishing to a channel it listens on.',
       'Save first, then deliver. If the phone is offline, the message waits in its inbox and a push notification wakes the app.',
     ],
+    estimate: {
+      question:
+        'At midnight, 28 phones a second connect, and each stays for 3 seconds. How many connections are open at the same time?',
+      options: ['About 10', 'About 28', 'About 84'],
+      answer: 2,
+      explanation:
+        '28 × 3 = 84. Small app servers hold 8 each, so you would need 11 of them, to do almost nothing. A small gateway holds 70, so two are plenty. Real phones stay connected for hours, which makes the difference far bigger.',
+    },
     quiz: {
       question:
         'A gateway with 500,000 open connections crashes. What is the most dangerous moment?',
@@ -440,6 +472,14 @@ export const act4: readonly Level[] = [
       'A log can be read again from the start. When a new team wants the data, or a bug spoiled the numbers, you replay history instead of asking for it.',
       'Events stay in order within a partition, not across the whole log. Choose the key, such as the order number, so that events that belong together land together.',
     ],
+    estimate: {
+      question:
+        'A table has 100 million sales of 1 KB each. The boss wants the sum of the prices, which take 8 bytes each. What is read by a database that keeps rows together, and by a warehouse that keeps columns together?',
+      options: ['100 GB, and 0.8 GB', '100 GB, and 50 GB', 'The same: every sale counts'],
+      answer: 0,
+      explanation:
+        '100 million × 1 KB = 100 GB, and 100 million × 8 bytes = 0.8 GB. The chart is the same, for less than a hundredth of the reading.',
+    },
     quiz: {
       question:
         'The fraud team also wants to see every sale. What changes on the servers that sell?',
@@ -546,6 +586,14 @@ export const act4: readonly Level[] = [
       'Real platforms cut each video into chunks and transcode them in parallel, so a two-hour film takes minutes.',
       'Players switch quality every few seconds based on your bandwidth. That is adaptive bitrate streaming, and it is why videos are cut into small segments.',
     ],
+    estimate: {
+      question:
+        'The creator fund brings 5 videos a second. Converting one takes 3.5 seconds of a slot, and a small transcoder has 4 slots. How many transcoders keep up without a line?',
+      options: ['2', '5', '18'],
+      answer: 1,
+      explanation:
+        '5 × 3.5 = 17.5 slots, so 5 transcoders. With a queue you may buy fewer: size them for the average, let the peak wait, and tell the creators.',
+    },
     quiz: {
       question:
         'Uploads tripled overnight. The queue holds 40 minutes of work and viewers are happy. What do you do?',
@@ -562,7 +610,7 @@ export const act4: readonly Level[] = [
     // Tempting: servers and workers for a job that takes a transcoder.
     unlocked: ['asg', 'db', 'lb', 'cdn', 'storage', 'queue', 'worker', 'transcoder'],
     given: ['asg', 'db', 'lb', 'storage'],
-    cash: 900,
+    cash: 1050,
     errorBudget: 60,
     regions: WORLD,
     prebuilt: {
@@ -575,8 +623,6 @@ export const act4: readonly Level[] = [
       ],
       links: [
         [-1, 0],
-        [-2, 0],
-        [-3, 0],
         [0, 1],
         [0, 4],
         [1, 2],
@@ -594,7 +640,7 @@ export const act4: readonly Level[] = [
           { kind: 'read', rate: 4 },
           { kind: 'upload', rate: 0.6 },
         ],
-        bonus: 210,
+        bonus: 60,
       },
       {
         name: 'A challenge goes viral',

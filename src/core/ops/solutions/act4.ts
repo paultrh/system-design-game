@@ -152,8 +152,8 @@ export const act4: Readonly<Record<string, Solution>> = {
     answer:
       'Not at all: the server says thank you, and the conversion happens later, behind a queue. The viewer in Asia gets the result from a CDN in Asia.',
     why: [
-      'Raw videos go to storage, and a job goes to the queue. The transcoder takes it when it is free, and puts the result back in storage. The new CDN brings it close to Asia.',
-      'Europe gets its own CDN. A second transcoder halves the wait, and storage grows, because every CDN fetches from it.',
+      'Raw videos go to storage, and a job goes to the queue. The transcoder takes it when it is free, and puts the result back in storage. Europe and Asia each get a CDN of their own, which keeps the result close to the viewers.',
+      'A second transcoder halves the wait, and storage grows, because every CDN fetches from it.',
       'More uploads arrive at once, so the servers and one transcoder grow. The rest may wait in the queue, which is what it is for.',
     ],
     prebuilt: ['cdn', 'lb', 'a', 'd', 'st'],
@@ -169,12 +169,12 @@ export const act4: Readonly<Record<string, Solution>> = {
         ['link', 'www3', 'asia'],
         ['link', 'asia', 'st'],
         ['link', 'asia', 'lb'],
-      ],
-      [
         ['place', 'cdn', 3, 1, 'europe'],
         ['link', 'www2', 'europe'],
         ['link', 'europe', 'st'],
         ['link', 'europe', 'lb'],
+      ],
+      [
         ['place', 'transcoder', 13, 4, 't2'],
         ['link', 'q', 't2'],
         ['link', 't2', 'st'],

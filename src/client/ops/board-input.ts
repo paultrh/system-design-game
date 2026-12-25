@@ -43,6 +43,7 @@ export class BoardInput {
     dragging: null,
     hoverNode: null,
     cursor: null,
+    flat: false,
   };
 
   /** The part that follows the next click, for those who cannot drag. */
@@ -68,6 +69,17 @@ export class BoardInput {
 
   get isTaping(): boolean {
     return this.tapeTool !== null;
+  }
+
+  /** Building needs the lane, so a flat board makes way for it. */
+  get isBuilding(): boolean {
+    const { placing, cursor } = this.view;
+    return placing !== null || cursor !== null || this.moving !== null || this.isTaping;
+  }
+
+  /** Is a part on its way, with the pointer still down? */
+  get isMoving(): boolean {
+    return this.pressed?.moving === true;
   }
 
   // -------------------------------------------------------------- selection
@@ -289,6 +301,7 @@ export class BoardInput {
   private grabs(event: PointerEvent): boolean {
     if (this.tapeTool) return true;
     if (this.view.placing || this.moving !== null) return false;
+    if (this.view.flat) return false;
     const point = this.boardPoint(event);
     return (
       this.tapeNear(point, event) !== null ||
@@ -338,6 +351,10 @@ export class BoardInput {
 
   private press(event: PointerEvent): void {
     const point = this.boardPoint(event);
+    if (this.view.flat) {
+      this.pressMachine(point, event.shiftKey);
+      return;
+    }
     const cell = roundCell(point);
     const dot = this.dotNear(point, event);
     const node = dot ?? this.nodeNear(point);
@@ -386,6 +403,18 @@ export class BoardInput {
     this.view.selectedNode = null;
     this.view.selectedTape = null;
     this.selectArrow(point, event.shiftKey);
+    this.host.changed();
+  }
+
+  /** A flat board is for looking, repairing and choosing: its machines are not placed one by one. */
+  private pressMachine(point: Point, more: boolean): void {
+    const node = this.host.renderer().partAt(point);
+    if (node && this.hasBug(node)) this.sim.squash(node.id);
+    else if (node) this.toggle(node);
+    else {
+      this.view.selectedNode = null;
+      this.selectArrow(point, more);
+    }
     this.host.changed();
   }
 
@@ -448,6 +477,10 @@ export class BoardInput {
   }
 
   private hover(point: Point, event: PointerEvent): void {
+    if (this.view.flat) {
+      this.setCursor('');
+      return;
+    }
     const busy = this.view.placing !== null || this.moving !== null || this.tapeTool !== null;
     const node = busy ? undefined : (this.dotNear(point, event) ?? this.nodeNear(point));
     this.view.hoverNode = node?.id ?? null;

@@ -1,9 +1,11 @@
 import type { Level } from '../../src/core/ops/level';
 import { OpsSim } from '../../src/core/ops/sim';
 import type { ComponentKind, NodeId } from '../../src/core/ops/types';
+import { namesOn, takeSteps } from '../../src/core/ops/solution';
+import { onCall } from './on-call';
+import { NAIVE } from './solutions';
 import { Rng } from '../../src/core/shared/rng';
 
-const CLICK_INTERVAL = 8;
 const COMPUTE: readonly ComponentKind[] = ['server', 'asg'];
 const DATA: readonly ComponentKind[] = ['db', 'cache', 'replica', 'storage'];
 const PURCHASES: readonly ComponentKind[] = ['server', 'asg', 'db', 'cache', 'replica'];
@@ -15,6 +17,8 @@ const PURCHASES: readonly ComponentKind[] = ['server', 'asg', 'db', 'cache', 're
 export function playWithoutTheLesson(level: Level, seed: number): OpsSim {
   const rng = new Rng(seed * 7919);
   const sim = new OpsSim(level, 1);
+  const plain = NAIVE[level.id];
+  if (plain) takeSteps(sim, namesOn(sim, plain), plain, 0);
   const of = (kinds: readonly ComponentKind[]) =>
     [...sim.nodes].filter((n) => kinds.includes(n.kind));
   const link = (from: { id: NodeId }[], to: { id: NodeId }[]) => {
@@ -54,8 +58,7 @@ export function playWithoutTheLesson(level: Level, seed: number): OpsSim {
     if (!sim.startWave().ok) break;
     while (sim.phase === 'wave') {
       sim.step();
-      const bug = sim.tick % CLICK_INTERVAL === 0 && sim.bugs.values().next().value;
-      if (bug) sim.squash(bug.nodeId);
+      onCall(sim);
     }
   }
   return sim;

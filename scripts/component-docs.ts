@@ -1,6 +1,7 @@
 import { COMPONENTS } from '../src/core/ops/components';
 import { FLOW_INFO } from '../src/core/ops/flows';
 import { LEVELS } from '../src/core/ops/levels';
+import { spansZones } from '../src/core/ops/regions';
 import { mayCall } from '../src/core/ops/routing';
 import type { ComponentKind } from '../src/core/ops/types';
 
@@ -22,7 +23,8 @@ ${KINDS.map(describe).join('\n\n')}
 }
 
 function describe(kind: ComponentKind): string {
-  const { label, helps, tagline, lesson, realWorld, zonal, evolvesInto } = COMPONENTS[kind];
+  const { label, helps, tagline, lesson, realWorld, zonal, managed, evolvesInto } =
+    COMPONENTS[kind];
   const calls = KINDS.filter((to) => mayCall(kind, to));
   const callers = KINDS.filter((from) => mayCall(from, kind));
   const level = LEVELS.find(({ introduces }) => introduces.includes(kind));
@@ -32,6 +34,8 @@ function describe(kind: ComponentKind): string {
     callers.length > 0 && `Called by: ${list(callers)}`,
     calls.length + callers.length === 0 && 'Needs no links',
     zonal && 'Goes down with its availability zone, so a design needs one in each',
+    spansZones(kind) && 'Runs in both zones of a region',
+    managed && 'Your cloud provider looks after it',
     evolvesInto && `Can evolve into: \`${evolvesInto}\``,
     `In real life: ${realWorld}`,
     level && `Taught by the level “${level.title}”`,

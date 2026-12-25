@@ -6,6 +6,9 @@ import type { Difficulty } from '../../core/ops/types';
 /** Zod would test whether it may write code as it runs. Our security policy says no, and Firefox reports the attempt. */
 z.config({ jitless: true });
 
+/** The game goes from 2 to the power of minus this, to 2 to the power of this. */
+export const SPEED_RANGE = 2;
+
 /** Everything the game remembers between visits, in localStorage. */
 const SaveSchema = z.object({
   stars: z.record(z.string(), z.number()).default({}),
@@ -17,6 +20,8 @@ const SaveSchema = z.object({
   /** Where the founder stood when the map was last open: a level by its number, from 1. */
   stop: z.number().optional().catch(undefined),
   muted: z.boolean().default(false),
+  /** Speed of the game, as a power of two. */
+  speed: z.number().min(-SPEED_RANGE).max(SPEED_RANGE).catch(0).default(0),
   /** Chosen by the player. Until then, the browser decides. */
   language: z.enum(['en', 'fr', 'es']).optional().catch(undefined),
 });

@@ -25,6 +25,15 @@ can cost a star.
 Stars reward surviving, keeping most of the budget, and a constraint specific to the level, such as
 a maximum price for the board. One quiz question closes each level.
 
+**A board starts with gaps, not mistakes.** What is linked at the start is right, and is still there at the end of our solution. What
+the level teaches is what is missing: visitors who have no way in yet, or servers without a way to the data. Nobody has to
+undo a link to begin.
+
+**Numbers come before boxes.** Each briefing ends with an estimate (`estimate`), as an interview starts with one: slots from
+arrivals and seconds, misses from a hit rate, the time to empty a line, bytes read by a scan. They get harder with the campaign, and
+can be skipped. Those about the board use its real numbers, and a selected part shows what it can do each second, and in green what an upgrade adds. For a server
+this is worked out from the parts behind it (`core/ops/capacity.ts`): put a cache there, and the servers can do more too.
+
 **The world has a size.** Four levels have users in several regions, each with its own internet entry,
 its share of the traffic and its distance: Pretty Pictures (Americas, Asia), Processing… 3% (Americas,
 Europe, Asia), Second Opinion (Americas, Asia) and Prime Time (Americas, Africa, Asia). A region is an area of the board, and a wire that leaves it is as long as the
@@ -35,8 +44,9 @@ the Americas. Africa, at 180 ms, and Asia, at 200 ms, cannot. All other levels h
 
 **Zones belong to a region.** On boards with `zones` your region is everything from
 the fifth column on: zone A above, zone B below. Users, CDNs and other regions are on its left, and no zone ever holds them. A machine must stand in
-a zone, and dies with it. What the provider runs in both, such as a load balancer, a queue or storage, is marked “A+B”, as is a
-group with more than one server.
+a zone, and dies with it. What runs in both, such as a load balancer, a queue, storage or an autoscaling group, has a lane of its
+own between them. So the place says _where_ a part runs. _Who_ keeps it alive is another question: a small cloud marks what the
+provider looks after. A group is in both zones too, but its servers are yours.
 
 **The campaign page is a road.** It goes by one stop per level, through one world per act: the company grows from a dorm
 room to a megacorp. The founder stands at the first level that is not won, and walks on after each win. A stop

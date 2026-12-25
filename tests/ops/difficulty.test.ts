@@ -61,7 +61,7 @@ it('the monkey sleeps first, then strikes once, then twice, and only what has a 
   );
   const sim = new OpsSim({ ...level, errorBudget: 1e6, cash: 1e5 }, 3);
   const lb = sim.place('lb', 3, 4).id!;
-  const [first] = sim.topology.targets(sim.internet.id);
+  const first = [...sim.nodes].find(({ kind }) => kind === 'server');
   sim.link(sim.internet.id, lb);
   sim.link(lb, first!.id);
   const [db] = sim.topology.targets(first!.id);
