@@ -21,7 +21,9 @@ What players and contributors will notice, latest first.
 
 - After a defeat, the post-mortem names the part where the failures began. It used to blame whatever looked bad at the last
   moment, often a server that was only waiting for a slow database.
-- An autoscaling group that crashed was told to get a load balancer that it already had.
+- Some advice could not be followed: a bigger size that is not for sale, a load balancer or a rate limiter that was already
+  there, more workers for a database that could not keep up, or a copy that existed but was not linked.
+- Shard Happens did not say that its last rush starts at full strength.
 - Users, CDNs and faraway regions were drawn inside the zones of a data center. They now stand outside, and machines inside.
 - The finale could be won without a CDN in Africa, by placing another one at its border.
 - The library or the stage builder could stay blank when the game was updated while it was open.

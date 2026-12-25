@@ -1,5 +1,5 @@
 import { inSentence, listOf, t } from '../shared/i18n';
-import { COMPONENTS, SATURATED, slotsOf } from './components';
+import { COMPONENTS, SATURATED, slotsOf, upgradeCost } from './components';
 import { FLOW_OF } from './flows';
 import { isTooSlow, roundTrip } from './regions';
 import type { OpsSim } from './sim';
@@ -381,7 +381,7 @@ export function fallen(sim: OpsSim, node: OpsNode, worn = node.stats.dropped > 0
         ? t('It was the only server. Put a load balancer in front and add a second one.')
         : worn && group
           ? t(
-              'The rush was faster than the group could grow. Upgrade it, or select it before the wave, to keep more servers ready and to add them sooner.',
+              'The rush was faster than the group could grow. Upgrade it, or select it before the wave to keep more servers ready.',
             )
           : worn
             ? t(
@@ -416,8 +416,10 @@ export function hotRecord(node: OpsNode): Insight {
   };
 }
 
+const canGrow = ({ kind, level }: OpsNode) => upgradeCost(kind, level) !== null;
+
 /** Remedies for a full database, among the parts on sale. */
-function relief(sim: OpsSim, mostlyReads: boolean): string {
+function relief(sim: OpsSim, node: OpsNode, mostlyReads: boolean): string {
   const remedies: [ComponentKind, string][] = mostlyReads
     ? [
         ['cache', t('add a cache in front of it')],
@@ -428,7 +430,9 @@ function relief(sim: OpsSim, mostlyReads: boolean): string {
         ['shard', t('split them over shards')],
       ];
   const possible = remedies.filter(([kind]) => sim.level.unlocked.includes(kind));
-  const advice = listOf([...possible.map(([, text]) => text), t('upgrade it')], 'or');
+  const ways = possible.map(([, text]) => text);
+  if (canGrow(node)) ways.push(t('upgrade it'));
+  const advice = listOf(ways.length > 0 ? ways : [t('give it less to do')], 'or');
   return mostlyReads
     ? t('Mostly reads: {advice}.', { advice })
     : t('Mostly writes: {advice}. Caches and replicas will not help.', { advice });
@@ -445,7 +449,7 @@ export function saturatedStore(
       ? SLOW_QUERIES[slow]
       : node.kind === 'storage'
         ? t('Put a CDN in front so most files never reach it, or upgrade it.')
-        : relief(sim, reads >= writes);
+        : relief(sim, node, reads >= writes);
   return {
     id: `store-${node.id}`,
     severity: 'critical',
@@ -463,7 +467,11 @@ export function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
       severity: 'critical',
       nodeId: node.id,
       title: t('Servers are busy answering bots'),
-      advice: t('Put a rate limiter near the internet so junk is refused early.'),
+      advice: [...sim.nodes].some(({ kind }) => kind === 'limiter')
+        ? t(
+            'Your rate limiter was down, or let too many through. Upgrade it, or give it a second one for company.',
+          )
+        : t('Put a rate limiter near the internet so junk is refused early.'),
     };
   }
   return {
@@ -471,12 +479,23 @@ export function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
     severity: 'critical',
     nodeId: node.id,
     title: t('{name} has no free slots', { name: node.name }),
-    advice: COMPONENTS[node.kind].instances
-      ? t(
-          'It is scaling up, but slowly. Upgrade it to raise the limit. Or select it before the wave, to keep more servers ready and to add them sooner.',
-        )
-      : t('Add servers behind a load balancer, or upgrade this one.'),
+    advice: moreServers(node),
   };
+}
+
+export function moreServers(node: OpsNode): string {
+  if (COMPONENTS[node.kind].instances) {
+    return canGrow(node)
+      ? t(
+          'It is scaling up, but slowly. Upgrade it, or select it before the wave to keep more servers ready.',
+        )
+      : t(
+          'It is the biggest on sale. Add a second group, or select it before the wave to keep more servers ready.',
+        );
+  }
+  return canGrow(node)
+    ? t('Add servers behind a load balancer, or upgrade this one.')
+    : t('It is the biggest on sale. Add servers behind a load balancer.');
 }
 
 /** Between waves: what would hurt if it broke? */

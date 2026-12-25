@@ -99,7 +99,8 @@ export const act5: readonly Level[] = [
       },
       {
         name: 'World Cup final',
-        forecast: 'The highest sustained write load in the campaign.',
+        forecast:
+          'The highest sustained write load in the campaign, and all of it from the first second.',
         duration: 45,
         spawns: [
           { kind: 'read', rate: 12, shape: 'ramp' },

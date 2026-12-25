@@ -6,6 +6,7 @@ import {
   hotRecord,
   liveProblems,
   missingPaths,
+  moreServers,
   openConnections,
   outsideTrouble,
   saturatedServer,
@@ -14,7 +15,7 @@ import {
   stuckRequests,
 } from './advisor';
 import type { Insight } from './advisor';
-import { COMPONENTS, slotsOf } from './components';
+import { COMPONENTS, SATURATED, slotsOf } from './components';
 import type { Blame } from './diary';
 import type { OpsSim } from './sim';
 import type { OpsNode } from './types';
@@ -90,11 +91,11 @@ function breach(): Insight {
 function blamed(sim: OpsSim, node: OpsNode, blame: Blame): Insight {
   const { points, falls, dark, hot, kinds, zone } = blame;
   const { role } = COMPONENTS[node.kind];
-  if (role === 'queue' && falls.accident <= points / 2) return slowQueue(node);
+  if (role === 'queue' && falls.accident <= points / 2) return slowQueue(sim, node);
   if (zone && dark > points / 2) return inTheDark(sim, node, blame, zone);
   if (falls.bug > points / 2) return bugsAtLarge(sim)[0] ?? buggy(node);
   if (falls.accident > points / 2) return fallen(sim, node, false);
-  if (node.kind === 'db' && hot > points / 2 && sim.topology.shardsWith(node).length > 1) {
+  if (hot > points / 3 && standsOut(sim, node)) {
     return hotRecord(node);
   }
   if (role === 'store')
@@ -123,10 +124,18 @@ function fullServer(sim: OpsSim, node: OpsNode): Insight {
   return {
     ...full,
     advice: t(
-      '{advice} More than half of its slots were held by calls to other parts, so faster answers would free them too.',
+      '{advice} Most of its slots were waiting for other parts, so faster answers would free them too.',
       { advice: full.advice },
     ),
   };
+}
+
+/** A shard that was at least twice as full as any other. */
+function standsOut({ topology, diary }: OpsSim, node: OpsNode): boolean {
+  if (node.kind !== 'db') return false;
+  const others = topology.shardsWith(node).filter((shard) => shard !== node);
+  const peakOf = ({ id }: OpsNode) => diary.peaks.get(id) ?? 0;
+  return others.length > 0 && others.every((shard) => peakOf(shard) <= peakOf(node) / 2);
 }
 
 /** A zone lost power: either something had no twin, or the twin was too small. */
@@ -136,13 +145,17 @@ function inTheDark(sim: OpsSim, node: OpsNode, { points, falls }: Blame, zone: s
     return {
       ...about,
       title: t('With zone {zone} dark, {name} had too much to carry', { zone, name: node.name }),
-      advice: t(
-        'What is left must take all the traffic, not half of it. Upgrade it, or add more in its zone.',
-      ),
+      advice: COMPONENTS[node.kind].instances
+        ? t('A group loses half of its servers with a zone. {advice}', {
+            advice: moreServers(node),
+          })
+        : t(
+            'What is left must take all the traffic, not half of it. Upgrade it, or add more in its zone.',
+          ),
     };
   }
-  const hasCopy = sim.topology.targets(node.id).some((copy) => sim.topology.duty(copy) !== null);
-  if (node.kind === 'db' && !hasCopy) {
+  const copies = sim.topology.targets(node.id).filter((copy) => sim.topology.duty(copy) !== null);
+  if (node.kind === 'db' && copies.length === 0) {
     return {
       ...about,
       title: t('Zone {zone} was dark, and nothing outside it had the data of {name}', {
@@ -154,6 +167,20 @@ function inTheDark(sim: OpsSim, node: OpsNode, { points, falls }: Blame, zone: s
       ),
     };
   }
+  const lost = cutOffFrom(sim, node, copies);
+  if (lost) {
+    return {
+      ...about,
+      nodeId: lost.id,
+      title: t('{name} went dark, and {caller} had no way to its copy', {
+        name: node.name,
+        caller: lost.name,
+      }),
+      advice: t(
+        'A copy only takes over for those who are linked to it. Link everything that uses the database to its copy as well.',
+      ),
+    };
+  }
   return {
     ...about,
     title: t('{name} went dark with zone {zone}', { zone, name: node.name }),
@@ -161,6 +188,22 @@ function inTheDark(sim: OpsSim, node: OpsNode, { points, falls }: Blame, zone: s
       'Requests on their way through it were lost. Keep a twin in the other zone, with the same links, so that fewer depend on this one.',
     ),
   };
+}
+
+/** Somebody who uses this database, and is linked to none of its copies. */
+function cutOffFrom(
+  { nodes, topology }: OpsSim,
+  db: OpsNode,
+  copies: readonly OpsNode[],
+): OpsNode | undefined {
+  if (copies.length === 0) return undefined;
+  // A shard router finds the copies by itself.
+  return [...nodes].find(({ id, kind }) => {
+    const targets = topology.targets(id);
+    return (
+      kind !== 'shard' && targets.includes(db) && !copies.some((copy) => targets.includes(copy))
+    );
+  });
 }
 
 function buggy(node: OpsNode): Insight {
@@ -175,14 +218,36 @@ function buggy(node: OpsNode): Insight {
   };
 }
 
-function slowQueue(node: OpsNode): Insight {
+/** Work comes in faster than it is done. Workers can be too few, or the store behind them too slow. */
+function slowQueue(sim: OpsSim, node: OpsNode): Insight {
+  const { topology, diary } = sim;
+  const peakOf = ({ id }: OpsNode) => diary.peaks.get(id) ?? 0;
+  const full = topology
+    .targets(node.id)
+    .flatMap((worker) => topology.targets(worker.id))
+    .find((store) => COMPONENTS[store.kind].role === 'store' && peakOf(store) > SATURATED);
+  const about = { id: `queue-${node.id}`, severity: 'critical', nodeId: node.id } as const;
+  if (full) {
+    return {
+      ...about,
+      nodeId: full.id,
+      title: t('Work waited in {name}, because {store} could not keep up', {
+        name: node.name,
+        store: full.name,
+      }),
+      advice: t(
+        'More workers would only ask it for more. Upgrade it, or let other parts take some of its work.',
+      ),
+    };
+  }
   return {
-    id: `queue-${node.id}`,
-    severity: 'critical',
-    nodeId: node.id,
-    title: t('Work waited too long in {name}', { name: node.name }),
+    ...about,
+    title:
+      peakOf(node) > SATURATED
+        ? t('{name} was full', { name: node.name })
+        : t('Work waited too long in {name}', { name: node.name }),
     advice: t(
-      'It came in faster than it was done. Add or upgrade the workers behind it, and check that what they write to keeps up. Upgrading the queue only buys time.',
+      'It came in faster than it was done. Add or upgrade the workers behind it. A bigger queue only holds a longer line, which can be enough for a short peak.',
     ),
   };
 }

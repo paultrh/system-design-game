@@ -396,7 +396,7 @@ describe('after a defeat, the post-mortem', () => {
         traffic: [{ kind: 'read', rate: 45 }],
       },
       'server-',
-      'held by calls to other parts',
+      'waiting for other parts',
     ],
     [
       'names the way in for injections',
@@ -450,7 +450,74 @@ describe('after a defeat, the post-mortem', () => {
         traffic: [{ kind: 'write', rate: 50 }],
       },
       'queue-',
-      'Upgrading the queue only buys time',
+      'only holds a longer line',
+    ],
+    [
+      'sees that the workers wait for the database too',
+      {
+        parts: [...FLEET.parts, 'queue 7 6', 'worker 9 6', 'worker2 9 7'],
+        wires: [
+          ...['www > lb', 'lb > asg', 'asg > queue', 'asg > db'],
+          ...['queue > worker', 'queue > worker2', 'worker > db', 'worker2 > db'],
+        ],
+        steps: [...FLEET.steps, ['upgrade', 'worker'], ['upgrade', 'worker2']],
+        traffic: [
+          { kind: 'write', rate: 50 },
+          { kind: 'read', rate: 12 },
+        ],
+      },
+      'queue-',
+      'More workers would only ask it for more',
+    ],
+    [
+      'finds who was not linked to the copy',
+      {
+        ...TWO_ZONES,
+        parts: [...TWO_ZONES.parts, 'replica 13 7'],
+        wires: [...TWO_ZONES.wires, 'db > replica'],
+        traffic: [{ kind: 'read', rate: 6 }],
+        change: { zones: true },
+      },
+      'outage',
+      'linked to it',
+    ],
+    [
+      'does not sell a rate limiter to those who have one',
+      {
+        parts: ['limiter 3 4', 'server 5 4', 'db 9 4'],
+        wires: ['www > limiter', 'limiter > server', 'server > db'],
+        traffic: [
+          { kind: 'flood', rate: 400 },
+          { kind: 'read', rate: 4 },
+        ],
+      },
+      'flood',
+      'let too many through',
+    ],
+    [
+      'does not propose a size that is not for sale',
+      {
+        parts: ['lb 3 4', 'asg 5 4', 'db 6 4'],
+        wires: ['www > lb', 'lb > asg', 'asg > db'],
+        steps: [
+          ['upgrade', 'asg'],
+          ['upgrade', 'asg'],
+        ],
+        traffic: [{ kind: 'page', rate: 200 }],
+      },
+      'server-',
+      'the biggest on sale',
+    ],
+    [
+      'recognises a record that everybody wants',
+      {
+        parts: ['lb 3 4', 'asg 5 4', 'shard 8 4', 'db 11 3', 'db2 11 6'],
+        wires: ['www > lb', 'lb > asg', 'asg > shard', 'shard > db', 'shard > db2'],
+        steps: FLEET.steps,
+        traffic: [{ kind: 'read', rate: 45, hot: 0.95 }],
+      },
+      'hot-',
+      'More shards will not divide it',
     ],
     [
       'finds the bug behind the crash',

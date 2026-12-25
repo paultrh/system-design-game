@@ -160,10 +160,13 @@ export class Diary {
   private deadTarget(id: NodeId, request?: Request): OpsNode | undefined {
     const op = request?.route[request.step];
     const down = this.world.targets(id).filter(({ downTicks }) => downTicks > 0);
-    return down.find(({ kind }) => op && COMPONENTS[kind].service[op] !== undefined) ?? down[0];
+    const able = down.filter(({ kind }) => op && COMPONENTS[kind].service[op] !== undefined);
+    // When the power fails, the stand-in that collapsed is the weak spot.
+    const collapsed = able.find(({ id }) => this.fallen.get(id)?.fall === 'load');
+    return collapsed ?? able[0] ?? down[0];
   }
 
-  /** The part that this one mostly waits for: half of its places, or a quarter if that part is full. */
+  /** The part that this one waits for: one with a line in front of it, or one that holds half of its places. */
   private slowestCallOf(id: NodeId): NodeId | null {
     const node = this.world.nodes.get(id);
     if (!node || COMPONENTS[node.kind].role !== 'compute') return null;
@@ -172,10 +175,11 @@ export class Diary {
       if (to === id || phase === 'travel' || !stack.includes(id)) continue;
       calls.set(to, (calls.get(to) ?? 0) + 1);
     }
-    const [longest] = [...calls].sort(([, a], [, b]) => b - a);
-    const called = longest && this.world.nodes.get(longest[0]);
-    if (!called) return null;
-    const isFull = called.busy >= slotsOf(called);
-    return longest[1] > slotsOf(node) * (isFull ? 0.25 : 0.5) ? called.id : null;
+    const busiest = [...calls].sort(([, a], [, b]) => b - a);
+    // More servers would only make that line longer.
+    const crowded = busiest.find(([to]) => (this.world.nodes.get(to)?.waiting.length ?? 0) > 0);
+    const [longest] = busiest;
+    if (crowded) return crowded[0];
+    return longest && longest[1] > slotsOf(node) / 2 ? longest[0] : null;
   }
 }
