@@ -122,14 +122,17 @@ it('forgets who was about to press refresh, when a lost wave is played again', (
   expect(sim.impatient).toBe(0);
 });
 
-it('gives the second star for 70% of the error budget, not less', () => {
-  const sim = sandbox({ spawns: [{ kind: 'page', rate: 1 }] }, { errorBudget: 100 });
+it.each([
+  ['70% of the error budget', false, 70],
+  ['half of it when there is a monkey', true, 50],
+])('gives the second star for %s, not less', (_, monkey, kept) => {
+  const sim = sandbox({ spawns: [{ kind: 'page', rate: 1 }] }, { errorBudget: 100, monkey });
   chain(sim, 'server');
   run(sim);
   expect(sim.phase).toBe('won');
-  sim.errorBudget = 70;
+  sim.errorBudget = kept;
   expect(sim.stars().healthy).toBe(true);
-  sim.errorBudget = 69;
+  sim.errorBudget = kept - 1;
   expect(sim.stars().healthy).toBe(false);
 });
 

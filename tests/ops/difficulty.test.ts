@@ -10,18 +10,21 @@ import { buySpares } from './spares';
 const SEEDS = Array.from({ length: 10 }, (_, i) => i + 1);
 
 describe.each(LEVELS.map((level) => [level.id, level] as const))('%s', (id, level) => {
-  const wins = (difficulty: 'hard' | 'chaos', beforeWave?: (sim: OpsSim) => void) =>
-    SEEDS.filter((seed) => {
-      const options = { seed, thrifty: true, beforeWave };
-      return play(atDifficulty(level, difficulty), SOLUTIONS[id]!, options).sim.phase === 'won';
-    }).length;
+  /** The stars of each game, played by somebody who keeps spares. */
+  const starsAt = (difficulty: 'hard' | 'chaos') =>
+    SEEDS.map((seed) => {
+      const options = { seed, thrifty: true, beforeWave: buySpares };
+      return play(atDifficulty(level, difficulty), SOLUTIONS[id]!, options).sim.stars().count;
+    });
 
   it('can be won when it is hard', () => {
-    expect(wins('hard', buySpares)).toBeGreaterThanOrEqual(8);
+    expect(starsAt('hard').filter(Boolean).length).toBeGreaterThanOrEqual(8);
   });
 
-  it('can be won against the monkey by those who keep spares', () => {
-    expect(wins('chaos', buySpares)).toBeGreaterThanOrEqual(3);
+  it('can be won against the monkey by those who keep spares, with every star', () => {
+    const stars = starsAt('chaos');
+    expect(stars.filter(Boolean).length).toBeGreaterThanOrEqual(3);
+    expect(Math.max(...stars)).toBe(3);
   });
 });
 

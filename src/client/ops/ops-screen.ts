@@ -613,7 +613,7 @@ export class OpsScreen extends LightElement {
         close: this.dismissDialog,
       });
     if (this.dialog === 'briefing')
-      return briefing(lesson, sim.level.challenge, this.difficulty, this.dismissDialog);
+      return briefing(lesson, sim.level, this.difficulty, this.dismissDialog);
     const { campaignLevel } = this;
     const next = campaignLevel && LEVELS[LEVELS.indexOf(campaignLevel) + 1];
     return debrief(lesson, this.sim, this.answered, {

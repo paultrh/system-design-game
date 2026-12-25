@@ -4,9 +4,10 @@ import type { TemplateResult } from 'lit';
 import { postMortem } from '../../core/ops/post-mortem';
 import { COMPONENTS } from '../../core/ops/components';
 import { interviewsOf } from '../../core/interview';
+import { budgetToKeep } from '../../core/ops/outcome';
 import { DIFFICULTY } from '../../core/ops/difficulty';
 import type { Difficulty } from '../../core/ops/types';
-import type { Challenge, Lesson, Quiz } from '../../core/ops/level';
+import type { Lesson, Quiz, Scenario } from '../../core/ops/level';
 import { ACTS } from '../../core/ops/levels';
 import type { OpsSim } from '../../core/ops/sim';
 import { TRAFFIC } from '../../core/ops/traffic';
@@ -23,7 +24,7 @@ const guided = (level: Lesson) => GUIDED_ACTS.includes(level.act);
 
 export function briefing(
   level: Lesson,
-  challenge: Challenge,
+  played: Scenario,
   difficulty: Difficulty,
   onStart: () => void,
 ): TemplateResult {
@@ -57,8 +58,11 @@ export function briefing(
           ${icon('star', 16)}
           ${t('Survive {waves} waves with error budget to spare', { waves: level.waves.length })}
         </li>
-        <li>${icon('star', 16)} ${t('Keep at least 70% of your error budget')}</li>
-        <li>${icon('star', 16)} ${describeChallenge(challenge)}</li>
+        <li>
+          ${icon('star', 16)}
+          ${t('Keep at least {share}% of your error budget', { share: budgetToKeep(played) * 100 })}
+        </li>
+        <li>${icon('star', 16)} ${describeChallenge(played.challenge)}</li>
       </ol>
     </section>
     <footer>
@@ -261,7 +265,7 @@ function starsWon(sim: OpsSim): TemplateResult {
   return html`<div class="stars" aria-label=${t('{count} of 3 stars', { count: stars.count })}>
     ${[
       [t('Survived'), stars.survived],
-      [t('70% of budget left'), stars.healthy],
+      [t('{share}% of budget left', { share: budgetToKeep(sim.level) * 100 }), stars.healthy],
       [describeChallenge(sim.level.challenge), stars.challenge],
     ].map(
       ([label, earned]) =>

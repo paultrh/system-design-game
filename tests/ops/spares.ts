@@ -1,4 +1,4 @@
-import { COMPONENTS } from '../../src/core/ops/components';
+import { COMPONENTS, upgradeCost } from '../../src/core/ops/components';
 import type { OpsSim } from '../../src/core/ops/sim';
 import { BOARD_COLS, BOARD_ROWS } from '../../src/core/ops/types';
 import type { ComponentKind, OpsNode } from '../../src/core/ops/types';
@@ -16,6 +16,12 @@ const ORDER: readonly ComponentKind[] = [
   'worker',
   'transcoder',
 ];
+
+/** Is there money for it, and is the third star still within reach afterwards? */
+function worthBuying(sim: OpsSim, price: number): boolean {
+  const { challenge } = sim.level;
+  return sim.cash >= price && (challenge.type !== 'maxCost' || sim.cost + price <= challenge.value);
+}
 
 /** What a careful player does with spare money: a second one of everything that can die. */
 export function buySpares(sim: OpsSim): void {
@@ -46,12 +52,12 @@ function twinsOf(sim: OpsSim, node: OpsNode, spare: ComponentKind): OpsNode[] {
 }
 
 function improve(sim: OpsSim, node: OpsNode): void {
-  const { cash } = sim;
-  if (cash > 350) sim.upgrade(node.id);
+  const price = upgradeCost(node.kind, node.level);
+  if (price !== null && sim.cash > 350 && worthBuying(sim, price)) sim.upgrade(node.id);
 }
 
 function addTwin(sim: OpsSim, node: OpsNode, spare: ComponentKind): void {
-  if (sim.cash < COMPONENTS[spare].price) return;
+  if (!worthBuying(sim, COMPONENTS[spare].price)) return;
   const callers = callersOf(sim, node).filter((n) => !(node.kind === 'db' && n.kind === 'shard'));
   const targets = sim.topology.targets(node.id);
   const cell = freeCell(sim, node, spare);

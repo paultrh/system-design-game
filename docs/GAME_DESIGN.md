@@ -63,6 +63,7 @@ with nothing to do are left out, and so are those that stand on the board alread
 - _Hard_: money is short and nobody helps. The question is what is worth its price.
 - _Chaos monkey_: money, and a monkey. From the second wave on a random part dies, and two in the last wave.
   It only strikes what the level lets players double, and there is a little more money for spares.
+  The stars allow for what no design can prevent: half of the error budget is enough, not 70%.
 
 Levels are written with real money. Being rich may be enough to survive, but not for three stars: the tests play each
 level with a pile of everything except its lesson, at the biggest size, and no such attempt may get them. Where a

@@ -19,6 +19,8 @@ What players and contributors will notice, latest first.
 
 ### Fixed
 
+- Three stars were out of reach on some levels with the Chaos monkey. There, half of the error budget is now enough for the second
+  star, and a target on answered requests is a little lower.
 - After a defeat, the post-mortem names the part where the failures began. It used to blame whatever looked bad at the last
   moment, often a server that was only waiting for a slow database.
 - Some advice could not be followed: a bigger size that is not for sale, a load balancer or a rate limiter that was already

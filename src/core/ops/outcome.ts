@@ -1,9 +1,9 @@
-import type { Challenge } from './level';
+import type { Challenge, Scenario } from './level';
 import type { OpsSim } from './sim';
 import type { FailReason } from './types';
 
-/** Part of the error budget that must be left for the second star. */
-const HEALTHY = 0.7;
+/** Part of the error budget that must be left for the second star. No design stops a monkey from costing some of it. */
+export const budgetToKeep = ({ monkey }: Pick<Scenario, 'monkey'>): number => (monkey ? 0.5 : 0.7);
 
 export interface Totals {
   success: number;
@@ -50,7 +50,7 @@ export interface Stars {
 
 export function starsOf(sim: OpsSim): Stars {
   const survived = sim.phase === 'won';
-  const healthy = survived && sim.errorBudget >= sim.level.errorBudget * HEALTHY;
+  const healthy = survived && sim.errorBudget >= sim.level.errorBudget * budgetToKeep(sim.level);
   const challenge = survived && meets(sim, sim.level.challenge);
   return { survived, healthy, challenge, count: +survived + +healthy + +challenge };
 }

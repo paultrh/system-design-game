@@ -68,7 +68,17 @@ function withMonkey<T extends Scenario>(level: T): T {
 }
 
 function withRoom(challenge: Challenge, factor: number): Challenge {
-  return challenge.type === 'maxCost' || challenge.type === 'maxNodes'
-    ? { ...challenge, value: Math.ceil(challenge.value * factor) }
-    : challenge;
+  switch (challenge.type) {
+    case 'maxCost':
+    case 'maxNodes':
+      return { ...challenge, value: Math.ceil(challenge.value * factor) };
+    case 'availability':
+      return { ...challenge, value: moreFailures(challenge.value, factor) };
+    default:
+      return challenge;
+  }
 }
+
+/** From 99% of requests answered to 98.6%, for example. */
+const moreFailures = (availability: number, factor: number): number =>
+  Math.round((1 - (1 - availability) * factor) * 1000) / 1000;
