@@ -102,6 +102,8 @@ export interface Scenario {
   retries?: number;
   /** Rate limiters have a ceiling: beyond it, people are asked to come back later. */
   ceilings?: boolean;
+  /** The advisor does not say before a wave what the design will lack. */
+  unwarned?: boolean;
   /** A chaos monkey kills a random part in every wave, and two in the last one. */
   monkey?: boolean;
   /** Two availability zones are drawn and matter. */

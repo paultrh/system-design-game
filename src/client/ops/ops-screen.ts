@@ -539,7 +539,7 @@ export class OpsScreen extends LightElement {
       </section>`;
     return advisorPanel(
       advise(sim),
-      sim.phase === 'wave',
+      { live: sim.phase === 'wave', unwarned: sim.level.unwarned ?? false },
       (id) => {
         this.input.clearSelection();
         this.view.selectedNode = id;

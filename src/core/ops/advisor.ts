@@ -82,49 +82,8 @@ export function advise(sim: OpsSim): Insight[] {
   return insights.sort((a, b) => order[a.severity] - order[b.severity]);
 }
 
-export interface PostMortem {
-  wave: string;
-  /** What to fix first. */
-  cause: Insight | null;
-  /** The busiest parts at the end, as a share of what they can take. */
-  loads: { name: string; load: number }[];
-}
-
-/** What ended the run, read from the board as it stood at that moment. */
-export function postMortem(sim: OpsSim): PostMortem {
-  const loads = [...sim.nodes]
-    .filter((n) => n.kind !== 'internet' && slotsOf(n) > 0 && n.downTicks === 0)
-    .sort((a, b) => b.load - a.load)
-    .slice(0, 3)
-    .map(({ name, load }) => ({ name, load }));
-  const [cause = null] = [
-    ...missingPaths(sim),
-    ...stuckRequests(sim),
-    ...neverFinished(sim),
-    ...liveProblems(sim),
-  ];
-  return { wave: sim.wave?.name ?? '', cause, loads };
-}
-
-/** The wave is over, and a queue still holds what it accepted. */
-function neverFinished(sim: OpsSim): Insight[] {
-  const queue = [...sim.nodes].find((node) => node.jobs.length > 0);
-  if (sim.totals.failures.unfinished === 0 || !queue) return [];
-  return [
-    {
-      id: 'unfinished',
-      severity: 'critical',
-      nodeId: queue.id,
-      title: t('{count} accepted jobs were never finished', { count: queue.jobs.length }),
-      advice: t(
-        'The queue said “accepted”, and that is a promise. Add or upgrade workers, and check that the database behind them can keep up.',
-      ),
-    },
-  ];
-}
-
 /** Requests that reached a component with no way on to their data. */
-function stuckRequests(sim: OpsSim): Insight[] {
+export function stuckRequests(sim: OpsSim): Insight[] {
   return sim.openDeadEnds().map(({ node, op, kind }) => ({
     id: `stuck-${node.id}-${op}`,
     severity: 'critical',
@@ -155,7 +114,7 @@ function incompleteStores(sim: OpsSim): Insight[] {
 }
 
 /** Traffic announced for this wave that the current design cannot answer. */
-function missingPaths(sim: OpsSim): Insight[] {
+export function missingPaths(sim: OpsSim): Insight[] {
   const insights = new Map<Op, Insight>();
   for (const kind of new Set(sim.wave?.spawns.map((s) => s.kind))) {
     if (TRAFFIC[kind].threat) continue;
@@ -211,7 +170,7 @@ function reachableHosts(sim: OpsSim, entry: Op): OpsNode[] {
 }
 
 /** What goes wrong under traffic. Causes come before their symptoms. */
-function liveProblems(sim: OpsSim): Insight[] {
+export function liveProblems(sim: OpsSim): Insight[] {
   const nodes = [...sim.nodes];
   return [
     ...farFiles(sim, (source) => source.slow > COMPLAINS),
@@ -247,7 +206,7 @@ function darkZone(sim: OpsSim, nodes: readonly OpsNode[]): Insight[] {
 }
 
 /** Impatient people, providers that hang, cut lines, and what they cost. */
-function outsideTrouble(sim: OpsSim): Insight[] {
+export function outsideTrouble(sim: OpsSim): Insight[] {
   const insights: Insight[] = [];
   if (sim.impatient > 15) {
     insights.push({
@@ -328,12 +287,7 @@ function busyParts(sim: OpsSim, nodes: readonly OpsNode[]): Insight[] {
     [...sim.requests.values()].filter((r) => r.kind === kind).length;
   const servers = nodes.filter((n) => COMPONENTS[n.kind].runsCode);
   if (count('chat') > sim.requests.size / 2 && servers.some((n) => n.load > SATURATED)) {
-    insights.push({
-      id: 'connections',
-      severity: 'critical',
-      title: t('Open connections fill your servers'),
-      advice: t('Give live connections their own gateway, next to the servers.'),
-    });
+    insights.push(openConnections());
   }
 
   // A hot shard slows everybody down well before it is completely full.
@@ -353,15 +307,24 @@ function busyParts(sim: OpsSim, nodes: readonly OpsNode[]): Insight[] {
   return insights;
 }
 
+export function openConnections(): Insight {
+  return {
+    id: 'connections',
+    severity: 'critical',
+    title: t('Open connections fill your servers'),
+    advice: t('Give live connections their own gateway, next to the servers.'),
+  };
+}
+
 /** The query that weighs most on a database, among those being asked. */
-function slowQuery(count: (kind: TrafficKind) => number): keyof typeof SLOW_QUERIES | null {
+export function slowQuery(count: (kind: TrafficKind) => number): keyof typeof SLOW_QUERIES | null {
   if (count('report') > 0) return 'sum';
   if (count('cart') > 0) return 'item';
   if (count('search') > count('feed')) return 'find';
   return count('feed') > 0 ? 'feed' : null;
 }
 
-function bugsAtLarge({ bugs }: OpsSim): Insight[] {
+export function bugsAtLarge({ bugs }: OpsSim): Insight[] {
   if (!bugs.first) return [];
   return [
     {
@@ -378,7 +341,7 @@ function bugsAtLarge({ bugs }: OpsSim): Insight[] {
 }
 
 /** Regions that fetch their files from the other side of an ocean. */
-function farFiles(sim: OpsSim, suffers: (source: OpsNode) => boolean): Insight[] {
+export function farFiles(sim: OpsSim, suffers: (source: OpsNode) => boolean): Insight[] {
   const hasFiles = sim.wave?.spawns.some(({ kind }) => FLOW_OF[kind] === 'files');
   if (!hasFiles) return [];
   return sim.regions.flatMap((region, i) => {
@@ -401,10 +364,10 @@ function farFiles(sim: OpsSim, suffers: (source: OpsNode) => boolean): Insight[]
 }
 
 /** Down because it was asked for too much, or down for another reason: the remedies differ. */
-function fallen(sim: OpsSim, node: OpsNode): Insight {
+export function fallen(sim: OpsSim, node: OpsNode, worn = node.stats.dropped > 0): Insight {
   const servers = [...sim.nodes].filter((n) => COMPONENTS[n.kind].runsCode);
-  const alone = servers.length === 1 && servers[0] === node;
-  const worn = node.stats.dropped > 0;
+  const group = COMPONENTS[node.kind].instances !== undefined;
+  const alone = servers.length === 1 && servers[0] === node && !group;
   const { unlocked } = sim.level;
   return {
     id: `down-${node.id}`,
@@ -416,13 +379,17 @@ function fallen(sim: OpsSim, node: OpsNode): Insight {
     advice:
       alone && unlocked.includes('lb')
         ? t('It was the only server. Put a load balancer in front and add a second one.')
-        : worn
+        : worn && group
           ? t(
-              'It refused requests until it fell over. Upgrade it, or share its work with a second one.',
+              'The rush was faster than the group could grow. Upgrade it, or select it before the wave, to keep more servers ready and to add them sooner.',
             )
-          : unlocked.includes('monitor')
-            ? t('A second one would keep serving. Monitoring nearby shortens recovery.')
-            : t('A second one would keep serving.'),
+          : worn
+            ? t(
+                'It refused requests until it fell over. Upgrade it, or share its work with a second one.',
+              )
+            : unlocked.includes('monitor')
+              ? t('A second one would keep serving. Monitoring nearby shortens recovery.')
+              : t('A second one would keep serving.'),
   };
 }
 
@@ -434,6 +401,10 @@ function hotShard(sim: OpsSim, node: OpsNode): Insight | null {
   if (node.kind !== 'db') return null;
   const others = sim.topology.shardsWith(node).filter((shard) => shard !== node);
   if (others.length === 0 || others.some((shard) => shard.load > SATURATED / 2)) return null;
+  return hotRecord(node);
+}
+
+export function hotRecord(node: OpsNode): Insight {
   return {
     id: `hot-${node.id}`,
     severity: 'critical',
@@ -463,7 +434,7 @@ function relief(sim: OpsSim, mostlyReads: boolean): string {
     : t('Mostly writes: {advice}. Caches and replicas will not help.', { advice });
 }
 
-function saturatedStore(
+export function saturatedStore(
   sim: OpsSim,
   node: OpsNode,
   slow: keyof typeof SLOW_QUERIES | null,
@@ -484,7 +455,7 @@ function saturatedStore(
   };
 }
 
-function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
+export function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
   const floods = [...sim.requests.values()].filter((r) => r.kind === 'flood').length;
   if (floods > sim.requests.size / 3) {
     return {
@@ -501,13 +472,32 @@ function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
     nodeId: node.id,
     title: t('{name} has no free slots', { name: node.name }),
     advice: COMPONENTS[node.kind].instances
-      ? t('It is scaling up, but slowly. Upgrade it to raise the limit.')
+      ? t(
+          'It is scaling up, but slowly. Upgrade it to raise the limit. Or select it before the wave, to keep more servers ready and to add them sooner.',
+        )
       : t('Add servers behind a load balancer, or upgrade this one.'),
   };
 }
 
 /** Between waves: what would hurt if it broke? */
 function designReview(sim: OpsSim): Insight[] {
+  const insights: Insight[] = sim.level.unwarned ? [] : forecastRisks(sim);
+  for (const node of sim.nodes) {
+    if (node.kind === 'internet' || node.kind === 'monitor') continue;
+    if (sim.isReachable(node)) continue;
+    insights.push({
+      id: `orphan-${node.id}`,
+      severity: 'warning',
+      nodeId: node.id,
+      title: t('{name} receives no traffic', { name: node.name }),
+      advice: t('Nothing points to it. Drag the yellow dot of another component to it.'),
+    });
+  }
+  return insights;
+}
+
+/** What the forecast will punish. Later acts leave this to the player. */
+function forecastRisks(sim: OpsSim): Insight[] {
   const insights: Insight[] = farFiles(sim, () => true);
   const nodes = [...sim.nodes];
   const count = (kind: OpsNode['kind']) => nodes.filter((n) => n.kind === kind).length;
@@ -537,17 +527,6 @@ function designReview(sim: OpsSim): Insight[] {
       severity: 'warning',
       title: t('Your data lives in one zone'),
       advice: t('Link the database to a replica in the other zone.'),
-    });
-  }
-  for (const node of nodes) {
-    if (node.kind === 'internet' || node.kind === 'monitor') continue;
-    if (sim.isReachable(node)) continue;
-    insights.push({
-      id: `orphan-${node.id}`,
-      severity: 'warning',
-      nodeId: node.id,
-      title: t('{name} receives no traffic', { name: node.name }),
-      advice: t('Nothing points to it. Drag the yellow dot of another component to it.'),
     });
   }
   return insights;

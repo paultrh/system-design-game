@@ -6,7 +6,10 @@ import { act3 } from './act3';
 import { act4 } from './act4';
 import { act5 } from './act5';
 
-export const LEVELS: readonly Level[] = localised([...act1, ...act2, ...act3, ...act4, ...act5]);
+/** From the third act on, seeing the risk is part of the exercise. */
+const onTheirOwn = [...act3, ...act4, ...act5].map((level) => ({ ...level, unwarned: true }));
+
+export const LEVELS: readonly Level[] = localised([...act1, ...act2, ...onTheirOwn]);
 
 /** The titles of the acts, in order. */
 export const ACTS: readonly string[] = [...new Set(LEVELS.map(({ act }) => act))];

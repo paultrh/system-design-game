@@ -29,6 +29,8 @@ import {
   regionAt,
   wireLength,
 } from './regions';
+import { Diary, HOT_KEY } from './diary';
+import type { Fall } from './diary';
 import { FLOW_OF } from './flows';
 import { Incidents } from './incidents';
 import { newNode, rest } from './node';
@@ -71,8 +73,6 @@ const LOAD_SMOOTHING = 0.06;
 /** Weight of each new file in what a region feels: the last thirty or so count. */
 const SLOW_SMOOTHING = 0.03;
 const WARMTH_PER_FILL = 0.05;
-/** The one record that everybody asks for. It lives on the first shard. */
-const HOT_KEY = 0;
 /** What a copy is missing when its database dies. */
 const COPY_LAG_TICKS = 3 * TICKS_PER_SECOND;
 /** Losing what was confirmed hurts this many times than saying no. */
@@ -116,6 +116,13 @@ export class OpsSim {
   private readonly promoted = new Set<NodeId>();
   readonly requests = new Map<number, Request>();
   readonly bugs: Bugs;
+  /** What this wave did to the parts, for the post-mortem. */
+  readonly diary = new Diary({
+    nodes: this.topology.nodes,
+    requests: this.requests,
+    outage: () => this.outage,
+    targets: (id) => this.topology.targets(id),
+  });
   private readonly arrivals: Arrivals;
   private readonly incidents: Incidents;
   /** Internet entries, one per region. The first is home. */
@@ -153,7 +160,7 @@ export class OpsSim {
       newId: () => this.nextId++,
       emit: (event) => this.events.push(event),
       isMonitored: (node) => this.isMonitored(node),
-      crash: (node) => this.crash(node),
+      crash: (node) => this.crash(node, 'bug'),
     });
     this.incidents = new Incidents({
       level,
@@ -163,7 +170,7 @@ export class OpsSim {
       announce: (text, tone) => this.announce(text, tone),
       zoneOf: (node) => this.zoneOf(node),
       isReachable: (node) => this.isReachable(node),
-      takeDown: (node, ticks) => this.takeDown(node, ticks),
+      takeDown: (node, ticks) => this.takeDown(node, 'accident', ticks),
       loseInstances: (group) => this.loseInstances(group),
       deployBugs: (count) => this.bugs.deploy(count),
     });
@@ -497,6 +504,7 @@ export class OpsSim {
     this.waveTick = 0;
     this.deadEnds.clear();
     this.arrivals.startWave();
+    this.diary.startWave();
     this.incidents.startWave(this.waveIndex);
     return OK;
   }
@@ -543,6 +551,7 @@ export class OpsSim {
     this.updateRequests();
     this.bugs.update();
     this.dispatchJobs();
+    this.diary.watch();
     this.totals.peakCost = Math.max(this.totals.peakCost, this.cost);
     this.checkEnd();
   }
@@ -567,7 +576,7 @@ export class OpsSim {
 
   private loseInstances(group: OpsNode): void {
     if (group.instances === 1) {
-      this.takeDown(group, SCALE_UP_TICKS);
+      this.takeDown(group, 'accident', SCALE_UP_TICKS);
       return;
     }
     const held = this.requestsAt(group);
@@ -708,7 +717,7 @@ export class OpsSim {
     node.strain += STRAIN_PER_DROP;
     this.discard(request);
     this.recordFailure(request, node.id, 'overload');
-    if (node.strain >= 100) this.crash(node);
+    if (node.strain >= 100) this.crash(node, 'load');
   }
 
   private beginService(node: OpsNode, request: Request): void {
@@ -958,12 +967,14 @@ export class OpsSim {
     source.slow += (+late - source.slow) * SLOW_SMOOTHING;
     if (!late) return;
     this.totals.slow++;
+    this.diary.late += SLOW_PENALTY;
     this.errorBudget -= SLOW_PENALTY;
     this.events.push({ type: 'slow', nodeId: source.id });
   }
 
   private breach(node: OpsNode): void {
     this.totals.breaches++;
+    this.diary.breached += BREACH_PENALTY;
     this.errorBudget -= BREACH_PENALTY;
     this.events.push({ type: 'breach', nodeId: node.id });
   }
@@ -1049,24 +1060,31 @@ export class OpsSim {
         return;
       }
     }
-    this.recordFailureOf(request.kind, nodeId, reason);
+    this.recordFailureOf(request.kind, nodeId, reason, request);
   }
 
-  private recordFailureOf(kind: TrafficKind, nodeId: NodeId, reason: FailReason): void {
+  private recordFailureOf(
+    kind: TrafficKind,
+    nodeId: NodeId,
+    reason: FailReason,
+    request?: Request,
+  ): void {
     const { threat, penalty } = TRAFFIC[kind];
     if (threat) return;
     this.totals.failed++;
     this.totals.failures[reason]++;
     this.errorBudget -= penalty;
+    this.diary.noteFailure(nodeId, reason, { kind, points: penalty, request });
     this.events.push({ type: 'fail', nodeId, kind, reason });
   }
 
-  private crash(node: OpsNode): void {
+  private crash(node: OpsNode, fall: Fall): void {
     this.totals.crashes++;
-    this.takeDown(node);
+    this.takeDown(node, fall);
   }
 
-  private takeDown(node: OpsNode, ticks = this.recoveryTicks(node)): void {
+  private takeDown(node: OpsNode, fall: Fall, ticks = this.recoveryTicks(node)): void {
+    this.diary.noteFall(node, fall);
     node.downTicks = Math.max(node.downTicks, ticks);
     node.strain = 0;
     node.load = 0;

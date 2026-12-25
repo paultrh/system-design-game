@@ -13,8 +13,15 @@ What players and contributors will notice, latest first.
 - A code of conduct, and this list
 - Boards with two zones show your region around them. What runs in both zones is marked “A+B”.
 
+### Changed
+
+- From act 3 on, the advisor no longer says before a wave what your design will lack. Reading the forecast is the exercise.
+
 ### Fixed
 
+- After a defeat, the post-mortem names the part where the failures began. It used to blame whatever looked bad at the last
+  moment, often a server that was only waiting for a slow database.
+- An autoscaling group that crashed was told to get a load balancer that it already had.
 - Users, CDNs and faraway regions were drawn inside the zones of a data center. They now stand outside, and machines inside.
 - The finale could be won without a CDN in Africa, by placing another one at its border.
 - The library or the stage builder could stay blank when the game was updated while it was open.

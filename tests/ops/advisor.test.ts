@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { advise, healthOf, postMortem } from '../../src/core/ops/advisor';
+import { advise, healthOf } from '../../src/core/ops/advisor';
+import { postMortem } from '../../src/core/ops/post-mortem';
 import type { Insight } from '../../src/core/ops/advisor';
 import { COMPONENTS } from '../../src/core/ops/components';
 import type { Incident, Level, Spawn } from '../../src/core/ops/level';
-import { LEVELS } from '../../src/core/ops/levels';
+import { ACTS, LEVELS } from '../../src/core/ops/levels';
 import { OpsSim } from '../../src/core/ops/sim';
 import { namesOn, takeStep } from '../../src/core/ops/solution';
 import type { Step } from '../../src/core/ops/solution';
@@ -357,6 +358,141 @@ describe('during a wave, the advisor', () => {
       const live = advise(sim).filter(({ id }) => !/^(gap|incomplete)/.test(id));
       expect(live.length).toBeLessThanOrEqual(4);
     }
+  });
+});
+
+/** Plays one wave until it is lost, and asks why. */
+function autopsy(scene: Case): Insight | null {
+  const sim = board({ ...scene, change: { errorBudget: 20, ...scene.change } });
+  expect(sim.startWave().ok).toBe(true);
+  while (sim.phase === 'wave') sim.step();
+  expect(sim.phase).toBe('lost');
+  return postMortem(sim).cause;
+}
+
+const TWO_ZONES = {
+  parts: ['lb 6 4', 'server 9 2', 'server2 9 7', 'db 13 2'],
+  wires: ['www > lb', 'lb > server', 'lb > server2', 'server > db', 'server2 > db'],
+  incidents: [{ at: 4, type: 'zoneOutage', zone: 'A', duration: 20 }] as Incident[],
+};
+
+describe('after a defeat, the post-mortem', () => {
+  it.each<[string, Case, id: string, text: string]>([
+    [
+      'blames the slow database, not the servers that wait for it',
+      { ...FLEET, traffic: [{ kind: 'search', rate: 30 }] },
+      'store-',
+      'search index',
+    ],
+    [
+      'says when a full server was mostly waiting',
+      {
+        parts: ['server 5 4', 'db 15 4'],
+        wires: ['www > server', 'server > db'],
+        steps: [
+          ['upgrade', 'db'],
+          ['upgrade', 'db'],
+        ],
+        traffic: [{ kind: 'read', rate: 45 }],
+      },
+      'server-',
+      'held by calls to other parts',
+    ],
+    [
+      'names the way in for injections',
+      { ...CHAIN, traffic: [{ kind: 'inject', rate: 6 }] },
+      'breach',
+      'web firewall on every way in',
+    ],
+    [
+      'sees data that lived in one zone',
+      { ...TWO_ZONES, traffic: [{ kind: 'read', rate: 6 }], change: { zones: true } },
+      'outage',
+      'replica over there',
+    ],
+    [
+      'sees that half a system must carry everything',
+      {
+        ...TWO_ZONES,
+        parts: [...TWO_ZONES.parts, 'replica 13 7'],
+        wires: [...TWO_ZONES.wires, 'db > replica', 'server > replica', 'server2 > replica'],
+        traffic: [
+          { kind: 'page', rate: 6 },
+          { kind: 'page', rate: 60, from: 5 },
+        ],
+        change: { zones: true },
+      },
+      'outage',
+      'must take all the traffic, not half of it',
+    ],
+    [
+      'tells broken hardware from too much work',
+      {
+        ...CHAIN,
+        traffic: [{ kind: 'read', rate: 6 }],
+        incidents: [{ at: 4, type: 'crash', target: 'db' }],
+      },
+      'down-',
+      'A second one would keep serving',
+    ],
+    [
+      'recognises connections that stay open',
+      { ...CHAIN, traffic: [{ kind: 'chat', rate: 25 }] },
+      'connections',
+      'their own gateway',
+    ],
+    [
+      'sends the owner of a slow queue to its workers',
+      {
+        parts: [...FLEET.parts, 'queue 7 6', 'worker 9 6'],
+        wires: ['www > lb', 'lb > asg', 'asg > queue', 'queue > worker', 'worker > db'],
+        steps: FLEET.steps,
+        traffic: [{ kind: 'write', rate: 50 }],
+      },
+      'queue-',
+      'Upgrading the queue only buys time',
+    ],
+    [
+      'finds the bug behind the crash',
+      {
+        ...CHAIN,
+        traffic: [{ kind: 'read', rate: 5 }],
+        incidents: [{ at: 1, type: 'badDeploy', bugs: 3 }],
+      },
+      'bugs',
+      'three times to roll back',
+    ],
+  ])('%s', (_, scene, id, text) => {
+    const cause = autopsy(scene);
+    expect(cause?.id).toMatch(new RegExp(`^${id}`));
+    expect(cause?.advice).toContain(text);
+  });
+
+  it('forgets the waves before', () => {
+    const sim = board({ ...CHAIN, traffic: [{ kind: 'inject', rate: 6 }] });
+    sim.startWave();
+    while (sim.phase === 'wave') sim.step();
+    expect(sim.diary.breached).toBeGreaterThan(0);
+    sim.diary.startWave();
+    expect(sim.diary).toMatchObject({ breached: 0, late: 0, failed: 0, worst: null });
+  });
+});
+
+describe('where the player judges the risks', () => {
+  const scene: Case = { ...CHAIN, traffic: [{ kind: 'inject', rate: 1 }] };
+
+  it('the advisor keeps the forecast to itself', () => {
+    expect(advise(board({ ...scene, change: { unwarned: true } }))).toEqual([]);
+  });
+
+  it('it still sees what is not connected', () => {
+    const parts = [...CHAIN.parts, 'cache 7 7'];
+    const [insight] = advise(board({ ...scene, parts, change: { unwarned: true } }));
+    expect(insight?.id).toMatch(/^orphan-/);
+  });
+
+  it('these are the levels from the third act on', () => {
+    for (const { act, unwarned } of LEVELS) expect(unwarned ?? false).toBe(ACTS.indexOf(act) >= 2);
   });
 });
 

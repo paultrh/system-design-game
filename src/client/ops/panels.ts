@@ -262,17 +262,22 @@ export function legend(sim: OpsSim): TemplateResult {
 
 export function advisorPanel(
   insights: Insight[],
-  live: boolean,
+  { live, unwarned }: { live: boolean; unwarned: boolean },
   onFocus: (nodeId: number) => void,
   onSolution: (() => void) | null,
 ): TemplateResult {
+  const allClear = live
+    ? t('All systems normal.')
+    : unwarned
+      ? t(
+          'Every kind of traffic has a path. Will it hold? Read the forecast, and judge for yourself.',
+        )
+      : t('Every kind of traffic has a path. Ready when you are.');
   return html`<section class="panel advisor" aria-label=${t('Advisor')}>
     <span class="eyebrow">${t('On-call advisor')}</span>
     ${
       insights.length === 0
-        ? html`<p class="quiet">
-            ${live ? t('All systems normal.') : t('Every kind of traffic has a path. Ready when you are.')}
-          </p>`
+        ? html`<p class="quiet">${allClear}</p>`
         : html`<ul>
             ${insights.slice(0, 3).map(
               (insight) =>

@@ -1,7 +1,7 @@
 import { decimal, inSentence, percentage, t } from '../../core/shared/i18n';
 import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { postMortem } from '../../core/ops/advisor';
+import { postMortem } from '../../core/ops/post-mortem';
 import { COMPONENTS } from '../../core/ops/components';
 import { interviewsOf } from '../../core/interview';
 import { DIFFICULTY } from '../../core/ops/difficulty';
@@ -219,7 +219,7 @@ export function debrief(
 }
 
 /** Why the wave was lost, in a title and a sentence. */
-function defeat({ totals, errorBudget, level }: OpsSim): { title: string; reason: string } {
+function defeat({ totals, errorBudget, level, diary }: OpsSim): { title: string; reason: string } {
   // There was budget left, but some requests could not reach their data.
   if (errorBudget > 0)
     return {
@@ -227,10 +227,10 @@ function defeat({ totals, errorBudget, level }: OpsSim): { title: string; reason
       reason: t('Most requests were answered, but some had no way at all to the data they needed.'),
     };
   const title = totals.breaches * 6 > level.errorBudget ? t('Breached') : t('Error budget spent');
-  if (totals.slow > totals.failed)
+  if (diary.late > diary.failed)
     return {
       title,
-      reason: t('Most of the budget went on faraway users who waited too long for files.'),
+      reason: t('What cost most was faraway users who waited too long for files.'),
     };
   const [worst] = (Object.entries(totals.failures) as [FailReason, number][])
     .filter(([, count]) => count > 0)
@@ -356,7 +356,7 @@ function whatBroke(sim: OpsSim): TemplateResult {
     <h2>${t('What broke during “{wave}”', { wave })}</h2>
     ${cause ? html`<p><strong>${cause.title}.</strong> ${cause.advice}</p>` : nothing}
     <p class="quiet">
-      ${t('At the end: {loads}.', { loads: loads.map(({ name, load }) => t('{name} at {load}', { name, load: percentage(load) })).join(', ') })}
+      ${t('At their fullest: {loads}.', { loads: loads.map(({ name, load }) => t('{name} at {load}', { name, load: percentage(load) })).join(', ') })}
     </p>
   </section>`;
 }

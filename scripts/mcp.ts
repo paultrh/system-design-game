@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
-import type { PostMortem } from '../src/core/ops/advisor';
+import type { PostMortem } from '../src/core/ops/post-mortem';
 import { LEVELS, levelById } from '../src/core/ops/levels';
 import {
   STAGE_HEADER,
@@ -57,7 +57,7 @@ function outcome(stage: Stage): string {
 
 function causeOf({ cause, loads }: PostMortem): string {
   const busiest = loads.map(({ name, load }) => `${name} ${Math.round(load * 100)}%`).join(', ');
-  return `${cause ? `${cause.title}. ${cause.advice} ` : ''}Busiest at the end: ${busiest}`;
+  return `${cause ? `${cause.title}. ${cause.advice} ` : ''}Fullest during the wave: ${busiest}`;
 }
 
 function verdict(stage: Stage, solution?: Stage): string {

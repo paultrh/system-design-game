@@ -1,7 +1,7 @@
 import { inSentence, t } from '../shared/i18n';
 import { z } from 'zod';
-import { postMortem } from './advisor';
-import type { PostMortem } from './advisor';
+import { postMortem } from './post-mortem';
+import type { PostMortem } from './post-mortem';
 import { SCALING, COMPONENTS, MAX_LEVEL, priceOf } from './components';
 import { idleParts } from './flows';
 import type { Region, Scenario } from './level';

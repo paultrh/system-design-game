@@ -55,6 +55,9 @@ release brings. Both act on the simulation through a small interface, and know n
 the state of the simulation and turns it into plain-language advice. Levels are data
 (`levels/act*.ts`).
 
+`diary.ts` records, during a wave, where each failure began: a server that only waits for a slow database is not to blame.
+`post-mortem.ts` reads it after a defeat, to say what to fix first.
+
 `solutions/act*.ts` holds one design per level, as steps that a player could take. `solution.ts` takes these steps on a
 simulation, and tells what changed on the board. The tests, the solution screen and its live demonstration all use it,
 so what players are shown is what was tested.

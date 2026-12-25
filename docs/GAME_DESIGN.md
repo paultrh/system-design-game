@@ -114,7 +114,8 @@ at least four of the six. In a load test, the moment of the outage changes with 
 more parts at work, so a board built in one zone is never spared by luck.
 
 **Help fades.** Acts 1 and 2 explain the approach before the level. From act 3 it is folded away, and
-shown in the debrief. In an interview there is no advisor either.
+shown in the debrief, and the advisor no longer says before a wave what the design will lack. During a wave, and after a
+defeat, it still explains what went wrong. In an interview there is no advisor either.
 
 **Every level has a solution.** It answers the question of the level, then shows the board wave by wave: what is new,
 and why. It can also be watched, played live, and that wins no stars. The advisor offers it before a wave, and the

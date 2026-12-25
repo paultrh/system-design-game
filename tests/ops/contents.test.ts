@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advise, postMortem } from '../../src/core/ops/advisor';
+import { advise } from '../../src/core/ops/advisor';
+import { postMortem } from '../../src/core/ops/post-mortem';
 import { levelById } from '../../src/core/ops/levels';
 import { OpsSim } from '../../src/core/ops/sim';
 import { play } from './playthrough';
