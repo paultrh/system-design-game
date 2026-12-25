@@ -6,6 +6,7 @@ What players and contributors will notice, latest first.
 
 ### Added
 
+- A level before the finale, Second Opinion: you are handed a system that works, and find what will break first.
 - Play with the keyboard alone: arrows choose a square, Enter selects or places, C connects or cuts. Screen readers hear what is
   on each square.
 - `licences.txt` in every copy of the game: the licences of all that it is made of

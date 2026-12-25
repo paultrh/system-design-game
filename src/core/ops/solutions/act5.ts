@@ -109,6 +109,51 @@ export const act5: Readonly<Record<string, Solution>> = {
       [],
     ],
   },
+  'second-opinion': {
+    answer:
+      'Three things. Without a CDN in Asia, every photo crosses an ocean. Without a queue, a rush of bookings blocks the only database. And if zone A goes dark, the only database and the only cache go with it.',
+    why: [
+      'Asia gets its own CDN, for the photos. The database gets a replica in zone B, which shares the reads now and can take over later. That is the worst risk of the drawing, so it goes first.',
+      'Bookings wait in a queue, and a worker stores them at a steady pace. Nobody has to wait for the database during the rush.',
+      'Now everything that still stands alone in zone A gets a twin in zone B: the cache and the worker. The replica, the servers, the queue and the new worker grow, because for a while they carry everybody.',
+    ],
+    prebuilt: ['cdn', 'lb', 'st', 'a', 'c', 'd'],
+    waves: [
+      [
+        ['place', 'cdn', 3, 8, 'asia'],
+        ['link', 'www2', 'asia'],
+        ['link', 'asia', 'st'],
+        ['link', 'asia', 'lb'],
+        ['place', 'replica', 14, 7, 'r'],
+        ['link', 'd', 'r'],
+        ['link', 'a', 'r'],
+        ['link', 'c', 'r'],
+      ],
+      [
+        ['place', 'queue', 9, 5, 'q'],
+        ['link', 'a', 'q'],
+        ['place', 'worker', 10, 4, 'w'],
+        ['link', 'q', 'w'],
+        ['link', 'w', 'd'],
+        ['link', 'w', 'r'],
+      ],
+      [
+        ['place', 'cache', 12, 9, 'c2'],
+        ['link', 'a', 'c2'],
+        ['link', 'c2', 'd'],
+        ['link', 'c2', 'r'],
+        ['place', 'worker', 11, 7, 'w2'],
+        ['link', 'q', 'w2'],
+        ['link', 'w2', 'd'],
+        ['link', 'w2', 'r'],
+        ['upgrade', 'r'],
+        ['upgrade', 'a'],
+        ['upgrade', 'w2'],
+        ['upgrade', 'q'],
+      ],
+    ],
+    tapes: ['a c c2 w w2 > d r @ 12 5'],
+  },
   'prime-time': {
     answer:
       'Files come from storage through a CDN on each continent. Reads come from the cache, then from the database or its replica. Writes and uploads wait in a queue for workers and transcoders. And each of these has a twin or a stand-in for the day it dies.',

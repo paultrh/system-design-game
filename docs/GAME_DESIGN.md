@@ -14,20 +14,20 @@ Availability is the life bar. Each failed request eats into the _error budget_; 
 more than losing a page. Money pays for components, and overbuilding
 can cost a star.
 
-| Act | Levels                                                                                                            | Ideas                                                                                                                      |
-| --- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Hello, World · Hug of Death · The Same Ten Articles                                                               | tiers, horizontal scaling, caching                                                                                         |
-| 2   | Script Kiddies · Lights Out · Pretty Pictures                                                                     | defence, zones and failover, CDN, object storage and distance                                                              |
-| 3   | Works on My Machine · Black Friday · Surge Pricing                                                                | bad deploys and monitoring, queues, autoscaling                                                                            |
-| 4   | The Right Drawer · Did You Mean… · Everyone You Follow · Ana Is Typing… · The Boss Wants a Chart · Processing… 3% | SQL or NoSQL, search indexes, fan-out on write, live connections, event logs and warehouses, asynchronous video processing |
-| 5   | Shard Happens · The Whole World Follows Her · Two Versions of the Truth · Everybody Presses Refresh · Prime Time  | sharding, hot keys, failover that can lose data, retry storms and load shedding, everything together                       |
+| Act | Levels                                                                                                                            | Ideas                                                                                                                      |
+| --- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Hello, World · Hug of Death · The Same Ten Articles                                                                               | tiers, horizontal scaling, caching                                                                                         |
+| 2   | Script Kiddies · Lights Out · Pretty Pictures                                                                                     | defence, zones and failover, CDN, object storage and distance                                                              |
+| 3   | Works on My Machine · Black Friday · Surge Pricing                                                                                | bad deploys and monitoring, queues, autoscaling                                                                            |
+| 4   | The Right Drawer · Did You Mean… · Everyone You Follow · Ana Is Typing… · The Boss Wants a Chart · Processing… 3%                 | SQL or NoSQL, search indexes, fan-out on write, live connections, event logs and warehouses, asynchronous video processing |
+| 5   | Shard Happens · The Whole World Follows Her · Two Versions of the Truth · Everybody Presses Refresh · Second Opinion · Prime Time | sharding, hot keys, failover that can lose data, retry storms and load shedding, reviewing a design, everything together   |
 
 Stars reward surviving, keeping most of the budget, and a constraint specific to the level, such as
 a maximum price for the board. One quiz question closes each level.
 
-**The world has a size.** Three levels have users in several regions, each with its own internet entry,
+**The world has a size.** Four levels have users in several regions, each with its own internet entry,
 its share of the traffic and its distance: Pretty Pictures (Americas, Asia), Processing… 3% (Americas,
-Europe, Asia) and Prime Time (Americas, Africa, Asia). A region is an area of the board, and a wire that leaves it is as long as the
+Europe, Asia), Second Opinion (Americas, Asia) and Prime Time (Americas, Africa, Asia). A region is an area of the board, and a wire that leaves it is as long as the
 ocean it crosses. A file that takes more than 2.2 seconds of game time still arrives, but costs a little
 error budget, so a region without a CDN nearby slowly loses the level. Requests that need the servers make
 the whole trip wherever the CDN is, and people accept that wait. Europe, at 80 ms, can borrow the CDN of

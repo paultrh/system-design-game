@@ -9,6 +9,8 @@ import { play } from './playthrough';
 import type { Script } from '../../src/core/ops/solution';
 import { NAIVE, SOLUTIONS } from './solutions';
 
+/** An exam: no briefing, no roles, no hints. */
+const isExam = (level: Level) => level === LEVELS.at(-1);
 const taught = (level: Level) => [...level.introduces, ...(level.revisits ?? [])];
 
 /** The same build order, had the player never bought this kind of component. */
@@ -41,7 +43,7 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
   });
 
   // Losing for a reason the briefing never mentions teaches nothing. The finale has no briefing.
-  it.runIf(NAIVE[id] && taught(level).length > 0)('rewards building what it teaches', () => {
+  it.runIf(NAIVE[id] && !isExam(level))('rewards building what it teaches', () => {
     const [taught] = SOLUTIONS[id]!.waves;
     const script = { ...SOLUTIONS[id]!, waves: [taught!] };
     const { sim } = play(level, script);
@@ -69,7 +71,7 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
   it('sells the answer and believable mistakes, and nothing else', () => {
     expect(idleParts(level)).toEqual([]);
     // The finale is an exam, and gives no hints.
-    if (taught(level).length === 0) return;
+    if (isExam(level)) return;
     const { given = [], unlocked, prebuilt } = level;
     for (const kind of given) expect(prebuilt?.nodes.map((node) => node.kind)).toContain(kind);
     const onSale = unlocked.filter((kind) => !given.includes(kind));
@@ -86,7 +88,7 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
     const asked = new Set(waves.flatMap(({ spawns }) => spawns.map(({ kind }) => kind)));
     expect(new Set(Object.keys(requests))).toEqual(asked);
     // The finale is an exam: finding out who does what is the question.
-    if (taught(level).length === 0) return;
+    if (isExam(level)) return;
     const onBoard = prebuilt?.nodes.map(({ kind }) => kind) ?? [];
     // Workers are sold with a queue, even where the queue is the mistake.
     const useful = unlocked.filter(

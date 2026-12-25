@@ -9,6 +9,12 @@ const WIDE_WORLD: readonly Region[] = [
   { name: 'Asia', share: 0.3, ping: 200, area: { x: 0, y: 7, width: 4, height: 3 } },
 ];
 
+/** Half of the guests are at home, and the others an ocean away. */
+const TWO_SHORES: readonly Region[] = [
+  { name: 'Americas', share: 0.5, ping: 0 },
+  { name: 'Asia', share: 0.5, ping: 200, area: { x: 0, y: 7, width: 4, height: 3 } },
+];
+
 export const act5: readonly Level[] = [
   {
     id: 'shard-happens',
@@ -416,6 +422,123 @@ export const act5: readonly Level[] = [
       },
     ],
     challenge: { type: 'maxCost', value: 1700 },
+  },
+  {
+    id: 'second-opinion',
+    act: ACT,
+    title: 'Second Opinion',
+    company: 'Nook & Cranny, holiday homes',
+    concept: 'Reviewing a design',
+    story:
+      'You bought a small company that rents holiday homes, and its system has never failed. Next week it opens in Asia, with your name on it. Its engineers swear that nothing can go wrong. Before you sign, you would like to look at the drawing.',
+    lesson:
+      'Nothing new to learn here. You are handed a system that works, as in many interviews, and asked what will break first.\n\nFollow each kind of request from the user to its data, and ask three questions at every box. Is it far away? Is it full when the traffic doubles? What happens when it dies?\n\nA box that takes everything down with it is a single point of failure. A second one in the same building is not enough: they lose power together. Fix what hurts first, because the money comes little by little.',
+    roles: {
+      cdn: 'Keeps the photos of the homes close to the people who dream about them.',
+      storage: 'Holds every photo. The provider keeps copies in both zones.',
+      lb: 'Shares guests between the servers. The provider runs it in both zones.',
+      asg: 'Runs the site. A group with several servers has some in each zone.',
+      cache:
+        'Answers for the homes that everybody looks at. It lives in one zone, and the database feels it when it goes.',
+      db: 'Holds homes and bookings. There is one, in zone A, and everything ends there.',
+      replica: 'A second copy of the bookings, for the other zone.',
+      queue: 'Takes bookings faster than the database can store them.',
+      worker: 'Takes bookings from the queue and stores them, at a pace the database can follow.',
+    },
+    requests: {
+      page: 'Look at the photos of a home. They are files, the same for everybody.',
+      read: 'Open a home, with its price and its free dates.',
+      write: 'Book a home. It has to be stored, but the confirmation may come a moment later.',
+    },
+    clue: 'Put your finger on each box and take it away. What stops working, and for whom?',
+    tempting: {
+      kind: 'shard',
+      why: 'Shards share the writes, but each one holds data that nobody else has. That makes one more thing that can take bookings down.',
+    },
+    debrief: [
+      'You have done a design review. Most engineers spend more time on systems that exist than on empty boards, and so do many interviews: “here is our design, what worries you?”',
+      'Look at the way you did it: distance first, then load, then failure. Said out loud, that order shows an interviewer how you think.',
+      'Not every single point of failure is worth fixing. A second copy costs money every month, so compare it with what an hour of silence costs.',
+      'The system never failed because it had never been tested. “It has always worked” describes the past, not the design.',
+    ],
+    quiz: {
+      question:
+        'A system has two servers, two caches, and a database with a replica, all in one zone. What do you say first?',
+      options: [
+        'It needs a third server',
+        'One power cut stops all of it: move half to another zone',
+        'It needs a bigger database',
+      ],
+      answer: 1,
+      explanation:
+        'Copies only help if they do not fail together. These six machines share one power supply, so they count as one.',
+    },
+    introduces: [],
+    // Tempting: shards, for a rush that a queue can smooth.
+    unlocked: ['asg', 'db', 'lb', 'cache', 'cdn', 'storage', 'replica', 'queue', 'worker', 'shard'],
+    given: ['asg', 'db', 'lb', 'storage'],
+    cash: 520,
+    errorBudget: 200,
+    zones: true,
+    regions: TWO_SHORES,
+    prebuilt: {
+      nodes: [
+        { kind: 'cdn', x: 3, y: 4 },
+        { kind: 'lb', x: 5, y: 4 },
+        { kind: 'storage', x: 7, y: 1 },
+        { kind: 'asg', x: 7, y: 4, level: 2, minimum: 3 },
+        { kind: 'cache', x: 11, y: 3 },
+        { kind: 'db', x: 14, y: 4, level: 2 },
+      ],
+      links: [
+        [-1, 0],
+        [-2, 0],
+        [0, 1],
+        [0, 2],
+        [1, 3],
+        [3, 4],
+        [3, 5],
+        [4, 5],
+      ],
+    },
+    waves: [
+      {
+        name: 'Hello, Asia',
+        forecast: 'The site opens in Asia. Many photos, a few bookings, and no surprise.',
+        duration: 30,
+        spawns: [
+          { kind: 'page', rate: 52, shape: 'ramp' },
+          { kind: 'read', rate: 12 },
+          { kind: 'write', rate: 2 },
+        ],
+        bonus: 480,
+      },
+      {
+        name: 'The holiday dates are out',
+        forecast: 'Every family books in the same quarter of an hour.',
+        duration: 38,
+        spawns: [
+          { kind: 'page', rate: 90 },
+          { kind: 'read', rate: 18, cold: 0.2 },
+          { kind: 'write', rate: 2 },
+          { kind: 'write', rate: 24, from: 6, to: 26, shape: 'spike' },
+        ],
+        bonus: 900,
+      },
+      {
+        name: 'A storm over zone A',
+        forecast: 'The busiest evening of the year, and zone A goes dark in the middle of it.',
+        duration: 48,
+        spawns: [
+          { kind: 'page', rate: 130, shape: 'ramp' },
+          { kind: 'read', rate: 34, shape: 'ramp', cold: 0.4 },
+          { kind: 'write', rate: 14 },
+        ],
+        incidents: [{ at: 16, type: 'zoneOutage', zone: 'A', duration: 24 }],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'availability', value: 0.98 },
   },
   {
     id: 'prime-time',

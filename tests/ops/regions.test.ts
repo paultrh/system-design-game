@@ -79,6 +79,7 @@ describe('geography', () => {
     expect(worlds.map((level) => level.id)).toEqual([
       'pretty-pictures',
       'upload-complete',
+      'second-opinion',
       'prime-time',
     ]);
     for (const { regions = [], prebuilt } of worlds) {
