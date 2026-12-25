@@ -112,7 +112,16 @@ export const NEAR_PING = 5;
  * The places where users live, as soon as there are two. The one near home has no area of its own in a
  * level, so it gets one here, unless another region takes that room.
  */
-export function shoresOf(regions: readonly Region[]): Required<Region>[] {
+export function shoresOf(regions: readonly Region[]): readonly Required<Region>[] {
+  let shores = known.get(regions);
+  if (!shores) known.set(regions, (shores = findShores(regions)));
+  return shores;
+}
+
+/** Every request asks for them, and the regions of a board never change. */
+const known = new WeakMap<readonly Region[], readonly Required<Region>[]>();
+
+function findShores(regions: readonly Region[]): Required<Region>[] {
   if (regions.length < 2) return [];
   const { x, y, width, height } = HOME_USERS;
   const isTaken = regions.some(

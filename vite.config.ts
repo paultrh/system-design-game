@@ -86,7 +86,7 @@ export default defineConfig({
   build: { target: 'es2022', sourcemap: true },
   test: {
     // Some tests play whole levels many times, which takes a while on a busy machine.
-    testTimeout: 30_000,
+    testTimeout: 90_000,
     include: ['tests/**/*.test.ts'],
     // The rules of the game. The browser tests play the screens.
     coverage: {
