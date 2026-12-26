@@ -1,4 +1,4 @@
-import type { Point } from '../../core/ops/types';
+import type { Point } from './types';
 
 /**
  * Transit-map routing: straight, 45°, straight. The total length equals

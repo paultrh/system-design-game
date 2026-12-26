@@ -34,6 +34,9 @@ export class LiveBoard extends LightElement {
   /** Shows the path of this traffic only. */
   @property({ attribute: false }) traced: TrafficKind | null = null;
 
+  /** Under the hood. */
+  @property({ type: Boolean }) flat = false;
+
   private frame = 0;
   private observer: ResizeObserver | null = null;
 
@@ -58,7 +61,11 @@ export class LiveBoard extends LightElement {
       last = now;
       for (; pending >= TICK_MS; pending -= TICK_MS) sim.step();
       renderer.addEvents(sim, sim.drainEvents());
-      renderer.draw(sim, { ...NOTHING_SELECTED, traced: this.traced }, pending / TICK_MS);
+      renderer.draw(
+        sim,
+        { ...NOTHING_SELECTED, traced: this.traced, flat: this.flat },
+        pending / TICK_MS,
+      );
       this.frame = requestAnimationFrame(loop);
     };
     this.frame = requestAnimationFrame(loop);

@@ -31,6 +31,8 @@ export class LibraryScreen extends LightElement {
   @property() mode = '';
   @state() private traced: TrafficKind | null = null;
   @state() private notice = '';
+  /** Shows every machine, instead of the parts that stand for them. */
+  @state() private flat = false;
 
   protected override render(): TemplateResult {
     const system = systemById(this.systemId);
@@ -92,6 +94,14 @@ export class LibraryScreen extends LightElement {
         <button class="btn" @click=${() => this.copy(system)}>
           ${t('Change it in the stage builder')}
         </button>
+        <button
+          class="btn ${this.flat ? 'is-on' : ''}"
+          data-testid="under-the-hood"
+          title=${t('Shows the machines behind each cloud component')}
+          @click=${() => (this.flat = !this.flat)}
+        >
+          ${icon('layers', 16)} ${this.flat ? t('Simple view') : t('Under the hood')}
+        </button>
       </div>
       ${this.notice ? html`<p class="notice" role="alert">${this.notice}</p>` : nothing}
       <div
@@ -102,7 +112,11 @@ export class LibraryScreen extends LightElement {
       >
         ${keyed(
           id,
-          html`<live-board .level=${asLevel(system)} .traced=${this.traced}></live-board>`,
+          html`<live-board
+            .level=${asLevel(system)}
+            .traced=${this.traced}
+            .flat=${this.flat}
+          ></live-board>`,
         )}
       </div>
       <section class="system__ideas" aria-label=${t('Ideas')}>
@@ -157,7 +171,10 @@ export class LibraryScreen extends LightElement {
   }
 
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
-    if (changed.has('systemId')) this.traced = null;
+    if (changed.has('systemId')) {
+      this.traced = null;
+      this.flat = false;
+    }
   }
 }
 

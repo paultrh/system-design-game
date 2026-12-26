@@ -317,6 +317,85 @@ button {
   background: var(--danger);
 }
 
+/* How a provider builds a component */
+.inside-open {
+  min-height: 36px;
+  font-size: 14px;
+}
+
+.inside header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.inside header h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.inside__drawing {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.inside__drawing path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.inside__drawing .inside__wire {
+  stroke: #8495a6;
+}
+
+.inside__drawing .inside__copy {
+  stroke: var(--cloud);
+  stroke-dasharray: 4 5;
+}
+
+.inside__tile rect {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.inside__tile.is-rented rect {
+  fill: #e6e9f5;
+  stroke: var(--cloud);
+}
+
+.inside__drawing .cloud {
+  fill: var(--cloud);
+}
+
+.inside__tile text {
+  fill: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-anchor: middle;
+  stroke: var(--panel);
+  stroke-width: 4;
+  paint-order: stroke;
+}
+
+.inside dl {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.inside__body {
+  display: grid;
+  gap: 16px;
+}
+
+.inside dt {
+  font-weight: 700;
+}
+
 /* Dialogs */
 .dialog {
   width: min(640px, calc(100vw - 24px));
@@ -531,7 +610,9 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     transition: none !important;
     animation: none !important;
   }

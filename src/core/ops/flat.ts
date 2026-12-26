@@ -1,12 +1,15 @@
 import { COMPONENTS } from './components';
+import { INSIDES, machinesOf } from './insides';
 import { REGION_LEFT, regionAt, spansZones } from './regions';
 import type { OpsSim } from './sim';
 import { BOARD_COLS, BOARD_ROWS, zoneOf } from './types';
 import type { ComponentKind, Link, NodeId, OpsNode, Point, Zone } from './types';
+import { distanceToWire, wirePoints } from './wires';
 
 /**
- * The board without its lane. A part between the zones is a short way of drawing several machines:
- * here, each of them stands in its own zone. The simulation knows nothing of it.
+ * The board under the hood. A part that the provider runs, or that stands between the zones, is a
+ * short way of drawing several machines. In a lane, each of them goes to its own zone. Anywhere else,
+ * they stand together, where the part was. The simulation knows nothing of it.
  */
 export interface Tile extends Point {
   /** The part that it belongs to. */
@@ -20,6 +23,8 @@ export interface Tile extends Point {
   downTicks: number;
   /** Half of a pair: does it do the work, or wait? */
   half?: 'active' | 'standby';
+  /** One of the machines that stand together for a part that the provider runs. */
+  grouped?: true;
 }
 
 /** Servers of one group that are drawn in each zone. The last one stands for those that follow. */
@@ -28,7 +33,7 @@ const MOST = 3;
 const ROW: Record<Zone, number> = { A: 3, B: 6 };
 const ZONES: readonly Zone[] = ['A', 'B'];
 
-type Board = Pick<OpsSim, 'nodes' | 'level' | 'regions' | 'outage'>;
+type Board = Pick<OpsSim, 'nodes' | 'level' | 'regions' | 'outage' | 'topology'>;
 
 /** Is it drawn once, and runs in both zones? */
 export function isFolded({ level, regions }: Board, node: OpsNode): boolean {
@@ -40,16 +45,25 @@ export function isFolded({ level, regions }: Board, node: OpsNode): boolean {
   );
 }
 
+/** Does the provider run it, and has the campaign said so already? */
+export const isRented = ({ level }: Pick<Board, 'level'>, { kind }: OpsNode): boolean =>
+  !level.cloudless && COMPONENTS[kind].managed !== undefined;
+
+/** Is there more to see under the hood? */
+export const hasHood = (board: Board): boolean =>
+  [...board.nodes].some((node) => isFolded(board, node) || isRented(board, node));
+
 export function unfold(board: Board): Tile[] {
   const nodes = [...board.nodes];
   const folded = nodes.filter((node) => isFolded(board, node)).sort((a, b) => a.x - b.x);
   const tiles = nodes
-    .filter((node) => !folded.includes(node))
+    .filter((node) => !folded.includes(node) && !isRented(board, node))
     .map((node): Tile => {
       const { name, kind, x, y, downTicks } = node;
       return { node, name, look: kind, x, y, zone: zoneOf(y), count: 1, downTicks };
     });
-  const taken = new Set(tiles.map(cellOf));
+  const rented = nodes.filter((node) => !folded.includes(node) && isRented(board, node));
+  const taken = new Set([...tiles, ...rented].map(cellOf));
   for (let row = 0; row < MOST; row++) {
     for (const node of folded) {
       // A square is kept for each server that may still come, so that nothing jumps when one does.
@@ -63,7 +77,82 @@ export function unfold(board: Board): Tile[] {
       }
     }
   }
+  for (const node of rented) {
+    const group = together(board, node, taken);
+    for (const tile of group) taken.add(cellOf(tile));
+    tiles.push(...group);
+  }
   return tiles;
+}
+
+/** The machines of a part side by side, around the square of the part. */
+function together(board: Board, node: OpsNode, taken: ReadonlySet<string>): Tile[] {
+  const machines = machinesOf(node.kind);
+  const cells = roomAround(board, node, machines.length, taken);
+  // The active half keeps its place on the board when the other one takes over.
+  const isTurned = node.activeZone === 'B';
+  return cells.map((at, i) => {
+    const { look, live } = machines[i]!;
+    const waits = (live === 'waits') !== isTurned;
+    const half = COMPONENTS[node.kind].failover ? (waits ? 'standby' : 'active') : undefined;
+    return {
+      node,
+      name: `${node.name}.${i + 1}`,
+      look,
+      ...at,
+      zone: zoneOf(at.y),
+      // Without room for all of them, the last one stands for those that are missing.
+      count: i === cells.length - 1 ? machines.length - i : 1,
+      downTicks: half === 'standby' ? 0 : node.downTicks,
+      grouped: true,
+      ...(half && { half }),
+    };
+  });
+}
+
+/** A row or a column of free squares, one of which is the square of the part. */
+function roomAround(
+  { level, regions, topology }: Board,
+  node: OpsNode,
+  wanted: number,
+  taken: ReadonlySet<string>,
+): Point[] {
+  const { x, y, id } = node;
+  const isFree = (at: Point) =>
+    (at.x === x && at.y === y) ||
+    (at.x >= 0 &&
+      at.x < BOARD_COLS &&
+      at.y >= 0 &&
+      at.y < BOARD_ROWS &&
+      !taken.has(cellOf(at)) &&
+      regionAt(regions, at) === regionAt(regions, node) &&
+      (!level.zones || at.x >= REGION_LEFT === x >= REGION_LEFT));
+  // The wires of others should not pass behind a machine that is only drawn here.
+  const others = [...topology.links.values()]
+    .filter(({ from, to }) => from !== id && to !== id)
+    .map(({ from, to }) => wirePoints(topology.nodes.get(from)!, topology.nodes.get(to)!));
+  const hidden = (at: Point) =>
+    at.x === x && at.y === y ? 0 : others.filter((wire) => distanceToWire(at, wire) < 0.45).length;
+
+  for (let size = wanted; size > 1; size--) {
+    const lines = [0, 1].flatMap((across) =>
+      Array.from({ length: size }, (_, before) => {
+        const cells = Array.from({ length: size }, (__, i) => ({
+          x: x + across * (i - before),
+          y: y + (1 - across) * (i - before),
+        }));
+        // Boards are read from left to right, so machines of one part go above each other.
+        const cost =
+          10 * cells.reduce((sum, at) => sum + hidden(at), 0) +
+          3 * across +
+          Math.abs(before - Math.floor((size - 1) / 2));
+        return { cells, cost };
+      }),
+    );
+    const [best] = lines.filter(({ cells }) => cells.every(isFree)).sort((a, b) => a.cost - b.cost);
+    if (best) return best.cells;
+  }
+  return [{ x, y }];
 }
 
 const cellOf = ({ x, y }: Point): string => `${x},${y}`;
@@ -143,14 +232,12 @@ export function wiresBetween(tiles: readonly Tile[], links: Iterable<Link>): Fla
   );
 }
 
-/** Whatever keeps data in both zones copies it from one to the other. */
+/** The machines of a part that keeps data copy it from one to the next. */
 export function copiesBetween(tiles: readonly Tile[]): [Tile, Tile][] {
   const holders = tiles.filter(
-    ({ node }) => COMPONENTS[node.kind].managed && KEEPS_DATA.includes(node.kind),
+    ({ node: { kind } }) => machinesOf(kind).length > 0 && INSIDES[kind]?.copies,
   );
-  return [...Map.groupBy(holders, ({ node }) => node.id).values()].flatMap(([a, b]) =>
-    a && b ? [[a, b] as [Tile, Tile]] : [],
+  return [...Map.groupBy(holders, ({ node }) => node.id).values()].flatMap((machines) =>
+    machines.slice(1).map((to, i): [Tile, Tile] => [machines[i]!, to]),
   );
 }
-
-const KEEPS_DATA: readonly ComponentKind[] = ['manageddb', 'storage', 'queue', 'log', 'keyval'];

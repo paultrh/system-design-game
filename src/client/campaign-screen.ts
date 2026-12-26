@@ -8,14 +8,16 @@ import { LEVELS } from '../core/ops/levels';
 import { DIFFICULTIES } from '../core/ops/types';
 import type { Difficulty } from '../core/ops/types';
 import './styles/campaign.css';
-import { atlas } from './campaign/atlas';
+import { acts, atlas, cityWidth, route } from './campaign/atlas';
 import { downloadProgress, restoreProgress } from './campaign/backup';
 import { casesPanel } from './campaign/cases-panel';
+import type { City } from './campaign/atlas';
+import { bringToLife } from './campaign/life';
 import { levelPanel } from './campaign/level-panel';
 import { map, same } from './campaign/map';
 import type { Choice } from './campaign/map';
 import { countWon, currentStop, stateOf } from './campaign/progress';
-import type * as Scenes from './campaign/scenes';
+import { feeling } from './campaign/scenes';
 import { walk } from './campaign/walk';
 import { isPassed } from './interview/case-card';
 import { REDUCED_MOTION } from './ui/device';
@@ -24,49 +26,90 @@ import { LightElement } from './ui/light-element';
 import { loadSave, updateSave } from './ui/storage';
 import type { Save } from './ui/storage';
 
-/** Room for three stops in a row, next to the panel. */
+/** Next to the map stands a panel. On a phone on its side, a narrow one. On an upright phone, it lies at the bottom. */
 const WIDE = matchMedia('(min-width: 1024px)');
-/** A phone on its side has room for them as well, and keeps its panel at the bottom. */
-const SIDEWAYS = matchMedia('(min-width: 560px) and (max-height: 520px)');
-const inRows = () => WIDE.matches || SIDEWAYS.matches;
+const SIDEWAYS = matchMedia('(min-width: 560px) and (max-width: 1023px) and (max-height: 520px)');
+/** As in `campaign.css`. */
+const PANEL = { wide: 380, sideways: 250, most: 1560 };
 /** Nobody wants to watch a longer walk than this, in stops. */
 const LONGEST_WALK = 3;
-/** What covers the top of the map on a phone, and how far a sign sticks out of its world. */
+/** What covers the top of the map on an upright phone. */
 const BAR = 54;
-const SIGN = 30;
+/** Where the player is on the screen, from its top: there is more to see of the way ahead. */
+const DEPTH = 0.62;
+
+function spaceForMap(): number {
+  const all = document.documentElement.clientWidth;
+  if (WIDE.matches) return Math.min(all, PANEL.most) - PANEL.wide;
+  return SIDEWAYS.matches ? all - PANEL.sideways : all;
+}
+
+/** Drawn once, and still there when the player comes back from a level. */
+let city: City | undefined;
+function cityForScreen(): City {
+  const width = cityWidth(spaceForMap());
+  if (city?.width !== width) city = atlas(width);
+  return city;
+}
 
 @customElement('campaign-screen')
 export class CampaignScreen extends LightElement {
   @state() private unlockAll = false;
   /** How the last import went. */
   @state() private imported = '';
-  @state() private worlds = atlas(inRows());
+  @state() private city = cityForScreen();
   @state() private chosen: Choice = { stop: currentStop(loadSave().stars) };
-  @state() private scenes?: typeof Scenes;
+
+  private readonly acts = acts();
+  private stopLife = (): void => {};
 
   private readonly onResize = (): void => {
-    this.worlds = atlas(inRows());
+    this.city = cityForScreen();
+    this.requestUpdate();
   };
 
   override connectedCallback(): void {
     super.connectedCallback();
-    for (const media of [WIDE, SIDEWAYS]) media.addEventListener('change', this.onResize);
-    void import('./campaign/scenes').then((scenes) => (this.scenes = scenes));
+    addEventListener('resize', this.onResize);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    for (const media of [WIDE, SIDEWAYS]) media.removeEventListener('change', this.onResize);
+    removeEventListener('resize', this.onResize);
+    this.stopLife();
   }
 
   protected override firstUpdated(): void {
-    this.showWorld('instant');
-    // A walk that comes from another world begins there.
-    if (this.leaving) this.show(this.leaving, 'instant');
+    this.show(this.here, 'instant', true);
+    // A walk that begins out of sight is shown from there.
+    const { start } = this;
+    const leaving = start === undefined ? undefined : this.stops[start];
+    const isFar = leaving && !this.isInSight(leaving);
+    if (isFar) this.show(leaving, 'instant');
+    const time = this.advance();
+    if (isFar)
+      setTimeout(() => this.isConnected && this.show(this.here, 'smooth', true), time * 0.4);
   }
 
   protected override updated(changed: Map<string, unknown>): void {
-    if (changed.has('scenes') || changed.has('imported')) this.advance();
+    if (changed.has('imported') && this.imported) this.advance();
+    if (REDUCED_MOTION || !(changed.has('city') || changed.has('imported'))) return;
+    this.stopLife();
+    this.stopLife = bringToLife(this.querySelector<HTMLElement>('.city')!, this.city);
+    // Another city has its stops elsewhere.
+    if (changed.get('city')) this.show(this.here, 'instant', true);
+  }
+
+  private get founder(): HTMLElement {
+    return this.querySelector<HTMLElement>('.founder')!;
+  }
+  private get stops(): NodeListOf<Element> {
+    return this.querySelectorAll('.stop:not(.stop--cases)');
+  }
+
+  /** Where the player is, even while the founder is on the way there. */
+  private get here(): Element {
+    return this.stops[currentStop(loadSave().stars)]!;
   }
 
   /** The stop where the walk begins, if there is one to see. */
@@ -77,58 +120,37 @@ export class CampaignScreen extends LightElement {
     return Math.max(stop - 1, here - LONGEST_WALK);
   }
 
-  /** The start of the walk, when it is in another world than the end. */
-  private get leaving(): Element | undefined {
-    if (this.start === undefined) return undefined;
-    const stop = this.querySelectorAll('.stop:not(.stop--cases)')[this.start];
-    const arrival = this.querySelector('.founder')?.closest('.world');
-    return stop?.closest('.world') === arrival ? undefined : stop;
-  }
-
-  /** Walks from where the founder was last seen to where the player is now. */
-  private advance(): void {
-    const founder = this.querySelector<HTMLElement>('.founder');
-    if (!founder || !this.scenes) return;
-    const { start, leaving } = this;
+  /** Walks from where the founder was last seen to where the player is now. Returns how long it takes. */
+  private advance(): number {
+    const { start, city } = this;
     const here = currentStop(loadSave().stars);
     updateSave({ stop: here + 1 });
-    if (start === undefined) return;
-    const time = walk(founder, this.worlds, start, here);
-    if (leaving) setTimeout(() => this.showWorld('smooth'), time * 0.4);
+    return start === undefined ? 0 : walk(this.founder, route(city, start, here));
   }
 
   /** The part of the screen where nothing covers the map. */
   private get clear(): { top: number; bottom: number } {
+    if (WIDE.matches || SIDEWAYS.matches) return { top: 0, bottom: innerHeight };
     const panel = this.querySelector('.campaign__panel')!.getBoundingClientRect();
-    return {
-      top: WIDE.matches ? 0 : BAR,
-      bottom: WIDE.matches ? innerHeight : panel.top,
-    };
+    return { top: BAR, bottom: panel.top };
+  }
+
+  /** A stop has no size of its own: its disc is around this point, and its name below. */
+  private isInSight(stop: Element): boolean {
+    const { top, bottom } = this.clear;
+    const at = stop.getBoundingClientRect().top;
+    return at - 60 > top && at + 90 < bottom;
   }
 
   /** Brings a stop into the part of the map that nothing covers, if it is not in plain sight. */
-  private show(stop: Element | null, behavior: ScrollBehavior): void {
-    const target = stop?.getBoundingClientRect();
-    if (!target) return;
+  private show(stop: Element | null, behavior: ScrollBehavior, always = false): void {
+    if (!stop || (!always && this.isInSight(stop))) return;
     const { top, bottom } = this.clear;
-    // A stop has no size of its own: its disc is above this point, and its name below.
-    if (target.top - 60 > top && target.top + 90 < bottom) return;
+    const goal = Math.min(top + (bottom - top) * DEPTH, bottom - 100);
     scrollBy({
-      top: target.top - (top + bottom) / 2,
+      top: stop.getBoundingClientRect().top - goal,
       behavior: REDUCED_MOTION ? 'instant' : behavior,
     });
-  }
-
-  /** The world where the player is, from its sign down, unless that leaves them out of sight. */
-  private showWorld(behavior: ScrollBehavior): void {
-    const founder = this.querySelector('.founder');
-    const world = founder?.closest('.world')?.getBoundingClientRect();
-    if (!this.isConnected || !founder || !world) return;
-    const { bottom } = this.clear;
-    const top = this.clear.top + SIGN;
-    const depth = founder.getBoundingClientRect().top - world.top;
-    if (top + depth + 90 < bottom) scrollBy({ top: world.top - top, behavior });
-    else this.show(founder, behavior);
   }
 
   private async choose(chosen: Choice, byKeyboard = false): Promise<void> {
@@ -159,14 +181,14 @@ export class CampaignScreen extends LightElement {
 
   protected override render(): TemplateResult {
     const save = loadSave();
-    const { worlds, chosen, unlockAll, scenes } = this;
+    const { acts, city, chosen, unlockAll } = this;
     return html`<main class="campaign">
       <div class="campaign__side">
         <header class="campaign__bar">
           <a class="btn-icon" href="#/" aria-label=${t('Home')}>${icon('back')}</a>
           <h1>${t('Campaign')}</h1>
           <button class="btn" popovertarget="campaign-settings">
-            <i>${scenes?.feeling(save.difficulty)}</i>
+            <i>${feeling(save.difficulty)}</i>
             <span class="campaign__mode">${DIFFICULTY[save.difficulty].label}</span>
           </button>
         </header>
@@ -187,14 +209,17 @@ export class CampaignScreen extends LightElement {
           ${this.renderDifficulty(save.difficulty)} ${this.renderProgress(save)}
         </section>
       </div>
-      ${map({
-        worlds,
-        save,
-        unlockAll,
-        chosen,
-        scenes,
-        choose: (choice, byKeyboard) => void this.choose(choice, byKeyboard),
-      })}
+      <div class="map">
+        ${map({
+          acts,
+          city,
+          space: spaceForMap(),
+          save,
+          unlockAll,
+          chosen,
+          choose: (choice, byKeyboard) => void this.choose(choice, byKeyboard),
+        })}
+      </div>
     </main>`;
   }
 
@@ -217,7 +242,7 @@ export class CampaignScreen extends LightElement {
 
   private renderChosen(save: Save): TemplateResult {
     const { chosen } = this;
-    if ('casesOf' in chosen) return casesPanel(this.worlds[chosen.casesOf - 1]!, save);
+    if ('casesOf' in chosen) return casesPanel(this.acts[chosen.casesOf - 1]!, save);
     const level = LEVELS[chosen.stop];
     if (level) return levelPanel(level, stateOf(chosen.stop, save.stars, this.unlockAll), save);
     const missing = LEVELS.length - countWon(save.stars);
@@ -249,7 +274,7 @@ export class CampaignScreen extends LightElement {
                 this.requestUpdate();
               }}
             />
-            <i>${this.scenes?.feeling(difficulty)}</i>
+            <i>${feeling(difficulty)}</i>
             <strong>${DIFFICULTY[difficulty].label}</strong>
           </label>`,
       )}

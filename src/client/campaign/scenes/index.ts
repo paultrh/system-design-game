@@ -1,20 +1,11 @@
 import { svg } from 'lit';
 import type { Difficulty } from '../../../core/ops/types';
 import { banana, monkey, monkeyHead, plant } from './cast';
-import { dorm } from './dorm';
-import { garage } from './garage';
-import { founder } from './founder';
 import { C, at, box } from './ink';
 import type { Art } from './ink';
-import { headquarters } from './headquarters';
-import { lobby } from './lobby';
-import { megacorp } from './megacorp';
-import { office } from './office';
-import { orbit } from './orbit';
-import { roadside } from './roadside';
 import { bucket, candle, fire, laptop, leak, mug, rack, sparks } from './props';
 
-export { founder, roadside };
+export { founder } from './founder';
 
 /** What a difficulty feels like, for a server and its plant. */
 const FEELINGS: Record<Difficulty, () => Art> = {
@@ -41,17 +32,3 @@ export const feeling = (mood: Difficulty): Art =>
 /** A reminder that a level was won the hard way. */
 export const medal = (won: Exclude<Difficulty, 'normal'>): Art =>
   svg`<svg class="scene" viewBox="-20 -20 40 40" aria-hidden="true">${won === 'chaos' ? monkeyHead() : at(0, 17, fire(0.78))}</svg>`;
-
-/** One picture of the company per act, in order. */
-const SCENES: readonly ((mood: Difficulty) => Art)[] = [
-  dorm,
-  garage,
-  office,
-  lobby,
-  headquarters,
-  megacorp,
-  orbit,
-];
-
-export const scene = (act: number, mood: Difficulty): Art =>
-  svg`<svg class="scene" viewBox="0 0 1200 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${SCENES[act - 1]!(mood)}</svg>`;

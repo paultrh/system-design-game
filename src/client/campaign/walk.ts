@@ -1,42 +1,22 @@
-import { route } from './atlas';
-import type { World } from './atlas';
-import { pointOn } from './path';
-import type { Point } from './path';
+import { walkAlong } from './path';
+import type { Curve } from './path';
 
 /** Pixels per second. */
 const PACE = 260;
 const LONGEST = 3200;
-/** Behind a picture nobody sees them, so they run. */
-const HIDDEN = 0.25;
-const STEPS = 14;
 /** On the road rather than on top of a stop. */
-const DOWN = 24;
+const DOWN = 14;
 
-/** The founder walks to where the page has put them already, from an earlier stop. Returns how long it takes. */
-export function walk(
-  founder: HTMLElement,
-  worlds: readonly World[],
-  from: number,
-  to: number,
-): number {
-  const lands = [...document.querySelectorAll<HTMLElement>('.land')].map((land) =>
-    land.getBoundingClientRect(),
-  );
-  const points = route(worlds, from, to).flatMap(({ world, curve }) => {
-    const land = lands[world]!;
-    return Array.from({ length: STEPS + 1 }, (_, i): Point => {
-      const { x, y } = pointOn(curve, i / STEPS);
-      return { x: land.left + (x * land.width) / 100, y: land.top + y };
-    });
-  });
+/** The founder walks to where the page has put them already, along the way that led there. Returns how long it takes. */
+export function walk(founder: HTMLElement, way: readonly Curve[]): number {
+  const points = walkAlong(way);
   const goal = points.at(-1);
   if (!goal) return 0;
 
   const far = points.map(() => 0);
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [points[i - 1]!, points[i]!];
-    const hidden = i % (STEPS + 1) === 0;
-    far[i] = far[i - 1]! + Math.hypot(b.x - a.x, b.y - a.y) * (hidden ? HIDDEN : 1);
+    far[i] = far[i - 1]! + Math.hypot(b.x - a.x, b.y - a.y);
   }
   const length = far.at(-1)!;
   const timing = {

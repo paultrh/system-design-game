@@ -1,6 +1,7 @@
 import { t } from '../../core/shared/i18n';
-import { html, nothing, svg } from 'lit';
+import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
+import { guard } from 'lit/directives/guard.js';
 import { DIFFICULTY } from '../../core/ops/difficulty';
 import { LEVELS } from '../../core/ops/levels';
 import { DIFFICULTIES } from '../../core/ops/types';
@@ -8,170 +9,190 @@ import type { Difficulty } from '../../core/ops/types';
 import { isPassed } from '../interview/case-card';
 import { icon } from '../ui/icons';
 import type { Save } from '../ui/storage';
-import type { World } from './atlas';
-import { drawn } from './path';
+import { places, signText } from './atlas';
+import type { Act, City } from './atlas';
+import { NAME, linesOf } from './city/road';
+import type { Stop } from './city/road';
+import { crossing, picture, requests, sky } from './picture';
 import type { Point } from './path';
 import { countWon, currentStop, stateOf } from './progress';
 import type { LevelState } from './progress';
-import type * as Scenes from './scenes';
+import { founder, medal } from './scenes';
 
 /** What the player looks at: a stop on the road, or the interview cases of an act. */
 export type Choice = { stop: number } | { casesOf: number };
 
 export interface Journey {
-  worlds: readonly World[];
+  acts: readonly Act[];
+  city: City;
+  /** The width that the map can have. */
+  space: number;
   save: Save;
   unlockAll: boolean;
   chosen: Choice;
   /** `byKeyboard` when no pointer was involved. */
   choose: (choice: Choice, byKeyboard: boolean) => void;
-  /** The pictures. They come after the page, which works without them. */
-  scenes: typeof Scenes | undefined;
 }
 
-export const map = (journey: Journey): TemplateResult =>
-  html`<div class="map">${journey.worlds.map((world) => worldOn(world, journey))}</div>`;
-
-/** A picture of the company, and the ground in front of it with the road. */
-function worldOn(world: World, journey: Journey): TemplateResult {
-  const { act, title, levels, firstStop, layout } = world;
-  const { save, scenes, unlockAll } = journey;
+/**
+ * The city from the bottom up: the ground, what moves on it, the buildings, and the road above them all. Nothing moves
+ * within a picture, so that the browser paints each of them only once.
+ */
+export function map(journey: Journey): TemplateResult {
+  const { acts, city, save, unlockAll } = journey;
   const { stars, difficulty } = save;
   const here = currentStop(stars);
-  const states = levels.map((_, i) => stateOf(firstStop + i, stars, unlockAll));
-  // Nobody works there yet.
-  const dark = levels.length > 0 ? states.every((state) => state === 'locked') : here < firstStop;
-  const travelled = layout.road.slice(0, Math.max(0, here - firstStop + 1));
-  const stops = levels.length > 0 ? states.map((state, i) => level(i, state)) : [finish()];
+  const states = LEVELS.map((_, i) => stateOf(i, stars, unlockAll));
+  const isOpen = (stop: number) =>
+    (states[stop] ?? (here >= stop ? 'open' : 'locked')) !== 'locked';
+  const stand = places(city)[here]!.at;
+  const seen = [city, states.join()];
+  return html`<div
+    class="city"
+    style="width: ${city.width}px; height: ${city.bottom - city.top}px; zoom: ${Math.min(1, journey.space / city.width)}"
+  >
+    <div class="city__plane" style="top: ${-city.top}px">
+      ${guard(seen, () => {
+        const { ground, stands, road } = picture(city, acts, isOpen, here);
+        return html`${ground}${crossing(city)}${stands}${road}${requests(city, here)}`;
+      })}
+      ${acts.map((act) => district(act, journey, states))}
+      <div class="founder" data-testid="founder" data-stop=${here + 1} style=${put(stand)}>
+        <div>${founder(difficulty, countWon(stars) === LEVELS.length)}</div>
+      </div>
+      ${guard([city], () => sky(city))}
+    </div>
+  </div>`;
+}
 
-  function level(i: number, state: LevelState): TemplateResult {
+/** The name of an act, and what can be chosen in it. */
+function district(
+  { act, title, levels, cases, firstStop }: Act,
+  journey: Journey,
+  states: readonly LevelState[],
+): TemplateResult {
+  const { city, save } = journey;
+  const here = currentStop(save.stars);
+  const stops = city.stops.filter((stop) => stop.act === act - 1);
+  const { number, name } = signText(title);
+  const sign = city.signs[act - 1]!;
+  const won = levels.filter((_, i) => states[firstStop + i] === 'done').length;
+
+  const level = (stop: Stop, i: number) => {
     const index = firstStop + i;
     const { id, title } = levels[i]!;
-    const earned = stars[id] ?? 0;
-    const medal = DIFFICULTIES[save.ranks[id] ?? 0]!;
-    return stop({
-      at: layout.stops[i]!,
+    const state = states[index]!;
+    const earned = save.stars[id] ?? 0;
+    const won = DIFFICULTIES[save.ranks[id] ?? 0]!;
+    return button(journey, {
+      stop,
       look: `is-${state}`,
       choice: { stop: index },
-      name: t('Level {number}: {title}, {state}', {
+      label: t('Level {number}: {title}, {state}', {
         number: index + 1,
         title,
-        state: spoken(state, earned, medal),
+        state: spoken(state, earned, won),
       }),
-      title,
-      disc: html`${index + 1}${
-        state === 'locked' ? html`<i class="stop__lock">${icon('lock', 15)}</i>` : nothing
-      }${
-        state === 'done' && medal !== 'normal'
-          ? html`<i class="stop__medal">${scenes?.medal(medal)}</i>`
+      number: index + 1,
+      disc: html`${state === 'locked' ? html`<i class="stop__lock">${icon('lock', 14)}</i>` : nothing}
+      ${
+        state === 'done' && won !== 'normal'
+          ? html`<i class="stop__medal">${medal(won)}</i>`
           : nothing
       }`,
-      below: state === 'done' ? starRow(earned) : nothing,
+      below: state === 'done' ? starRow(earned, 16) : nothing,
     });
-  }
+  };
 
-  function finish(): TemplateResult {
+  const end = (stop: Stop) => {
     const there = here >= LEVELS.length;
-    return stop({
-      at: layout.stops[0]!,
+    return button(journey, {
+      stop,
       look: there ? 'is-next' : 'is-locked',
       choice: { stop: firstStop },
-      name: there ? t('The end of the road, you are here') : t('The end of the road'),
-      title: t('The end of the road'),
-      disc: icon('star', 30),
+      label: there ? t('The end of the road, you are here') : t('The end of the road'),
+      disc: icon('star', 26),
     });
-  }
+  };
 
-  function cases(): TemplateResult | typeof nothing {
-    if (!layout.cases) return nothing;
-    const passed = world.cases.filter(({ id }) => isPassed(save.interviews[id])).length;
-    const count = `${passed}/${world.cases.length}`;
-    return stop({
-      at: layout.cases,
-      look: `stop--cases ${passed === world.cases.length ? 'is-done' : ''}`,
-      choice: { casesOf: act },
-      name: `${count} ${t('Interviews')}, ${title}`,
-      title: t('Interviews'),
-      disc: icon('users', 26),
-      below: html`<span class="stop__count mono">${count}</span>`,
-    });
-  }
-
-  function stop(sight: Sight): TemplateResult {
-    const { at, look, choice, name, title, disc, below = nothing } = sight;
+  const interviews = (at: Point) => {
+    const passed = cases.filter(({ id }) => isPassed(save.interviews[id])).length;
+    const count = `${passed}/${cases.length}`;
+    const choice = { casesOf: act };
     const chosen = same(choice, journey.chosen);
-    const isHere = 'stop' in choice && choice.stop === here;
-    return html`<li class="stop ${look} ${chosen ? 'is-chosen' : ''}" style=${place(at)}>
+    return html`<li
+      class="stop stop--cases ${passed === cases.length ? 'is-done' : ''} ${chosen ? 'is-chosen' : ''}"
+      style=${put(at)}
+    >
       <button
-        aria-label=${name}
+        aria-label="${count} ${t('Interviews')}, ${title}"
         aria-pressed=${chosen}
-        aria-current=${isHere ? 'step' : nothing}
         @click=${(e: MouseEvent) => journey.choose(choice, e.detail === 0)}
       >
-        <span class="stop__disc mono">${disc}</span>
-        ${below}
-        <span class="stop__name">${title}</span>
+        <span class="stop__disc">${icon('users', 24)}</span>
+        <span class="stop__count mono">${count}</span>
       </button>
     </li>`;
-  }
+  };
 
-  return html`<section class="world world--${act} ${dark ? 'is-dark' : ''}" aria-label=${title}>
-    <div class="world__scene">${scenes?.scene(act, difficulty)}</div>
-    <header class="world__sign ${layout.road[0]![0].x > 50 ? '' : 'world__sign--right'}">
-      <h2>${title}</h2>
-      <span
-        >${
-          levels.length > 0
-            ? t('{won} of {levels} levels', {
-                won: states.filter((state) => state === 'done').length,
-                levels: levels.length,
-              })
-            : t('Interview cases that use everything')
-        }</span
-      >
-    </header>
-    <div class="land" style="height: ${layout.height}px">
-      ${svg`<svg class="road" viewBox="0 0 100 ${layout.height}" preserveAspectRatio="none" style="height: ${layout.height}px" aria-hidden="true">
-        ${layout.sideRoad ? svg`<path class="road__side" d=${drawn([layout.sideRoad])} />` : nothing}
-        <path class="road__edge" d=${drawn(layout.road)} />
-        <path class="road__ahead" d=${drawn(layout.road)} />
-        <path class="road__done" d=${drawn(travelled)} />
-      </svg>`}
-      ${layout.spots.map(
-        (at, i) =>
-          html`<i class="roadside" style=${place(at)}>${scenes?.roadside(act, i, difficulty)}</i>`,
-      )}
-      <ol class="stops">
-        ${stops}${cases()}
-      </ol>
+  return html`<section aria-label=${title}>
+    <header class="sign" style="${put(sign)}; width: ${sign.width}px">
+      <h2><span>${number}</span> ${name}</h2>
       ${
-        here >= firstStop && here < firstStop + layout.stops.length
-          ? html`<div
-              class="founder"
-              data-testid="founder"
-              data-stop=${here + 1}
-              style=${place(layout.stops[here - firstStop]!)}
+        levels.length > 0
+          ? html`<p
+              aria-label=${t('{won} of {levels} levels', { won, levels: levels.length })}
+              role="img"
             >
-              <div>${scenes?.founder(difficulty, countWon(stars) === LEVELS.length)}</div>
-            </div>`
+              ${won}/${levels.length}
+            </p>`
           : nothing
       }
-    </div>
+    </header>
+    <ol class="stops">
+      ${stops.map(
+        (stop, i) =>
+          html`${stop.kind === 'level' ? level(stop, i) : nothing}
+          ${stop.kind === 'end' ? end(stop) : nothing}
+          ${stop.cases ? interviews(stop.cases.at) : nothing}`,
+      )}
+    </ol>
   </section>`;
 }
 
 interface Sight {
-  at: Point;
+  stop: Stop;
   look: string;
-  choice: Choice;
+  choice: { stop: number };
   /** For those who hear the map rather than see it. */
-  name: string;
-  title: string;
+  label: string;
+  number?: number;
   disc: unknown;
   below?: unknown;
 }
 
-const place = ({ x, y }: Point) => `left: ${x}%; top: ${y}px`;
+function button(journey: Journey, sight: Sight): TemplateResult {
+  const { stop, look, choice, label, number, disc, below = nothing } = sight;
+  const chosen = same(choice, journey.chosen);
+  const isHere = choice.stop === currentStop(journey.save.stars);
+  // The name goes outwards, away from the road that comes in.
+  const side = stop.at.dx > 0 ? 'left' : 'right';
+  return html`<li class="stop ${look} ${chosen ? 'is-chosen' : ''}" style=${put(stop.at)}>
+    <button
+      aria-label=${label}
+      aria-pressed=${chosen}
+      aria-current=${isHere ? 'step' : nothing}
+      @click=${(e: MouseEvent) => journey.choose(choice, e.detail === 0)}
+    >
+      <span class="stop__disc mono" data-number=${number ?? nothing}>${disc}</span>
+      <span class="stop__name" style="${side}: calc(50% - ${NAME.inward}px)"
+        >${linesOf(stop.name, stop.room).map((words, i) => html`${i > 0 ? html` <br />` : nothing}${words}`)}${below}</span
+      >
+    </button>
+  </li>`;
+}
+
+const put = ({ x, y }: Point) => `left: ${x}px; top: ${y}px`;
 
 export const same = (a: Choice, b: Choice): boolean =>
   'stop' in a ? 'stop' in b && a.stop === b.stop : 'casesOf' in b && a.casesOf === b.casesOf;

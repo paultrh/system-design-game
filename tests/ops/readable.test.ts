@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_LEVEL } from '../../src/client/demo-level';
-import { crossing, distanceToWire, wirePoints } from '../../src/client/ops/wires';
+import { crossing, distanceToWire, wirePoints } from '../../src/core/ops/wires';
 import { INTERVIEWS } from '../../src/core/interview';
 import type { Scenario } from '../../src/core/ops/level';
 import { LEVELS } from '../../src/core/ops/levels';

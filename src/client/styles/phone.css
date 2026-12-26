@@ -276,7 +276,8 @@
   order: 1;
 }
 .card .inspector > .quiet,
-.card .inspector > .cloud-note {
+.card .inspector > .cloud-note,
+.card .inspector > .inside-open {
   order: 2;
 }
 .card .advisor,
@@ -405,6 +406,21 @@
   .brief footer {
     margin: 0 -20px;
     padding: 6px 20px 8px;
+  }
+  /* The drawing and the words side by side: both are in sight. */
+  .inside header h1 {
+    font-size: 20px;
+  }
+  .inside__body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+  .inside__drawing {
+    max-height: calc(100dvh - 130px);
+  }
+  .inside dl {
+    gap: 5px;
   }
   .brief--start .cast {
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

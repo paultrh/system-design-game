@@ -5,20 +5,20 @@ import { EXPERT_ACT, MAX_TOTAL } from '../../core/interview';
 import { isPassed } from '../interview/case-card';
 import { icon } from '../ui/icons';
 import type { Save } from '../ui/storage';
-import type { World } from './atlas';
+import type { Act } from './atlas';
 
 /** The interview cases that an act prepares for. */
-export const casesPanel = (world: World, { interviews }: Save): TemplateResult => html`
+export const casesPanel = ({ act, cases }: Act, { interviews }: Save): TemplateResult => html`
   <header><h2>${t('Interview cases')}</h2></header>
   <p class="quiet">
     ${
-      world.act === EXPERT_ACT
+      act === EXPERT_ACT
         ? t('They use everything you have learnt. About 15 minutes each.')
         : t('Best taken after the levels of this act. About 15 minutes each.')
     }
   </p>
   <ul class="case-links">
-    ${world.cases.map(({ id, title, company }) => {
+    ${cases.map(({ id, title, company }) => {
       const best = interviews[id];
       return html`<li>
         <a href="#/interview/${id}" class=${isPassed(best) ? 'is-done' : ''}>

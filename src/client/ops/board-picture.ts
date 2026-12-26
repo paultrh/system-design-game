@@ -10,7 +10,7 @@ import { cloudShape } from '../ui/cloud';
 import { ICONS } from '../ui/icons';
 import { componentColor } from '../ui/theme';
 import { TAPE_STRIP } from './board-renderer';
-import { wirePoints } from './wires';
+import { wirePoints } from '../../core/ops/wires';
 
 /** Pixels per square, and the size of a part. */
 const CELL = 56;

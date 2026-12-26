@@ -339,6 +339,19 @@
   background: var(--paper);
 }
 
+/* Texts that take turns in the same place, which is as high as the longest. */
+.one-of {
+  display: grid;
+}
+
+.one-of > * {
+  grid-area: 1 / 1;
+}
+
+.one-of > :not(.is-shown) {
+  visibility: hidden;
+}
+
 .board-list .num {
   grid-column: 4;
   font-family: var(--mono);

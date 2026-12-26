@@ -99,6 +99,8 @@ The simulation handles what an entry can say. A part that behaves like no other 
    loses, and that random players who avoid the part you introduce cannot master the level. If they
    can, it does not teach its lesson.
 5. `npm run balance` shows how both builds fare, wave by wave. Then play it.
+6. On the map, the level stands near an office. To give it a building of its own, draw one in `src/client/campaign/city/companies.ts`.
+   The road is laid again, and `tests/client/campaign-map.test.ts` checks that nothing covers it.
 
 You can sketch a level in the stage builder first (`#/builder`). The exported file uses the same fields as a
 level, so `waves`, `prebuilt` and `regions` can be copied over. A level also needs what it teaches: `introduces`,

@@ -21,11 +21,17 @@ What players and contributors will notice, latest first.
 - Boards with two zones show your region around them. What runs in both zones, such as a load balancer, stands in a lane of its
   own between them, and a small cloud marks what your provider looks after. Stages from before are rearranged when you open them.
 
+- How it is done: the card of each cloud component opens a drawing of what a provider builds behind it, what happens when one of the
+  machines dies, and what is still your job. In the codex too.
+- Under the hood works on every board with a cloud component, zones or not: the machines of a firewall or a load balancer stand
+  together in a blue frame, and requests go through them. The library has it too.
 - An act about security, with three levels: stop injections with a web firewall, refuse a botnet with a rate limiter, and close the
   side door when a second region opens.
 
 ### Changed
 
+- The campaign is a city. Its road winds from the bottom up, past the company of each level and through one district per act, with boats,
+  cars, a helicopter and a plane. Nothing covers the road any more.
 - The licence is now MIT, so the game is open source. It was PolyForm Noncommercial.
 - In an interview on a phone, the button to go on is always in sight.
 - Some levels could be won, or even mastered, without their lesson. Surge Pricing now asks for a group, the ticket sale for a
@@ -50,6 +56,8 @@ What players and contributors will notice, latest first.
 
 ### Fixed
 
+- A path that is lit up is drawn over the other wires, which could hide parts of it.
+- The card of the wave no longer changes height when you point at a kind of traffic.
 - On a slow machine, the map could open at its top instead of where the player is.
 - A web firewall takes longer to read a request than a rate limiter to count it. So the order of the two matters on the board, as it
   does in real life, and the post-mortem says so.

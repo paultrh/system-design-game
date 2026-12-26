@@ -1,4 +1,4 @@
-/* The campaign: a road through seven worlds, next to a panel. On a phone, the panel is at the bottom. */
+/* The campaign: a road through a city, from the bottom up, next to a panel. On an upright phone, the panel is at the bottom. */
 .campaign {
   --side: 380px;
   display: grid;
@@ -298,156 +298,102 @@
   margin-left: -8px;
 }
 
-/* The map */
+/* The map. Its layers, from the ground up: ground, boats and cars, buildings, road, requests, stops, what flies. */
 .map {
   isolation: isolate;
   min-width: 0;
   overflow: clip;
   border-inline: 2px solid var(--ink);
+  background: #63abd2;
 }
-
-.world {
-  --ground: #7fbf9f;
-  --mark: rgb(22 36 59 / 9%);
+.city {
   position: relative;
+  left: 50%;
+  transform: translateX(-50%);
 }
-/* Floorboards */
-.world--1 {
-  --ground: #a9774a;
-  --mark: #946538;
-}
-.world--1 .land {
-  background-image: repeating-linear-gradient(transparent 0 26px, var(--mark) 26px 28px);
-}
-/* A lawn, mown in stripes */
-.world--2 .land,
-.world--5 .land {
-  background-image: repeating-linear-gradient(
-    102deg,
-    transparent 0 70px,
-    rgb(255 255 255 / 10%) 70px 140px
-  );
-}
-/* Paving stones, small then large */
-.world--3 {
-  --ground: #b3bfc9;
-}
-.world--3 .land {
-  background-image:
-    linear-gradient(var(--mark) 2px, transparent 2px),
-    linear-gradient(90deg, var(--mark) 2px, transparent 2px);
-  background-size: 56px 56px;
-}
-.world--4 {
-  --ground: #aab8c8;
-}
-.world--4 .land {
-  background-image: repeating-linear-gradient(90deg, transparent 0 88px, var(--mark) 88px 90px);
-}
-.world--6 {
-  --ground: #d3dbe1;
-}
-.world--6 .land {
-  background-image:
-    linear-gradient(45deg, var(--mark) 25%, transparent 25% 75%, var(--mark) 75%),
-    linear-gradient(45deg, var(--mark) 25%, transparent 25% 75%, var(--mark) 75%);
-  background-position:
-    0 0,
-    45px 45px;
-  background-size: 90px 90px;
-}
-/* The sea, seen from above */
-.world--7 {
-  --ground: #3f9fc4;
-}
-
-/* The picture hides the road, and whoever walks behind it. */
-.world__scene {
-  position: relative;
-  z-index: 2;
-  overflow: hidden;
-  aspect-ratio: 1200 / 360;
-  border-bottom: 2px solid var(--ink);
-  background: var(--paper-deep);
-  /* Neither drawn nor animated while it is off the screen. */
-  content-visibility: auto;
-}
-.world + .world .world__scene {
-  border-top: 2px solid var(--ink);
-}
-
-.world__sign {
+/* Its top is where the first level is. */
+.city__plane {
   position: absolute;
-  z-index: 3;
-  top: 14px;
-  left: 14px;
-  padding: 7px 14px 5px;
-  border: 2px solid var(--ink);
-  border-radius: var(--radius-small);
-  background: var(--panel);
-  line-height: 1.25;
-}
-/* On the border, like the sign at the entrance of a town. */
-.world + .world .world__sign {
-  top: -22px;
-}
-.world__sign--right {
-  right: 14px;
-  left: auto;
-}
-.world__sign h2 {
-  font-size: 18px;
-}
-.world__sign span {
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.land {
-  position: relative;
-  background-color: var(--ground);
-}
-
-.road {
-  position: absolute;
-  top: 0;
   left: 0;
   width: 100%;
-  fill: none;
 }
-.road path {
-  vector-effect: non-scaling-stroke;
+.city__plane > svg {
+  position: absolute;
+  pointer-events: none;
 }
-.road__edge {
-  stroke: var(--ink);
-  stroke-width: 25;
-}
-.road__ahead {
-  stroke: var(--panel);
-  stroke-width: 20;
-}
-/* Behind the founder, the road is a wire that carries traffic. */
-.road__done {
-  stroke: var(--accent);
-  stroke-width: 20;
-}
-.road__side {
-  stroke: var(--ink);
-  stroke-width: 5;
-  stroke-dasharray: 1 12;
+.city__stands,
+.city__ground,
+.city__road {
+  stroke-linejoin: round;
   stroke-linecap: round;
 }
 
-.roadside {
+/* As high as the way of what moves in it, so that the browser can tell when that is on the screen. */
+.zone {
   position: absolute;
-  width: clamp(88px, 13%, 136px);
-  aspect-ratio: 140 / 134;
-  transform: translate(-50%, -50%);
+  left: 0;
+  width: 100%;
   pointer-events: none;
+}
+.mover {
+  position: absolute;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.mover svg {
+  position: absolute;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.rotor {
+  position: absolute;
+  top: -29px;
+  left: -26px;
+  width: 56px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+  animation: rotor 0.18s linear infinite alternate;
+}
+@keyframes rotor {
+  to {
+    transform: scaleX(0.25);
+  }
+}
+
+.sign {
+  position: absolute;
+  height: 52px;
+  padding: 5px 12px 0;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-small);
+  background: var(--panel);
+  line-height: 1.2;
+}
+.sign h2 {
+  font-size: 17px;
+  white-space: nowrap;
+}
+.sign span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sign p {
+  position: absolute;
+  top: 5px;
+  right: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stops {
+  display: contents;
 }
 
 .stop {
-  --size: 70px;
+  --size: 56px;
   position: absolute;
   width: 0;
   height: 0;
@@ -455,15 +401,12 @@
 .stop button {
   position: absolute;
   top: calc(var(--size) / -2);
-  left: 0;
-  display: grid;
-  justify-items: center;
-  width: max-content;
-  max-width: 146px;
+  left: calc(var(--size) / -2);
+  width: var(--size);
+  height: var(--size);
   padding: 0;
   border: 0;
   background: none;
-  transform: translateX(-50%);
   cursor: pointer;
 }
 .stop button:focus-visible {
@@ -488,6 +431,10 @@
     transform 0.1s,
     box-shadow 0.1s;
 }
+/* A picture of the number: the name of the button says it already. */
+.stop__disc[data-number]::before {
+  content: attr(data-number);
+}
 .stop button:hover .stop__disc {
   transform: translateY(-2px);
 }
@@ -499,15 +446,18 @@
   outline-offset: 4px;
 }
 .stop__name {
-  margin-top: 9px;
+  position: absolute;
+  top: calc(50% + 40px);
+  width: max-content;
   padding: 3px 9px 1px;
+  white-space: nowrap;
   border: 2px solid transparent;
   border-radius: 7px;
   background: var(--panel);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.2;
-  text-wrap: balance;
+  text-align: start;
 }
 .stop.is-chosen .stop__name {
   border-color: var(--ink);
@@ -522,7 +472,7 @@
 .stop.is-next .stop__disc {
   background: var(--accent);
 }
-.stop.is-next .stop__disc::before {
+.stop.is-next .stop__disc::after {
   content: '';
   position: absolute;
   z-index: -1;
@@ -586,11 +536,7 @@
 
 .stop .star-row {
   z-index: 1;
-  margin: -7px 0 -5px;
-  padding: 1px 6px;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
-  background: var(--panel);
+  margin: 1px 0 2px;
 }
 .stop .star-row .icon {
   fill: none;
@@ -601,15 +547,17 @@
 
 /* The interview cases of an act: a house by the road rather than a stop on it. */
 .stop--cases {
-  --size: 54px;
+  --size: 46px;
 }
 .stop--cases .stop__disc {
   border-radius: 14px;
 }
 .stop__count {
-  z-index: 1;
-  margin: -8px 0 -5px;
+  position: absolute;
+  top: calc(100% - 6px);
+  left: 50%;
   padding: 1px 8px 0;
+  transform: translateX(-50%);
   border: 2px solid var(--ink);
   border-radius: 12px;
   background: var(--panel);
@@ -619,7 +567,6 @@
 
 .founder {
   position: absolute;
-  z-index: 1;
   width: 0;
   height: 0;
   pointer-events: none;
@@ -627,9 +574,9 @@
 /* Standing on the top of the stop. */
 .founder > div {
   position: absolute;
-  bottom: 24px;
-  left: -38px;
-  width: 76px;
+  bottom: 20px;
+  left: -27px;
+  width: 54px;
   aspect-ratio: 88 / 114;
 }
 .founder .stride--step {
@@ -649,17 +596,6 @@
   to {
     visibility: hidden;
   }
-}
-
-/* Nobody works there yet. */
-.is-dark .land {
-  background-color: color-mix(in srgb, var(--ground) 30%, var(--paper));
-}
-.is-dark :is(.world__scene, .roadside) .scene {
-  filter: saturate(0.3) opacity(0.45);
-}
-.is-dark .scene * {
-  animation-play-state: paused;
 }
 
 @media (max-width: 1023px) {
@@ -744,11 +680,6 @@
   .map {
     border: 0;
   }
-  /* So that the dock hides nothing at the end of the road. */
-  .world--7 .land {
-    padding-bottom: 240px;
-    box-sizing: content-box;
-  }
 }
 
 /* One line in the dock: which level, what it is about, and a big button to play it. */
@@ -798,62 +729,41 @@
   }
 }
 
-/* A phone on its side: the map fills the screen, and the rest floats over it. */
+/* A phone on its side: the map has the full height, next to a narrow panel. */
 @media (min-width: 560px) and (max-width: 1023px) and (max-height: 520px) {
+  .campaign {
+    --side: 250px;
+    display: grid;
+  }
+  .campaign__side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 10px 8px max(10px, env(safe-area-inset-left));
+  }
   .campaign__bar {
-    position: fixed;
-    right: 0;
-    left: 0;
-    padding: 8px max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+    position: static;
+    padding: 0;
     border: 0;
     background: none;
-    pointer-events: none;
-  }
-  .campaign__bar > :is(a, .btn) {
-    border: 2px solid var(--ink);
-    border-radius: 12px;
-    background: var(--panel);
-    pointer-events: auto;
   }
   .campaign__bar h1 {
-    visibility: hidden;
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .campaign__bar .btn {
+    margin-left: auto;
   }
   .campaign__panel {
-    max-width: 440px;
-    padding: 6px 8px 6px 14px;
+    position: static;
+    margin: 0;
+    box-shadow: none;
   }
-  .campaign__panel > a.btn--go {
-    width: 58px;
-    height: 58px;
-  }
-  .campaign__panel > .btn--quiet {
-    display: none;
-  }
-  .world__scene {
-    aspect-ratio: auto;
-    height: 170px;
-  }
-  .world__sign,
-  .world + .world .world__sign {
-    right: 0;
-    left: 0;
-    width: max-content;
-    margin-inline: auto;
-  }
-}
-
-@media (max-width: 600px) {
-  .world__scene {
-    aspect-ratio: 16 / 9;
-  }
-  .stop {
-    --size: 64px;
-  }
-  .founder > div {
-    bottom: 21px;
-  }
-  .stop button {
-    max-width: 138px;
+  .campaign__panel > .panel__concept {
+    white-space: normal;
   }
 }
 
@@ -866,28 +776,6 @@
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.scene .sky {
-  transition: fill 0.5s;
-}
-
-.scene .pop {
-  animation: scene-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-}
-.scene .pop:nth-of-type(even) {
-  animation-delay: 0.12s;
-}
-.scene .pop:nth-of-type(3n) {
-  animation-delay: 0.22s;
-}
-@keyframes scene-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6, 0);
-  }
 }
 
 .scene .blink {
@@ -920,53 +808,5 @@
   85%,
   to {
     transform: translateY(var(--fall));
-  }
-}
-
-/* Hangs from its top. */
-.scene .swing {
-  animation: scene-swing 1.6s ease-in-out infinite alternate;
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-}
-@keyframes scene-swing {
-  from {
-    transform: rotate(-7deg);
-  }
-  to {
-    transform: rotate(7deg);
-  }
-}
-
-.scene .drift {
-  animation: scene-drift 6s ease-in-out infinite alternate;
-}
-@keyframes scene-drift {
-  to {
-    transform: translate(10px, -7px);
-  }
-}
-
-.scene .spin {
-  animation: scene-spin 1.6s linear infinite;
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-}
-@keyframes scene-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* The monorail. */
-.scene .ride {
-  animation: scene-ride 16s ease-in-out infinite alternate;
-}
-@keyframes scene-ride {
-  from {
-    transform: translateX(-640px);
-  }
-  to {
-    transform: translateX(230px);
   }
 }

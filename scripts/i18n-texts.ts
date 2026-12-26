@@ -4,6 +4,7 @@ import { INTERVIEWS } from '../src/core/interview';
 import { COMPONENTS } from '../src/core/ops/components';
 import { DIFFICULTY } from '../src/core/ops/difficulty';
 import { FLOW_INFO } from '../src/core/ops/flows';
+import { INSIDES } from '../src/core/ops/insides';
 import { LEVELS } from '../src/core/ops/levels';
 import { SOLUTIONS } from '../src/core/ops/solutions';
 import { LIBRARY } from '../src/core/ops/library';
@@ -11,7 +12,7 @@ import { TRAFFIC } from '../src/core/ops/traffic';
 import { isIdentifier } from '../src/core/shared/i18n';
 
 /** Fields that hold no words. */
-const NOT_TEXT = new Set(['url', 'wires', 'tapes', 'zone', 'short']);
+const NOT_TEXT = new Set(['url', 'wires', 'copies', 'tapes', 'zone', 'short']);
 
 /** Every text in a piece of content, in reading order. */
 function textsIn(content: unknown): string[] {
@@ -58,7 +59,10 @@ export function englishTexts(): Record<string, string[]> {
   const seen = new Set<string>();
   const once = (texts: string[]) => texts.filter((text) => !seen.has(text) && seen.add(text));
   return {
-    game: once([...textsInCode(), ...textsIn([COMPONENTS, TRAFFIC, FLOW_INFO, DIFFICULTY])]),
+    game: once([
+      ...textsInCode(),
+      ...textsIn([COMPONENTS, INSIDES, TRAFFIC, FLOW_INFO, DIFFICULTY]),
+    ]),
     campaign: once(textsIn([LEVELS, SOLUTIONS])),
     library: once(textsIn(LIBRARY)),
     interviews: once(textsIn(INTERVIEWS)),

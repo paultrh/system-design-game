@@ -35,7 +35,8 @@ import {
 import { sound } from '../ui/sound';
 import { loadSave, recordWin, SPEED_RANGE, updateSave } from '../ui/storage';
 import '../ui/dialog';
-import { isFolded } from '../../core/ops/flat';
+import { hasHood } from '../../core/ops/flat';
+import { insideView } from './inside-view';
 import { BoardRenderer } from './board-renderer';
 import type { BoardView } from './board-renderer';
 import { BoardCursor } from './board-cursor';
@@ -100,8 +101,10 @@ export class OpsScreen extends LightElement {
   @property() exit = '#/campaign';
 
   @state() private dialog: 'briefing' | 'debrief' | 'solution' | null = null;
-  /** Under the hood: every machine in its zone, where the lane draws them as one part. */
+  /** Under the hood: every machine, where the simple view draws them as one part. */
   @state() private flat = false;
+  /** The part whose inside is shown. The game waits meanwhile. */
+  @state() private explained: ComponentKind | null = null;
   @state() private paused = false;
   /** Power of two: 0 is normal speed. */
   @state() private speed = loadSave().speed;
@@ -266,7 +269,7 @@ export class OpsScreen extends LightElement {
     // After a hidden tab or a long stall, resume instead of fast-forwarding.
     const elapsed = Math.min(100, now - this.lastFrame);
     this.lastFrame = now;
-    if (!this.paused && !this.dialog && this.sim.phase === 'wave') {
+    if (!this.paused && !this.dialog && !this.explained && this.sim.phase === 'wave') {
       this.accumulator += elapsed * 2 ** this.speed;
       while (this.accumulator >= TICK_MS) {
         this.accumulator -= TICK_MS;
@@ -281,7 +284,9 @@ export class OpsScreen extends LightElement {
     }
     this.handleEvents(this.sim.drainEvents());
     this.input.scrollAtEdge();
-    this.view.flat = this.flat && this.canUnfold && !this.input.isBuilding;
+    // Without anything left to take apart, the simple view is back, and stays.
+    if (this.flat && !this.canUnfold) this.flat = false;
+    this.view.flat = this.flat && !this.input.isBuilding;
     this.renderer?.draw(this.sim, this.view, this.accumulator / TICK_MS);
     if (now - this.lastPanelRefresh > PANEL_REFRESH_MS) {
       this.lastPanelRefresh = now;
@@ -434,7 +439,7 @@ export class OpsScreen extends LightElement {
   private readonly onKey = (event: KeyboardEvent): void => {
     const { target } = event;
     if (!(target instanceof HTMLElement) || target.closest(FORM_FIELDS)) return;
-    if (this.dialog || event.altKey) return;
+    if (this.dialog || this.explained || event.altKey) return;
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey) return this.command(event, key);
     if (key === 'tab') this.isTabbing = true;
@@ -574,11 +579,16 @@ export class OpsScreen extends LightElement {
         })}
       </div>
       ${this.isAskedToTurn ? turnPhone(this.stayUpright) : nothing}
+      <nines-dialog .content=${this.renderDialog()} .onDismiss=${this.dismissDialog}></nines-dialog>
       <nines-dialog
-        .content=${this.renderDialog()}
-        .onDismiss=${this.dismissDialog}
+        .content=${this.explained && insideView(this.explained, this.closeInside)}
+        .onDismiss=${this.closeInside}
       ></nines-dialog>`;
   }
+
+  private readonly closeInside = (): void => {
+    this.explained = null;
+  };
 
   private get isAskedToTurn(): boolean {
     return !this.design && !this.dialog && !this.staysUpright && isPhoneUpright();
@@ -646,6 +656,7 @@ export class OpsScreen extends LightElement {
       setSafe: (safe) => this.attempt(sim.setSafe(id, safe), 'place'),
       sell: () => this.input.removeSelected(),
       move: () => this.input.toggleMove(),
+      explain: () => (this.explained = this.sim.topology.nodes.get(id)?.kind ?? null),
       close: () => {
         this.input.clearSelection();
         this.requestUpdate();
@@ -838,9 +849,8 @@ export class OpsScreen extends LightElement {
     </div>`;
   }
 
-  /** Does the lane hold anything to take apart? */
   private get canUnfold(): boolean {
-    return [...this.sim.nodes].some((node) => isFolded(this.sim, node));
+    return hasHood(this.sim);
   }
 
   private renderHood(): TemplateResult {
@@ -849,7 +859,7 @@ export class OpsScreen extends LightElement {
       class="btn ${this.flat ? 'is-on' : ''}"
       data-testid="under-the-hood"
       aria-label=${label}
-      title=${t('Shows every machine in its zone')}
+      title=${t('Shows the machines behind each cloud component')}
       @click=${() => {
         this.flat = !this.flat;
         // Chosen squares belong to the simple view.

@@ -2,7 +2,7 @@ import { percentage, t } from '../../core/shared/i18n';
 import { COMPLAINS, healthOf } from '../../core/ops/advisor';
 import { pathOf } from '../../core/ops/flows';
 import { COMPONENTS, radiusOf, slotsOf } from '../../core/ops/components';
-import { copiesBetween, handlerOf, unfold, wiresBetween } from '../../core/ops/flat';
+import { copiesBetween, handlerOf, isRented, unfold, wiresBetween } from '../../core/ops/flat';
 import type { Tile } from '../../core/ops/flat';
 import type { Region } from '../../core/ops/level';
 import {
@@ -40,7 +40,7 @@ import {
 } from '../ui/theme';
 import { CLOUD } from '../ui/cloud';
 import { traceShape } from './request-shapes';
-import { crossing, distanceToWire, pointAlong, wireCurve, wirePoints } from './wires';
+import { crossing, distanceToWire, pointAlong, wireCurve, wirePoints } from '../../core/ops/wires';
 
 const CLOUD_PATH = new Path2D(CLOUD);
 
@@ -49,6 +49,15 @@ interface Area {
   y: number;
   width: number;
   height: number;
+}
+
+/** A link as it is drawn, in pixels. */
+interface Wire {
+  points: Point[];
+  color: string;
+  /** Lit up or selected. */
+  strong: boolean;
+  ocean: boolean;
 }
 
 /** What the player is currently doing, as far as drawing is concerned. */
@@ -70,7 +79,7 @@ export interface BoardView {
   hoverNode: NodeId | null;
   /** The square chosen with the keyboard. */
   cursor: Point | null;
-  /** Every machine in its zone, without the lane. */
+  /** Under the hood: every machine, instead of the parts that stand for them. */
   flat: boolean;
 }
 
@@ -282,6 +291,8 @@ export class BoardRenderer {
     ctx.clearRect(0, 0, this.width, this.height);
     this.tiles = view.flat ? unfold(sim) : null;
     this.drawGrid(sim, view);
+    const groups = this.groups();
+    for (const group of groups) this.drawGroup(group);
     this.drawRanges(sim, view);
     this.arrows = this.tiles
       ? wiresBetween(this.tiles, sim.topology.links.values()).map(({ from, to, link }) => ({
@@ -295,6 +306,7 @@ export class BoardRenderer {
     if (sim.level.zones) this.drawHome(sim.regions[0]);
     this.drawDraggedLink(view);
     this.drawRequests(sim, view, alpha);
+    for (const { x, y } of groups) this.drawCloud(x, y, 0);
     if (this.tiles) for (const tile of this.tiles) this.drawNode(sim, asNode(tile), view, tile);
     else {
       for (const node of sim.nodes) this.drawNode(sim, node, view);
@@ -321,6 +333,32 @@ export class BoardRenderer {
         ctx.fill();
       }
     }
+  }
+
+  /** The squares of each part whose machines stand together, in pixels. */
+  private groups(): Area[] {
+    const grouped = (this.tiles ?? []).filter((tile) => tile.grouped);
+    return [...Map.groupBy(grouped, ({ node }) => node.id).values()].map((machines) => {
+      const first = this.toPixels(machines[0]!);
+      const last = this.toPixels(machines.at(-1)!);
+      const reach = this.cell * 0.47;
+      return {
+        x: first.x - reach,
+        y: first.y - reach,
+        width: last.x - first.x + reach * 2,
+        // Down to the name of the last machine.
+        height: last.y - first.y + reach * 2 + this.cell * 0.12,
+      };
+    });
+  }
+
+  /** Several machines, one part: the provider runs all that stands in here. */
+  private drawGroup(area: Area): void {
+    const { ctx, cell } = this;
+    this.fillArea(area, `${THEME.cloud}14`);
+    ctx.lineWidth = Math.max(1.5, cell * 0.025);
+    ctx.strokeStyle = `${THEME.cloud}99`;
+    ctx.stroke();
   }
 
   private drawZones(sim: OpsSim, { placing, flat }: BoardView): void {
@@ -467,7 +505,7 @@ export class BoardRenderer {
     if (this.tiles) for (const pair of copiesBetween(this.tiles)) this.drawCopying(pair);
     const { traced } = view;
     const path = traced && pathOf(sim.topology, sim.sources, traced);
-    for (const arrow of this.arrows) {
+    const wires = this.arrows.map((arrow): Wire => {
       const { links } = arrow;
       const selected =
         links.some(
@@ -482,11 +520,17 @@ export class BoardRenderer {
       const [first] = links;
       // Wires carry every kind of traffic, so only a traced path has a colour.
       const ocean = isFar(pingBetween(sim.regions, nodes.get(first!.from)!, nodes.get(first!.to)!));
-      if (!path) this.strokeWire(from, to, THEME.wire, selected, ocean);
-      else if (links.some(({ id }) => path.has(id)))
-        this.strokeWire(from, to, trafficColor(traced), true, ocean);
-      else this.strokeWire(from, to, THEME.grid, false, ocean);
-    }
+      const points = wireCurve(from, to).map((p) => this.toPixels(p));
+      if (!path) return { points, color: THEME.wire, strong: selected, ocean };
+      const lit = links.some(({ id }) => path.has(id));
+      return { points, color: lit ? trafficColor(traced) : THEME.grid, strong: lit, ocean };
+    });
+    // What is lit up comes last, all its edges before its lines, so that no wire hides another.
+    const [strong, others] = [wires.filter((w) => w.strong), wires.filter((w) => !w.strong)];
+    for (const wire of others) this.strokeWire(wire);
+    for (const wire of strong) this.strokeEdge(wire);
+    for (const wire of strong) this.strokeLine(wire);
+    for (const wire of strong) this.drawArrow(wire);
   }
 
   /** The two halves keep each other up to date. */
@@ -503,28 +547,43 @@ export class BoardRenderer {
     ctx.setLineDash([]);
   }
 
-  /** Wires that cross an ocean are dashed: the same length on screen, but a longer trip. */
-  private strokeWire(a: Point, b: Point, color: string, strong: boolean, ocean = false): void {
-    const { ctx, cell } = this;
-    const points = wireCurve(a, b).map((p) => this.toPixels(p));
+  private strokeWire(wire: Wire): void {
+    this.strokeEdge(wire);
+    this.strokeLine(wire);
+    this.drawArrow(wire);
+  }
+
+  private trace(points: Point[]): void {
+    const { ctx } = this;
     ctx.beginPath();
     for (const p of points) ctx.lineTo(p.x, p.y);
-    ctx.lineWidth = Math.max(3, cell * 0.1);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+  }
+
+  /** A band of paper around the wire, which keeps it apart from those that it crosses. */
+  private strokeEdge({ points }: Wire): void {
+    const { ctx, cell } = this;
+    this.trace(points);
+    ctx.lineWidth = Math.max(3, cell * 0.1);
     ctx.strokeStyle = THEME.paper;
     ctx.stroke();
+  }
+
+  /** Wires that cross an ocean are dashed: the same length on screen, but a longer trip. */
+  private strokeLine({ points, color, strong, ocean }: Wire): void {
+    const { ctx, cell } = this;
+    this.trace(points);
     // A flat board has many of them.
     const width = strong ? 0.1 : this.tiles ? 0.035 : 0.065;
     ctx.lineWidth = Math.max(this.tiles ? 1 : 2, cell * width);
-    ctx.strokeStyle = color + (strong ? 'cc' : '6e');
+    ctx.strokeStyle = strong ? color : color + '6e';
     if (ocean) ctx.setLineDash([cell * 0.02, cell * 0.17]);
     ctx.stroke();
     ctx.setLineDash([]);
-    this.drawArrow(points, color);
   }
 
-  private drawArrow(points: Point[], color: string): void {
+  private drawArrow({ points, color, strong }: Wire): void {
     const { ctx, cell } = this;
     const tip = pointAlong(points, 0.54);
     const tail = pointAlong(points, 0.5);
@@ -538,14 +597,16 @@ export class BoardRenderer {
     ctx.lineTo(-size * 0.8, size);
     ctx.lineTo(-size * 0.8, -size);
     ctx.closePath();
-    ctx.fillStyle = color;
+    ctx.fillStyle = strong ? THEME.paper : color;
     ctx.fill();
     ctx.restore();
   }
 
   private drawDraggedLink(view: BoardView): void {
     if (!view.dragging) return;
-    this.strokeWire(view.dragging.start, view.dragging.to, THEME.ink, true);
+    const { start, to } = view.dragging;
+    const points = wireCurve(start, to).map((p) => this.toPixels(p));
+    this.strokeWire({ points, color: THEME.ink, strong: true, ocean: false });
   }
 
   // --------------------------------------------------------------- requests
@@ -637,7 +698,7 @@ export class BoardRenderer {
 
     if (node.kind === 'internet') {
       if (sim.sources.length > 1) this.drawUsers(sim, node, center, size);
-    } else this.drawFace(node, duty, center, size, isRented(sim, whole));
+    } else this.drawFace(node, duty, center, size, hasCloud(sim, whole, tile));
     if (!tile && showsConnector(sim, node, view)) this.drawConnector(center.x + size / 2, center.y);
     this.drawBugs(sim, node, center, size);
     ctx.restore();
@@ -1033,9 +1094,9 @@ function isDue(last: Map<NodeId, number>, id: NodeId, now: number, gap: number):
   return true;
 }
 
-/** Does the provider run it, and has the campaign said so already? */
-const isRented = (sim: OpsSim, { kind }: OpsNode): boolean =>
-  !sim.level.cloudless && COMPONENTS[kind].managed !== undefined;
+/** Machines that stand together share the cloud of their group. */
+const hasCloud = (sim: OpsSim, whole: OpsNode, tile?: Tile): boolean =>
+  isRented(sim, whole) && !tile?.grouped;
 
 const dutyOf = (half: 'active' | 'standby') => (half === 'active' ? 'primary' : 'standby');
 

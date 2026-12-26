@@ -36,7 +36,11 @@ With two regions or more, `shoresOf` also gives the users near home a place, `NE
 With `zones`, the home region starts at column `REGION_LEFT`. `canStand` keeps machines inside it, and `inBothZones` says what
 survives the loss of one.
 
-“Under the hood” draws the same simulation without the lane: `flat.ts` says which machines a part stands for, and where they go.
+“Under the hood” draws the same simulation, machine by machine: `flat.ts` says which machines a part stands for, and where they go.
+In a lane, they go to their zones. Elsewhere, those of a part that the provider runs stand together around its square.
+
+`insides.ts` says how a provider builds each component. The cards draw all of it, and `flat.ts` puts its `live` machines on the
+board, so the two agree.
 
 Other rules are switched on by a level in the same way, and cost nothing elsewhere: `copiesLag` (databases are
 Fast or Safe), `retries` (people press refresh), `ceilings` (rate limiters shed load), and `hot` and
@@ -114,13 +118,20 @@ save, must not load a module that holds texts.
 
 ## Client
 
-The campaign is a map. `campaign/path.ts` lays out the road of one world: across in shares of the width, down in pixels, so
-nothing has to be measured. `atlas.ts` joins the worlds, once for upright phones and once for wider screens, `progress.ts` says which level is
-where, and `map.ts` draws it. `walk.ts` moves the founder along the same curves. The save remembers the last stop (`stop`), so that a win
-is followed by a walk.
+The campaign is a map of a city, which `campaign/atlas.ts` lays out without a browser. The same width always gives the same city,
+so every width in `WIDTHS` is tested, in every language. First `city/road.ts` lays the road, stop by stop from the bottom up, and each stop takes
+the ground that it needs: its disc, its name, its company, and the real curve of the road. When the road gets stuck, it goes back a few stops
+and tries another way. `city/borders.ts` draws the line between two districts. Last, the buildings of each district fill what is
+still free. So nothing can cover the road, a stop, a name or a sign.
 
-The pictures of the campaign are in `campaign/scenes`, one file per act, and `roadside.ts` for what stands along the road. A scene is a function of the difficulty: `only`
-draws what belongs to one of them. `ink.ts` has the brushes, `cast.ts` the people and the monkeys, `props.ts` the rest.
+`city/brushes.ts` has the brushes of the drawings: blocks, tubes, domes and gables on isometric tiles. Each drawing knows its outline.
+`city/companies.ts` has the building of each level, `city/districts.ts` those of each act, and `city/vehicles.ts` what moves. `picture.ts` paints the city in
+layers, and `map.ts` puts the stops on top. `life.ts` moves the boats, the cars, the helicopter and the plane, with `transform` and `opacity` only, and only
+what is on the screen. Nothing moves for those who prefer less motion. `progress.ts` says which level is where, and `walk.ts` moves the founder
+along the same curves. The save remembers the last stop (`stop`), so that a win is followed by a walk.
+
+The founder and the small pictures of the difficulties are in `campaign/scenes`: `ink.ts` has the brushes, `cast.ts` the founder and the monkeys,
+`props.ts` the rest.
 
 Components extend `LightElement`: Lit without shadow DOM, so one set of stylesheets and design
 tokens (`styles/tokens.css`) applies everywhere. Canvas code cannot read those cheaply, so

@@ -76,8 +76,3 @@ Levels, interview questions and famous systems are plain data files, so you can 
 
 Copyright © 2026 paultrh. Everything here, code, texts and artwork, is under the [MIT License](LICENSE). Use it, change it, share
 it, even in a product that you sell. Keep the copyright line and the text of the licence with every copy.
-
-The Overpass typefaces are under the SIL Open Font License 1.1. Every copy of the game has the licences of all that it is made
-of in `licences.txt`. The way of working is inspired by
-[OpenFront](https://github.com/openfrontio/OpenFrontIO), with no affiliation and none of its code or assets. The companies
-in the library have nothing to do with this game.

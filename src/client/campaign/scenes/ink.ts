@@ -1,34 +1,25 @@
-import { nothing, svg } from 'lit';
+import { svg } from 'lit';
 import type { SVGTemplateResult } from 'lit';
-import { keyed } from 'lit/directives/keyed.js';
-import type { Difficulty } from '../../../core/ops/types';
 import { THEME } from '../../ui/theme';
 
-/** The brushes of the scenes. Outlines come from the stylesheet: see `.scene`. */
+/** The brushes of the founder and of the small pictures. Outlines come from the stylesheet: see `.scene`. */
 export type Art = SVGTemplateResult;
 export type Point = readonly [x: number, y: number];
 
 /** The colours of the game, and those of the few things it has none for. */
 export const C = {
   ink: THEME.ink,
-  paper: THEME.paper,
   shade: '#c3d0da',
   steel: '#8495a6',
   slate: '#3a4d6b',
   white: THEME.panel,
   yellow: THEME.accent,
-  cream: '#ffe9a6',
   orange: '#e8740c',
   red: '#d42a3c',
   green: '#1a9c74',
   leaf: '#4bb58f',
-  teal: '#0a8a96',
   blue: '#2466d1',
-  purple: '#7b3fc4',
   glass: '#cfe6f0',
-  wood: '#d3a067',
-  bark: '#94633c',
-  card: '#dcb988',
   fur: '#8b5a3a',
   muzzle: '#eec79a',
 } as const;
@@ -66,13 +57,5 @@ export function at(x: number, y: number, art: unknown, placing: Placing = {}): A
   return svg`<g transform="translate(${x} ${y}) rotate(${tilt}) scale(${flip ? -scale : scale} ${scale})">${art}</g>`;
 }
 
-/** Runs one of the animations of the stylesheet. */
-export const moving = (animation: 'swing' | 'flicker' | 'drift' | 'spin', art: unknown) =>
-  svg`<g class=${animation}>${art}</g>`;
-
 export const times = (count: number, draw: (i: number) => Art): Art[] =>
   Array.from({ length: count }, (_, i) => draw(i));
-
-/** What is only there at some difficulties. It jumps in when the player changes to them. */
-export const only = (mood: Difficulty, art: Partial<Record<Difficulty, () => unknown>>): unknown =>
-  keyed(mood, art[mood] ? svg`<g class="pop">${art[mood]()}</g>` : nothing);

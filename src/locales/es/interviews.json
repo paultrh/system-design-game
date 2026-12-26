@@ -154,7 +154,6 @@
   "Design a rate limiter": "Diseñar un limitador de tráfico",
   "Small box, big consequences": "Una caja pequeña con mucho poder",
   "Token bucket": "Cubo de tokens",
-  "Shared counters": "Contadores compartidos",
   "Race conditions": "Condiciones de carrera",
   "Failing open": "Fail-open",
   "A few clients send so many requests to our public API that everybody else suffers. Design something that limits how fast each client can call us.": "Unos pocos clientes mandan tantas peticiones a nuestra API pública que todos los demás lo sufren. Diseña algo que limite a qué ritmo puede llamarnos cada cliente.",

@@ -346,3 +346,30 @@ test('a solution can be read, then watched, and wins no stars', async ({ page })
   await expect(page.getByTestId('show')).toHaveCount(0);
   await expect(page.getByText('Next, wave 1 of 3')).toBeVisible();
 });
+
+for (const [screen, width, height] of [
+  ['a desktop', 1440, 860],
+  ['a small desktop', 1100, 760],
+  ['an upright phone', 390, 844],
+  ['a phone on its side', 844, 390],
+] as const) {
+  test(`pointing at the traffic never resizes the card of the wave: ${screen}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/#/level/black-friday');
+    await page.getByTestId('begin').click();
+    if (height < 400) await page.getByTestId('wave-pill').click();
+    const card = page.locator('.forecast');
+    const box = await card.boundingBox();
+    const rows = card.locator('[data-traffic]');
+    expect(await rows.count()).toBeGreaterThan(1);
+    for (const row of await rows.all()) {
+      await row.hover();
+      expect(await card.boundingBox()).toEqual(box);
+      await row.click();
+      expect(await card.boundingBox()).toEqual(box);
+      await row.click();
+    }
+  });
+}

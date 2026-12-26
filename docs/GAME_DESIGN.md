@@ -49,11 +49,13 @@ a zone, and dies with it. What runs in both, such as a load balancer, a queue, s
 own between them. So the place says _where_ a part runs. _Who_ keeps it alive is another question: a small cloud marks what the
 provider looks after. A group is in both zones too, but its servers are yours.
 
-**The campaign page is a road.** It goes by one stop per level, through one world per act: the company grows from a dorm
-room to a megacorp. The founder stands at the first level that is not won, and walks on after each win. A stop
+**The campaign page is a city.** A road winds through it from the bottom up, with one stop per level and one district per act: the company grows
+from a dorm room to a megacorp, and the buildings grow with it. Near each stop stands the company of its real-world case. What cannot be played yet is
+pale, like a plan. The founder stands at the first level that is not won, and walks on after each win. Nothing ever covers the road, a stop or a name. A stop
 shows its number, its stars, and a sign for a win on a harder mode. Choosing it opens a panel with its real-world case, its concept, the
-parts it adds and a picture worked out from its data (`core/ops/blueprint.ts`), with the new parts in yellow. Interview cases stand beside
-the road, since nobody has to pass them to go on. A new level needs no drawing: it is one more stop.
+parts it adds and a picture worked out from its data (`core/ops/blueprint.ts`), with the new parts in yellow. Interview cases stand on side
+roads, since nobody has to pass them to go on. A new level needs no drawing: until it has a building of its own in `campaign/city/companies.ts`, it gets
+an office.
 
 **A briefing is read in ten seconds.** The story, the new part, a question, three goals and a big button. The lesson, the cast, the
 traffic and the estimate are under “Learn more”, for those who like to read first.

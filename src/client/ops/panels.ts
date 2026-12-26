@@ -29,6 +29,7 @@ import { icon } from '../ui/icons';
 import { chip } from '../ui/chip';
 import { trafficColor } from '../ui/theme';
 import { offeredParts } from '../../core/ops/offer';
+import { insideButton } from './inside-view';
 import { PALETTE_KEYS } from './palette';
 
 /** Stateless pieces of the campaign screen. */
@@ -214,17 +215,33 @@ function troubleRows({ level, waveIndex }: OpsSim, wave: Wave): TemplateResult {
   }`;
 }
 
-/** What the request that is lit up asks for, in the words of this level. */
+/**
+ * What the request that is lit up asks for, in the words of this level.
+ * All the texts share one place, as high as the longest, so that the card never changes size under the mouse.
+ */
 function tracedRequest(
   { level }: OpsSim,
   { spawns, hidden }: Wave,
   traced: TrafficKind | null,
 ): TemplateResult | typeof nothing {
-  const story = traced && level.requests?.[traced];
-  if (story && spawns.some(({ kind }) => kind === traced))
-    return html`<p data-testid="request">${story}</p>`;
-  if (hidden?.rates || traced) return nothing;
-  return html`<p class="quiet">${t('Select a kind of traffic to see its path.')}</p>`;
+  if (hidden?.rates) return nothing;
+  const stories = [...new Set(spawns.map(({ kind }) => kind))].flatMap((kind) => {
+    const story = level.requests?.[kind];
+    return story ? [{ kind, story }] : [];
+  });
+  const told = stories.find(({ kind }) => kind === traced);
+  return html`<div class="one-of">
+    <p class="quiet ${told ? '' : 'is-shown'}">${t('Select a kind of traffic to see its path.')}</p>
+    ${stories.map(
+      (each) =>
+        html`<p
+          class=${each === told ? 'is-shown' : ''}
+          data-testid=${each === told ? 'request' : nothing}
+        >
+          ${each.story}
+        </p>`,
+    )}
+  </div>`;
 }
 
 /** What the part in hand does, for screens without tooltips. */
@@ -348,6 +365,8 @@ export interface InspectorActions {
   setScaling(minimum: number, scaleAt: number): void;
   sell(): void;
   move(): void;
+  /** Shows how a provider builds this part. */
+  explain(): void;
   close(): void;
 }
 
@@ -405,7 +424,8 @@ export function inspectorPanel(
           </div>`,
       )}
     </dl>
-    ${whoRunsIt(sim, node)} ${sim.level.cloudless ? nothing : cloudNote(node.kind)}
+    ${whoRunsIt(sim, node)}
+    ${sim.level.cloudless ? nothing : html`${cloudNote(node.kind)} ${insideButton(node.kind, actions.explain)}`}
     ${isInternet ? nothing : abilities(sim, node)}
     ${
       callable.length > 0

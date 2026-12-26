@@ -129,8 +129,9 @@ describe('under the hood', () => {
       expect(handlerOf(unfold(sim), id, request)!.zone).toBe('B');
   });
 
-  it('leaves a board without zones as it is', () => {
-    const sim = new OpsSim({ ...levelById('pager')!, cash: Infinity, zones: false }, 1);
+  it('invents nothing on a board without zones, and before the cloud has been explained', () => {
+    const level = { ...levelById('pager')!, cash: Infinity, zones: false, cloudless: true };
+    const sim = new OpsSim(level, 1);
     expect(unfold(sim).map(({ name }) => name)).toEqual([...sim.nodes].map(({ name }) => name));
   });
 });

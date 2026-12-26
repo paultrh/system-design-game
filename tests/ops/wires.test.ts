@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceToWire, wireCurve, wirePoints } from '../../src/client/ops/wires';
+import { distanceToWire, wireCurve, wirePoints } from '../../src/core/ops/wires';
 
 describe('wires', () => {
   const a = { x: 2, y: 3 };
