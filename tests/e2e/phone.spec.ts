@@ -173,19 +173,23 @@ test('the campaign is played from the bottom of the screen', async ({ page }) =>
   await expect(mode).toContainText('Chaos monkey');
 });
 
-test('in an interview on a phone, the way forward stays in sight', async ({ page }) => {
-  await page.setViewportSize(SIDEWAYS);
-  await page.goto('/#/interview/url-shortener');
-  await page.getByTestId('iv-begin').tap();
-  const next = page.getByTestId('iv-next');
-  await expect(next).toBeInViewport({ ratio: 1 });
-  for (const id of ['scale', 'ratio', 'priority', 'analytics']) {
-    await page.locator(`.iv-questions [data-id=${id}]`).tap();
-  }
-  await expect(next).toBeInViewport({ ratio: 1 });
-  await next.tap();
-  await expect(page.locator('input[name=guess]')).toBeInViewport({ ratio: 1 });
-});
+for (const size of [viewport, SIDEWAYS]) {
+  test(`the way forward stays in sight in an interview, ${size.width} pixels wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto('/#/interview/url-shortener');
+    await page.getByTestId('iv-begin').tap();
+    const next = page.getByTestId('iv-next');
+    await expect(next).toBeInViewport({ ratio: 1 });
+    for (const id of ['scale', 'ratio', 'priority', 'analytics']) {
+      await page.locator(`.iv-questions [data-id=${id}]`).tap();
+    }
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await next.tap();
+    await expect(page.locator('input[name=guess]')).toBeInViewport({ ratio: 1 });
+  });
+}
 
 for (const screen of [
   '',

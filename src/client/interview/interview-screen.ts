@@ -452,6 +452,12 @@ export class InterviewScreen extends LightElement {
       : nothing;
   }
 
+  /** On a small screen, what we answer may be below what they touched. */
+  private async showReply(): Promise<void> {
+    await this.updateComplete;
+    this.querySelector('.iv-reply')?.scrollIntoView({ block: 'nearest' });
+  }
+
   /** The steps of one request, to be put in order. A wrong one is refused at once. */
   private renderTrace(): TemplateResult {
     const { trace } = this.interview;
@@ -481,6 +487,7 @@ export class InterviewScreen extends LightElement {
                 else this.slips++;
                 this.wrong = right ? null : step;
                 sound.play(right ? 'link' : 'denied');
+                void this.showReply();
               }}
             >
               ${step}

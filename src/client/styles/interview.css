@@ -264,7 +264,8 @@ ol.iv-trace {
 
 @media (max-width: 640px) {
   .iv-card {
-    padding: 18px;
+    --side: 18px;
+    padding: 18px var(--side);
   }
   .iv-steps li {
     overflow: hidden;
@@ -319,7 +320,7 @@ ol.iv-trace {
   color: var(--ok);
 }
 
-/* A phone on its side: the way forward is always in sight, and the page above it is short. */
+/* A phone on its side: the page is short. */
 @media (max-height: 500px) {
   .page.iv {
     gap: 8px;
@@ -329,8 +330,9 @@ ol.iv-trace {
     font-size: 22px;
   }
   .iv-card {
+    --side: 16px;
     gap: 8px;
-    padding: 12px 16px 0;
+    padding: 12px var(--side);
   }
   .iv-card h2 {
     font-size: 19px;
@@ -345,16 +347,26 @@ ol.iv-trace {
   .iv-questions .btn {
     padding-block: 7px 5px;
   }
+}
+
+/* On any phone, the way forward is always in sight. */
+@media (max-height: 500px), (max-width: 640px) {
+  .iv-card:has(footer) {
+    padding-bottom: 0;
+  }
   .iv-card footer {
     position: sticky;
     bottom: 0;
-    margin-inline: -16px;
-    padding: 6px 16px max(8px, env(safe-area-inset-bottom, 0px));
+    margin-inline: calc(-1 * var(--side));
+    padding: 6px var(--side) max(8px, env(safe-area-inset-bottom, 0px));
     border-radius: 0 0 var(--radius) var(--radius);
     background: linear-gradient(transparent, var(--panel) 10px);
     pointer-events: none;
   }
   .iv-card footer > * {
     pointer-events: auto;
+  }
+  .iv-reply {
+    scroll-margin-bottom: 72px;
   }
 }
