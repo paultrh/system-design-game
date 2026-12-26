@@ -74,12 +74,8 @@ Levels, interview questions and famous systems are plain data files, so you can 
 
 ## Licence
 
-Copyright © 2026 paultrh. Everything here, code, texts and artwork, is under one licence: the
-[PolyForm Noncommercial License 1.0.0](LICENSE). In short:
-
-- **Free** to play, study, change and share, for yourself, at school, and for any other noncommercial purpose.
-- **Credit the author**: keep the copyright line at the top of [LICENSE](LICENSE), with its link to this page.
-- **Commercial use**: ask first, by [opening an issue](https://github.com/paultrh/system-design-game/issues).
+Copyright © 2026 paultrh. Everything here, code, texts and artwork, is under the [MIT License](LICENSE). Use it, change it, share
+it, even in a product that you sell. Keep the copyright line and the text of the licence with every copy.
 
 The Overpass typefaces are under the SIL Open Font License 1.1. Every copy of the game has the licences of all that it is made
 of in `licences.txt`. The way of working is inspired by

@@ -28,6 +28,6 @@ test('a page that never loads says so, instead of staying blank', async ({ page 
 test('the licences of what the game is made of travel with it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Licences' }).click();
-  for (const part of ['PolyForm Noncommercial', 'SIL OPEN FONT LICENSE', 'lit-html', 'zod'])
+  for (const part of ['MIT License', 'SIL OPEN FONT LICENSE', 'lit-html', 'zod'])
     await expect(page.locator('body')).toContainText(part);
 });

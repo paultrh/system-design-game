@@ -139,7 +139,7 @@ is a good place to help:
 ## Host your own copy
 
 `npm run build` makes a folder of plain files, `dist`, that any web host can serve. `npm start` shows it on
-http://localhost:3000. The [licence](LICENSE) allows it for noncommercial purposes, with credit to the author. Set
+http://localhost:3000. The [licence](LICENSE) allows it: keep its text with your copy. Set
 `VITE_SOURCE_URL` to the address of your source when you build, and the home page links to it.
 
 `.github/workflows/pages.yml` publishes to GitHub Pages on each push to `main`, once the repository is public and
@@ -158,7 +158,6 @@ A stage saved as `public/stages/<name>.stage.json` opens for all your players at
 5. **Everybody can play.** What a mouse can do has a key too, and the browser tests check every page for accessibility.
 6. **The licences of others travel with the game.** The build collects them in `licences.txt`, and stops if one is missing.
 
-By contributing you agree that your work is published under the [licence of the project](LICENSE), and that paultrh may
-also license it to others for commercial use.
+By contributing you agree that your work is published under the [licence of the project](LICENSE), MIT.
 
 Found a security problem? Please follow [SECURITY.md](SECURITY.md) instead of opening an issue.

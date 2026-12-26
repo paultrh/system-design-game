@@ -73,7 +73,7 @@ export class HomeScreen extends LightElement {
           ${
             SOURCE_URL
               ? html`<a href=${SOURCE_URL} rel="noreferrer">${t('Source code')}</a>`
-              : html`<span>${t('Free for noncommercial use')}</span>`
+              : html`<span>${t('Free and open source')}</span>`
           }
           ${import.meta.env.PROD ? html`<a href="licences.txt">${t('Licences')}</a>` : nothing}
           <select
