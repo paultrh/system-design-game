@@ -10,7 +10,7 @@ const SKY: Record<Difficulty, string> = { normal: '#34497a', hard: '#46526a', ch
 const S = { scale: 0.52 };
 const F = { scale: 0.52, flip: true };
 
-/** Act VI: the poster of the dorm room, come true. */
+/** Act VII: the poster of the dorm room, come true. */
 export const orbit = (mood: Difficulty): Art => svg`
   <rect class="sky" stroke="none" width="1200" height="360" fill=${SKY[mood]} />
   ${stars()}

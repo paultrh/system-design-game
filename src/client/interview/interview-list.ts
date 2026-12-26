@@ -16,6 +16,7 @@ export class InterviewList extends LightElement {
     const labels = [
       t('Start here'),
       t('Work in the background'),
+      t('Protect the service'),
       t('Products'),
       t('At scale'),
       t('Expert'),

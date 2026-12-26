@@ -115,7 +115,7 @@ save, must not load a module that holds texts.
 ## Client
 
 The campaign is a map. `campaign/path.ts` lays out the road of one world: across in shares of the width, down in pixels, so
-nothing has to be measured. `atlas.ts` joins the worlds, once for phones and once for wide screens, `progress.ts` says which level is
+nothing has to be measured. `atlas.ts` joins the worlds, once for upright phones and once for wider screens, `progress.ts` says which level is
 where, and `map.ts` draws it. `walk.ts` moves the founder along the same curves. The save remembers the last stop (`stop`), so that a win
 is followed by a walk.
 
@@ -135,6 +135,9 @@ a key as well, except tape, which is only for the eye. `tests/e2e/accessibility.
 **Updates.** Files have new names in each version, and the old ones disappear. `ui/update.ts` loads the page again when a file of
 an old page is gone.
 
-**Phones.** Up to 820 pixels wide, the board comes first and is wider than the screen: it pans sideways, and the parts
-scroll below it. A tap does what a click does. `BoardInput` tells a finger that pans from one that takes hold of
+**Phones.** A stage is made to be played with the phone on its side. `ops/phone-hud.ts` then replaces the top bar and the panels: the
+board fills the screen between two rails, the parts under the left thumb and the big button under the right one. A touched part shows what
+can be done with it, and its numbers one tap later. Whatever nobody needs during a wave is behind the settings button. Held upright, the
+phone is asked to turn (`ui/device.ts` does it where the browser allows it). Those who refuse get a board that pans sideways, with
+the parts below it. The home page and the campaign keep one big button in sight, and `styles/phone.css` has the rest. A tap does what a click does. `BoardInput` tells a finger that pans from one that takes hold of
 a part.

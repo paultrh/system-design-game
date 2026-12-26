@@ -1,10 +1,20 @@
 import { devices, expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { Board } from './driver';
 
 const COLS = 18;
 const ROWS = 10;
 const { viewport, userAgent, deviceScaleFactor } = devices['iPhone 13'];
+/** The same phone, turned. */
+const SIDEWAYS = { width: 844, height: 390 };
 test.use({ viewport, userAgent, deviceScaleFactor, isMobile: true, hasTouch: true });
+
+/** A browser window that fills the screen cannot be resized, so these phones do not let a page do that. */
+test.beforeEach(({ page }) =>
+  page.addInitScript(() =>
+    Object.defineProperty(document, 'fullscreenEnabled', { get: () => false }),
+  ),
+);
 
 /** Where a square of the board is on the screen now, which may be outside of it. */
 async function square(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
@@ -31,9 +41,67 @@ async function finger(page: Page) {
 
 const scrolled = (page: Page) => page.locator('.ops__scroll').evaluate((e) => e.scrollLeft);
 
+test('a phone held upright is asked to turn, and may refuse', async ({ page }) => {
+  await page.goto('/#/level/hello-world');
+  await page.getByTestId('begin').tap();
+  await expect(page.getByTestId('turn')).toBeVisible();
+  await page.setViewportSize(SIDEWAYS);
+  await expect(page.getByTestId('turn')).toHaveCount(0);
+  await expect(page.locator('.hud__play')).toBeVisible();
+  await page.setViewportSize(viewport);
+  await page.getByTestId('stay-upright').tap();
+  await expect(page.getByTestId('turn')).toHaveCount(0);
+});
+
+test('on its side, the board fills the screen and the rest is one tap away', async ({ page }) => {
+  await page.setViewportSize(SIDEWAYS);
+  await page.goto('/#/level/hello-world');
+  await page.getByTestId('begin').tap();
+  const canvas = (await page.locator('.ops__board canvas').boundingBox())!;
+  expect(canvas.height).toBe(SIDEWAYS.height);
+  expect(canvas.width).toBeGreaterThan(SIDEWAYS.width * 0.8);
+
+  const board = new Board(page);
+  const touch = async (x: number, y: number) => {
+    const at = await board.pixel(x, y);
+    await page.touchscreen.tap(at.x, at.y);
+  };
+  await page.locator('[data-kind=server]').tap();
+  await touch(5, 4);
+  const thumb = await finger(page);
+  const connect = async (from: [number, number], to: [number, number]) => {
+    await thumb.down(await board.pixel(...from));
+    await thumb.move(await board.pixel((from[0] + to[0]) / 2, to[1]));
+    await thumb.move(await board.pixel(...to));
+    await thumb.up();
+  };
+  await connect([1, 4], [5, 4]);
+  await page.locator('[data-kind=db]').tap();
+  await touch(9, 4);
+  await touch(5, 4);
+  await connect([5.37, 4], [9, 4]);
+
+  // A touched part offers what can be done with it, and its numbers one tap later.
+  await expect(page.locator('.quick')).toContainText('Upgrade');
+  await page.getByTestId('details').tap();
+  await expect(page.locator('.inspector')).toContainText('Slots in use');
+  await touch(2, 8);
+  await expect(page.locator('.card')).toHaveCount(0);
+
+  await page.getByTestId('hud-gear').tap();
+  await expect(page.getByTestId('settings')).toContainText('Briefing');
+  await page.getByTestId('wave-pill').waitFor({ state: 'detached' });
+  await page.getByTestId('hud-wave').tap();
+  await expect(page.locator('.forecast')).toContainText('Next, wave 1');
+  await page.getByTestId('start-wave').tap();
+  await expect(page.locator('.card')).toHaveCount(0);
+  await expect(page.getByTestId('pause')).toBeVisible();
+});
+
 test('a first level can be played with one thumb', async ({ page }) => {
   await page.goto('/#/level/hello-world');
   await page.getByTestId('begin').tap();
+  await page.getByTestId('stay-upright').tap();
   const hint = page.getByTestId('hint');
 
   await page.locator('[data-kind=server]').tap();
@@ -121,5 +189,9 @@ for (const screen of [
     await expect(page.locator('nines-app h1, nines-app h2').first()).toBeVisible();
     // A phone zooms out to fit what is too wide, so the window itself grows.
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(568);
   });
 }

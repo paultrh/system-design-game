@@ -361,8 +361,36 @@ button {
   background: linear-gradient(transparent, var(--panel) 22%);
 }
 
-.brief__story {
-  font-size: 18px;
+.brief--start {
+  gap: 14px;
+}
+
+.brief__clue {
+  padding-left: 14px;
+  border-left: 5px solid var(--accent);
+  font-weight: 700;
+}
+
+.brief__more summary {
+  padding: 6px 0;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.brief__more[open] {
+  display: grid;
+  gap: 18px;
+}
+
+.brief__more > section {
+  margin-top: 12px;
+}
+
+.btn--play {
+  min-width: 180px;
+  min-height: 54px;
+  font-size: 20px;
 }
 
 .lesson {
@@ -406,11 +434,17 @@ button {
   font-weight: 700;
 }
 
+.goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  font-size: 15px;
+}
+
 .goals li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 0;
+  gap: 6px;
 }
 
 .goals .icon {

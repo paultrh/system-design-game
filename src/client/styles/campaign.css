@@ -1,4 +1,4 @@
-/* The campaign: a road through six worlds, next to a panel. On a phone, the panel is at the bottom. */
+/* The campaign: a road through seven worlds, next to a panel. On a phone, the panel is at the bottom. */
 .campaign {
   --side: 380px;
   display: grid;
@@ -115,7 +115,7 @@
   display: flex;
   align-items: flex-end;
   gap: 3px;
-  height: 15px;
+  height: 17px;
 }
 .bars i {
   width: 5px;
@@ -134,6 +134,9 @@
 }
 .bars i:nth-child(5) {
   height: 15px;
+}
+.bars i:nth-child(6) {
+  height: 17px;
 }
 .bars .is-on {
   background: var(--ink);
@@ -318,7 +321,7 @@
 }
 /* A lawn, mown in stripes */
 .world--2 .land,
-.world--4 .land {
+.world--5 .land {
   background-image: repeating-linear-gradient(
     102deg,
     transparent 0 70px,
@@ -335,10 +338,16 @@
     linear-gradient(90deg, var(--mark) 2px, transparent 2px);
   background-size: 56px 56px;
 }
-.world--5 {
+.world--4 {
+  --ground: #aab8c8;
+}
+.world--4 .land {
+  background-image: repeating-linear-gradient(90deg, transparent 0 88px, var(--mark) 88px 90px);
+}
+.world--6 {
   --ground: #d3dbe1;
 }
-.world--5 .land {
+.world--6 .land {
   background-image:
     linear-gradient(45deg, var(--mark) 25%, transparent 25% 75%, var(--mark) 75%),
     linear-gradient(45deg, var(--mark) 25%, transparent 25% 75%, var(--mark) 75%);
@@ -348,7 +357,7 @@
   background-size: 90px 90px;
 }
 /* The sea, seen from above */
-.world--6 {
+.world--7 {
   --ground: #3f9fc4;
 }
 
@@ -736,20 +745,100 @@
     border: 0;
   }
   /* So that the dock hides nothing at the end of the road. */
-  .world--6 .land {
+  .world--7 .land {
     padding-bottom: 240px;
     box-sizing: content-box;
   }
 }
 
-/* A phone on its side: the panel goes next to the map. */
-@media (max-width: 1023px) and (max-height: 500px) {
-  .campaign__panel {
-    left: auto;
-    width: 300px;
+/* One line in the dock: which level, what it is about, and a big button to play it. */
+@media (max-width: 1023px) {
+  .campaign__panel:has(> .panel__picture) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
   }
-  .map {
-    margin-right: 316px;
+  .campaign__panel > :is(.panel__facts, .panel__picture + header + .quiet) {
+    display: none;
+  }
+  .campaign__panel > .panel__concept {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .campaign__panel > a.btn--go {
+    grid-area: 1 / 2 / span 4;
+    width: 66px;
+    height: 66px;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .campaign__panel > a.btn--go > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .campaign__panel > a.btn--go .icon {
+    width: 32px;
+    height: 32px;
+    fill: currentcolor;
+  }
+  .campaign__panel > .panel__locked {
+    grid-area: 1 / 2 / span 4;
+    max-width: 130px;
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+}
+
+/* A phone on its side: the map fills the screen, and the rest floats over it. */
+@media (min-width: 560px) and (max-width: 1023px) and (max-height: 520px) {
+  .campaign__bar {
+    position: fixed;
+    right: 0;
+    left: 0;
+    padding: 8px max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+    border: 0;
+    background: none;
+    pointer-events: none;
+  }
+  .campaign__bar > :is(a, .btn) {
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    background: var(--panel);
+    pointer-events: auto;
+  }
+  .campaign__bar h1 {
+    visibility: hidden;
+  }
+  .campaign__panel {
+    max-width: 440px;
+    padding: 6px 8px 6px 14px;
+  }
+  .campaign__panel > a.btn--go {
+    width: 58px;
+    height: 58px;
+  }
+  .campaign__panel > .btn--quiet {
+    display: none;
+  }
+  .world__scene {
+    aspect-ratio: auto;
+    height: 170px;
+  }
+  .world__sign,
+  .world + .world .world__sign {
+    right: 0;
+    left: 0;
+    width: max-content;
+    margin-inline: auto;
   }
 }
 

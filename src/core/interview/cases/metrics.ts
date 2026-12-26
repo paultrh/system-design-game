@@ -5,7 +5,7 @@ export const metrics: Interview = {
   id: 'metrics',
   title: 'Design metrics and alerts',
   company: 'As asked about Datadog and Prometheus',
-  act: 6,
+  act: 7,
   concepts: ['Time series', 'Downsampling', 'Cardinality', 'Alerts people trust'],
   practice: ['works-on-my-machine', 'dashboard', 'black-friday'],
   prompt:

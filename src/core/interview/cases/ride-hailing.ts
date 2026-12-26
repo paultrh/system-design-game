@@ -5,7 +5,7 @@ export const rideHailing: Interview = {
   id: 'ride-hailing',
   title: 'Design a ride app',
   company: 'As asked about Uber and Lyft',
-  act: 4,
+  act: 5,
   concepts: ['Finding what is near', 'Fast-changing data', 'One driver, one rider', 'Hot areas'],
   practice: ['surge-pricing', 'black-friday'],
   prompt:

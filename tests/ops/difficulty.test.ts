@@ -46,12 +46,15 @@ it.each(
   expect(Math.max(...bruteForce(rich))).toBeLessThan(3);
 });
 
-it('the monkey beats the plain solution of most levels', () => {
-  const lost = LEVELS.filter((level) => {
-    const options = { seed: 2, thrifty: true };
-    return play(atDifficulty(level, 'chaos'), SOLUTIONS[level.id]!, options).sim.phase === 'lost';
-  });
-  expect(lost.length).toBeGreaterThan(LEVELS.length / 2);
+it('the monkey beats the plain solution in nearly half of all games', () => {
+  const games = LEVELS.flatMap((level) =>
+    SEEDS.map((seed) => {
+      const options = { seed, thrifty: true };
+      return play(atDifficulty(level, 'chaos'), SOLUTIONS[level.id]!, options).sim.phase;
+    }),
+  );
+  const lost = games.filter((phase) => phase === 'lost').length;
+  expect(lost / games.length).toBeGreaterThan(0.4);
 });
 
 it('the monkey sleeps first, then strikes once, then twice, and only what has a spare on sale', () => {

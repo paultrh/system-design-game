@@ -26,8 +26,9 @@ import type { Save } from './ui/storage';
 
 /** Room for three stops in a row, next to the panel. */
 const WIDE = matchMedia('(min-width: 1024px)');
-/** A phone on its side. The panel is next to the map there too. */
-const SHORT = matchMedia('(max-height: 500px)');
+/** A phone on its side has room for them as well, and keeps its panel at the bottom. */
+const SIDEWAYS = matchMedia('(min-width: 560px) and (max-height: 520px)');
+const inRows = () => WIDE.matches || SIDEWAYS.matches;
 /** Nobody wants to watch a longer walk than this, in stops. */
 const LONGEST_WALK = 3;
 /** What covers the top of the map on a phone, and how far a sign sticks out of its world. */
@@ -39,23 +40,23 @@ export class CampaignScreen extends LightElement {
   @state() private unlockAll = false;
   /** How the last import went. */
   @state() private imported = '';
-  @state() private worlds = atlas(WIDE.matches);
+  @state() private worlds = atlas(inRows());
   @state() private chosen: Choice = { stop: currentStop(loadSave().stars) };
   @state() private scenes?: typeof Scenes;
 
   private readonly onResize = (): void => {
-    this.worlds = atlas(WIDE.matches);
+    this.worlds = atlas(inRows());
   };
 
   override connectedCallback(): void {
     super.connectedCallback();
-    WIDE.addEventListener('change', this.onResize);
+    for (const media of [WIDE, SIDEWAYS]) media.addEventListener('change', this.onResize);
     void import('./campaign/scenes').then((scenes) => (this.scenes = scenes));
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    WIDE.removeEventListener('change', this.onResize);
+    for (const media of [WIDE, SIDEWAYS]) media.removeEventListener('change', this.onResize);
   }
 
   protected override firstUpdated(): void {
@@ -101,7 +102,7 @@ export class CampaignScreen extends LightElement {
     const panel = this.querySelector('.campaign__panel')!.getBoundingClientRect();
     return {
       top: WIDE.matches ? 0 : BAR,
-      bottom: WIDE.matches || SHORT.matches ? innerHeight : panel.top,
+      bottom: WIDE.matches ? innerHeight : panel.top,
     };
   }
 

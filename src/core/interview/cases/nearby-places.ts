@@ -5,7 +5,7 @@ export const nearbyPlaces: Interview = {
   id: 'nearby-places',
   title: 'Design a search for nearby places',
   company: 'As asked about Yelp and Google Maps',
-  act: 4,
+  act: 5,
   concepts: ['Searching a map', 'Uneven density', 'Derived indexes', 'Caching by area'],
   practice: ['did-you-mean', 'read-heavy'],
   prompt:

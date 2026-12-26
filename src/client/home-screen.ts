@@ -33,6 +33,8 @@ export class HomeScreen extends LightElement {
         </p>
         <nav class="home__modes">
           <a class="mode mode--campaign" href="#/campaign">
+            <i>${icon('play', 24)}</i>
+            <b>${t('Play')}</b>
             <strong>${t('Campaign')}</strong>
             <span
               >${t('{levels} outages and {cases} famous interview questions, from a blog to global video.', { levels: LEVELS.length, cases: INTERVIEWS.length })}</span
@@ -42,6 +44,7 @@ export class HomeScreen extends LightElement {
             >
           </a>
           <a class="mode mode--interview" href="#/interview">
+            <i>${icon('users', 24)}</i>
             <strong>${t('Interview')}</strong>
             <span
               >${t('Clarify, estimate, design, survive the load test, then defend your choices.')}</span
@@ -49,6 +52,7 @@ export class HomeScreen extends LightElement {
             <em>${t('All {cases} cases, in any order', { cases: INTERVIEWS.length })}</em>
           </a>
           <a class="mode mode--library" href="#/library">
+            <i>${icon('book', 24)}</i>
             <strong>${t('Library')}</strong>
             <span
               >${t('YouTube, Uber, Amazon and others: see how they work, then rebuild them.')}</span
@@ -56,6 +60,7 @@ export class HomeScreen extends LightElement {
             <em>${t('{systems} famous systems, running', { systems: SYSTEMS })}</em>
           </a>
           <a class="mode mode--builder" href="#/builder">
+            <i>${icon('pencil', 24)}</i>
             <strong>${t('Stage builder')}</strong>
             <span
               >${t('Make your own exercise: draw it, or describe it to an AI. Then play it or share it.')}</span

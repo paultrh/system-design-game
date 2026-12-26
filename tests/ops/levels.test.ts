@@ -3,13 +3,14 @@ import { COMPONENTS } from '../../src/core/ops/components';
 import { idleParts } from '../../src/core/ops/flows';
 import type { Level } from '../../src/core/ops/level';
 import { currentHint } from '../../src/core/ops/hints';
+import { atDifficulty } from '../../src/core/ops/difficulty';
 import { ACTS, LEVELS } from '../../src/core/ops/levels';
 import { OpsSim } from '../../src/core/ops/sim';
 import type { ComponentKind } from '../../src/core/ops/types';
 import { playWithoutTheLesson } from './bypass';
 import { play } from './playthrough';
 import { buildsOf } from '../../src/core/ops/solution';
-import type { Change, Script } from '../../src/core/ops/solution';
+import type { Change, Script, Step } from '../../src/core/ops/solution';
 import { NAIVE, SOLUTIONS } from './solutions';
 
 /** An exam: no briefing, no roles, no hints. */
@@ -135,6 +136,20 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
       expect(kept).toContain(`${from} > ${to}`);
   });
 
+  it('leaves the place of a new part free, instead of a link that goes around it', () => {
+    const start = new OpsSim(level, 1);
+    const { sim } = play(level, SOLUTIONS[id]!);
+    const { nodes } = start.topology;
+    for (const part of sim.nodes) {
+      if (nodes.has(part.id) || !taught(level).includes(part.kind)) continue;
+      const next = sim.topology.targets(part.id);
+      for (const { from, to } of start.topology.links.values()) {
+        const between = sim.topology.hasLink(from, part.id) && next.some((n) => n.id === to);
+        expect(between, `${nodes.get(from)!.name} > ${nodes.get(to)!.name}`).toBe(false);
+      }
+    }
+  });
+
   it('has hints that lead to the solution', () => {
     const { sim } = play(level, SOLUTIONS[id]!);
     expect(currentHint(sim)).toBeNull();
@@ -156,9 +171,10 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
 
 it('starts each act with its smallest build', () => {
   const size = (level: Level) =>
-    SOLUTIONS[level.id]!.waves[0]!.filter(([verb]) => verb === 'place' || verb === 'link').length;
+    SOLUTIONS[level.id]!.waves[0]!.filter(([verb]) => ['place', 'link', 'evolve'].includes(verb))
+      .length;
   // The last act is about hard questions, not about big builds, until the finale.
-  for (const act of ACTS.slice(1, 4)) {
+  for (const act of ACTS.slice(1, 5)) {
     const [first, ...rest] = LEVELS.filter((level) => level.act === act).map(size);
     expect(first).toBeLessThanOrEqual(Math.min(...rest));
     // And ends with it, or with a new way to pay for it.
@@ -207,24 +223,50 @@ it('everybody presses refresh asks for a ceiling, neither too low nor too high',
   }
 });
 
-it('surge pricing can also be won by evolving the server that is there', () => {
+/** Money is no limit at the normal difficulty. */
+const rich = (level: Level) => atDifficulty(level, 'normal');
+
+it('surge pricing cannot be mastered with fixed servers, however many', () => {
   const level = LEVELS.find((l) => l.id === 'surge-pricing')!;
-  const script: Script = {
+  const servers = (count: number): Script => ({
     prebuilt: ['lb', 's1', 'c', 'd'],
     waves: [
-      [['evolve', 's1']],
-      [['upgrade', 's1']],
+      Array.from({ length: count }, (_, i): Step[] => [
+        ['place', 'server', 8, i < 4 ? i : i + 1, `x${i}`],
+        ['link', 'lb', `x${i}`],
+        ['link', `x${i}`, 'c'],
+        ['link', `x${i}`, 'd'],
+      ]).flat(),
+    ],
+  });
+  for (const count of [5, 6, 7]) {
+    const stars = [1, 2, 3, 4, 5].map(
+      (seed) => play(rich(level), servers(count), { seed }).sim.stars().count,
+    );
+    expect(stars.filter((n) => n === 3).length, `${count + 1} servers`).toBeLessThanOrEqual(1);
+  }
+});
+
+it('the ticket sale cannot be saved by servers alone', () => {
+  const level = LEVELS.find((l) => l.id === 'refresh')!;
+  const script: Script = {
+    prebuilt: SOLUTIONS[level.id]!.prebuilt,
+    waves: [
       [
-        ['upgrade', 'd'],
-        ['upgrade', 'c'],
-        ['place', 'server', 8, 5, 's2'],
-        ['link', 'lb', 's2'],
-        ['link', 's2', 'c'],
-        ['link', 's2', 'd'],
+        ['link', 'www', 'lb'],
+        ['upgrade', 'a'],
+        ['scale', 'a', 10],
+        ['place', 'asg', 8, 6, 'b'],
+        ['link', 'lb', 'b'],
+        ['link', 'b', 'c'],
+        ['link', 'b', 'd'],
+        ['upgrade', 'b'],
+        ['upgrade', 'b'],
+        ['scale', 'b', 10],
       ],
     ],
   };
   for (let seed = 1; seed <= 5; seed++) {
-    expect(play(level, script, { seed }).sim.stars().count).toBeGreaterThanOrEqual(2);
+    expect(play(rich(level), script, { seed }).sim.phase).toBe('lost');
   }
 });

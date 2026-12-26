@@ -5,7 +5,7 @@ export const messageQueue: Interview = {
   id: 'message-queue',
   title: 'Design a message queue',
   company: 'As asked about Kafka',
-  act: 6,
+  act: 7,
   concepts: ['Append-only logs', 'Partitions and order', 'Acknowledgements', 'Consumer offsets'],
   practice: ['black-friday', 'dashboard', 'lights-out', 'shard-happens'],
   prompt:

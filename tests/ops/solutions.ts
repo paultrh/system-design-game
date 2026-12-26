@@ -8,7 +8,14 @@ export { SOLUTIONS };
 /** Where the board has a gap, the shortest way to close it, without the lesson. */
 const SHORTCUTS: Record<string, Script['waves'][number]> = {
   'hug-of-death': [['link', 'www', 's1']],
-  'script-kiddies': [['link', 'www', 'lb']],
+  'read-heavy': [
+    ['link', 's1', 'd'],
+    ['link', 's2', 'd'],
+  ],
+  'quote-unquote': [['link', 'www', 'lb']],
+  'script-kiddies': [['link', 'www', 'waf']],
+  'side-door': [['link', 'www2', 'cdn']],
+  'hot-key': [['link', 'a', 'sh']],
   'pretty-pictures': [
     ['link', 'www', 'lb'],
     ['link', 'www2', 'lb'],

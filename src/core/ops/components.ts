@@ -188,12 +188,13 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     slots: [30, 60, 120],
     backlog: 30,
     service: {},
-    forward: 1,
+    // It reads each request, where a limiter only counts it.
+    forward: 3,
     zonal: false,
     managed:
       'No list of attacks to keep up to date. But you answer for the honest requests that it stops by mistake.',
     maxOut: 1,
-    blocks: { inject: 0.98, flood: 0.25 },
+    blocks: { inject: 0.98 },
     calls: ['limiter', 'lb', 'server', 'asg', 'gateway'],
     drawnAfter: [['limiter', 'cdn', 'internet']],
   },
@@ -440,7 +441,7 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     helps: 'writes',
     tagline: 'Drains the queue at its own steady pace.',
     lesson:
-      'Workers pull jobs only when they have room, so they can never be flooded. Fewer workers mean a longer queue, not more errors. Here, they also batch writes, which is easier on the database.',
+      'Workers pull jobs only when they have room, so they can never be flooded. Fewer workers mean a longer queue, not more errors.',
     realWorld: 'Sidekiq, Celery, a Lambda on SQS',
     price: 80,
     slots: [6, 10, 16],
@@ -533,7 +534,8 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     short: 'KV',
     role: 'store',
     helps: 'writes',
-    tagline: 'One item per key, at any scale. It cannot join, nor change two items at once.',
+    tagline:
+      'One item per key, at any scale. It cannot join, and rarely changes many items at once.',
     lesson:
       'If you always know the key, you do not need a database that can answer any question. A key-value store hashes the key to find the machine, so more machines mean more reads and more writes, and each item has copies in several zones. The price: no joins, and in general no transaction over many items.',
     realWorld: 'Amazon DynamoDB, Apache Cassandra, Riak',

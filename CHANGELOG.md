@@ -19,8 +19,21 @@ What players and contributors will notice, latest first.
 - Boards with two zones show your region around them. What runs in both zones, such as a load balancer, stands in a lane of its
   own between them, and a small cloud marks what your provider looks after. Stages from before are rearranged when you open them.
 
+- An act about security, with three levels: stop injections with a web firewall, refuse a botnet with a rate limiter, and close the
+  side door when a second region opens.
+
 ### Changed
 
+- Some levels could be won, or even mastered, without their lesson. Surge Pricing now asks for a group, the ticket sale for a
+  ceiling, and The Side Door for both guards. The Right Drawer, Did You Mean… and Script Kiddies ask for something in their last wave too.
+  In Ana Is Typing…, nobody says which zone will fail.
+- After a defeat, the game names the design mistake behind it: a part that is linked but unused, a way around the guards, a single
+  gateway, two writes for one sale, one record that everybody wants, or a ceiling that is too low.
+- Solutions buy only what they need, and the one of the finale no longer cuts links that it drew.
+- On a phone, a level is played with the phone on its side: the board fills the screen, with the parts on the left, one big button on
+  the right, and the rest behind a settings button. The home page and the campaign map fill the screen too.
+- A briefing is read in ten seconds. The lesson, the parts, the traffic and the estimate are under “Learn more”.
+- Two levels about caches started with links that the cache had to replace. Their place is now free.
 - No level starts with a link that you have to undo. The board has gaps, and you connect them through the new parts.
 - The speed that you chose stays for the next level.
 - New level, Who Wakes Up?: promote a copy by hand while you carry the pager, then hand the job to a managed database.
@@ -33,6 +46,13 @@ What players and contributors will notice, latest first.
 
 ### Fixed
 
+- A web firewall takes longer to read a request than a rate limiter to count it. So the order of the two matters on the board, as it
+  does in real life, and the post-mortem says so.
+- The post-mortem names a queue with no worker left in the zone that has power, a copy that waited for somebody to promote it,
+  and the server that crashed instead of the healthy database behind it.
+- After a rush of orders, the post-mortem recommended a read replica, because it counted everything read since the start. It now looks
+  at what filled the database.
+- A bug that slowed a server down until it was full was blamed on the size of the server. The bad release is named instead.
 - Three stars were out of reach on some levels with the Chaos monkey. There, half of the error budget is now enough for the second
   star, and a target on answered requests is a little lower.
 - After a defeat, the post-mortem names the part where the failures began. It used to blame whatever looked bad at the last

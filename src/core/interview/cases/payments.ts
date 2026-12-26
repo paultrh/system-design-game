@@ -5,9 +5,9 @@ export const payments: Interview = {
   id: 'payments',
   title: 'Design a payment system',
   company: 'Where a bug has a price',
-  act: 6,
+  act: 7,
   concepts: ['Idempotency', 'Double-entry ledger', 'Unknown outcomes', 'Reconciliation'],
-  practice: ['lights-out', 'black-friday', 'script-kiddies'],
+  practice: ['lights-out', 'black-friday', 'quote-unquote'],
   prompt:
     'Our shop sells to customers and pays its sellers. Design the system that moves the money. We use an outside provider for cards.',
   picks: 4,

@@ -23,6 +23,7 @@ import { cloudNote, describeChallenge, trafficMark } from './panels';
 const GUIDED_ACTS = ACTS.slice(0, 2);
 const guided = (level: Lesson) => GUIDED_ACTS.includes(level.act);
 
+/** Just enough to start playing. The rest waits behind one line, for those who like to read first. */
 export function briefing(
   level: Lesson,
   played: Scenario,
@@ -30,31 +31,14 @@ export function briefing(
   sizing: Pick<Asked, 'answered' | 'answer'>,
   onStart: () => void,
 ): TemplateResult {
-  return html`<article class="brief">
+  const { clue, story } = level;
+  return html`<article class="brief brief--start">
     <header>
-      <span class="eyebrow">${level.act}</span>
+      <span class="eyebrow">${level.company}</span>
       <h1>${level.title}</h1>
-      <p class="quiet">${level.company}</p>
     </header>
-    ${level.story ? html`<p class="brief__story">${level.story}</p>` : nothing}
-    ${
-      guided(level)
-        ? html`<section class="lesson">
-            <h2>${level.concept}</h2>
-            ${paragraphs(level.lesson)}
-          </section>`
-        : approach(level)
-    }
-    ${cast(level)} ${deal(level)} ${requests(level)}
-    ${
-      level.estimate
-        ? quiz(level.estimate, {
-            title: t('Do the numbers'),
-            order: [...level.estimate.options.keys()],
-            ...sizing,
-          })
-        : nothing
-    }
+    ${story ? html`<p>${story}</p>` : nothing} ${newParts(level)}
+    ${clue && !guided(level) ? html`<p class="brief__clue">${clue}</p>` : nothing}
     ${
       difficulty === 'normal'
         ? nothing
@@ -62,51 +46,77 @@ export function briefing(
             <strong>${DIFFICULTY[difficulty].label}.</strong> ${DIFFICULTY[difficulty].summary}
           </p>`
     }
-    <section class="goals">
-      <h2>${t('Goals')}</h2>
-      <ol>
-        <li>
-          ${icon('star', 16)}
-          ${t('Survive {waves} waves with error budget to spare', { waves: level.waves.length })}
-        </li>
-        <li>
-          ${icon('star', 16)}
-          ${t('Keep at least {share}% of your error budget', { share: budgetToKeep(played) * 100 })}
-        </li>
-        <li>${icon('star', 16)} ${describeChallenge(played.challenge)}</li>
-      </ol>
-    </section>
+    <ol class="goals" aria-label=${t('Goals')}>
+      <li>${icon('star', 16)} ${t('Survive {waves} waves', { waves: level.waves.length })}</li>
+      <li>
+        ${icon('star', 16)}
+        ${t('Keep {share}% of your error budget', { share: budgetToKeep(played) * 100 })}
+      </li>
+      <li>${icon('star', 16)} ${describeChallenge(played.challenge)}</li>
+    </ol>
+    ${background(level, sizing)}
     <footer>
-      <button class="btn btn--go" data-testid="begin" autofocus @click=${onStart}>
-        ${t('Open the whiteboard')}
+      <button class="btn btn--go btn--play" data-testid="begin" autofocus @click=${onStart}>
+        ${icon('play', 20)} ${t('Play')}
       </button>
     </footer>
   </article>`;
 }
 
-const paragraphs = (text: string): TemplateResult[] =>
-  text.split('\n\n').map((part) => html`<p>${part}</p>`);
+/** What the level teaches, one line each. */
+function newParts({ introduces, revisits = [], roles }: Lesson): TemplateResult | typeof nothing {
+  // Next to a new part, an old one with a new use can wait for “Learn more”.
+  const taught = introduces.length > 0 ? introduces : revisits;
+  if (taught.length === 0) return nothing;
+  return html`<ul class="cast" data-testid="new-parts">
+    ${taught.map(
+      (kind) =>
+        html`<li>
+          ${chip(kind, 24)}
+          <p>
+            <strong>${COMPONENTS[kind].label}</strong>
+            <span class="tag">${introduces.includes(kind) ? t('New') : t('New use')}</span><br />
+            ${roles?.[kind] ?? COMPONENTS[kind].tagline}
+          </p>
+        </li>`,
+    )}
+  </ul>`;
+}
 
-/** A question first, and the answer for those who ask for it. */
-function approach({ clue, lesson }: Lesson): TemplateResult | typeof nothing {
-  if (!clue && !lesson) return nothing;
-  return html`<section class="lesson">
-    ${
-      clue
-        ? html`<h2>${t('Think about it')}</h2>
-            <p>${clue}</p>`
-        : nothing
-    }
+/** The lesson, the parts, the traffic and the numbers. */
+function background(
+  level: Lesson,
+  sizing: Pick<Asked, 'answered' | 'answer'>,
+): TemplateResult | typeof nothing {
+  const { bargain, concept, estimate, lesson, requests: asked } = level;
+  if (!lesson && !estimate && !asked && !bargain) return nothing;
+  return html`<details class="brief__more" data-testid="learn-more">
+    <summary>
+      ${guided(level) ? t('Learn more') : t('Learn more (it gives the approach away)')}
+    </summary>
     ${
       lesson
-        ? html`<details>
-            <summary>${t('Try it on your own first, or open the approach')}</summary>
+        ? html`<section class="lesson">
+            <h2>${concept}</h2>
             ${paragraphs(lesson)}
-          </details>`
+          </section>`
         : nothing
     }
-  </section>`;
+    ${cast(level)} ${deal(level)} ${requests(level)}
+    ${
+      estimate
+        ? quiz(estimate, {
+            title: t('Do the numbers'),
+            order: [...estimate.options.keys()],
+            ...sizing,
+          })
+        : nothing
+    }
+  </details>`;
 }
+
+const paragraphs = (text: string): TemplateResult[] =>
+  text.split('\n\n').map((part) => html`<p>${part}</p>`);
 
 /** The parts of this story: the new ones first, then those on the board already. */
 function cast(level: Lesson): TemplateResult | typeof nothing {

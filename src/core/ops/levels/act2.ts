@@ -4,134 +4,6 @@ const ACT = 'Act II: Garage';
 
 export const act2: readonly Level[] = [
   {
-    id: 'script-kiddies',
-    act: ACT,
-    title: 'Script Kiddies',
-    company: 'Pawnder, dating for pets',
-    concept: 'Rate limiting and web firewalls',
-    story:
-      'Someone on a forum noticed you. A rented botnet is warming up, and a few of its members are typing quotes and semicolons into your login form.',
-    lesson:
-      'Two very different threats. A DDoS is about volume: junk requests fill your slots until real users are turned away, so a rate limiter must refuse them cheaply, early. An injection is a single quiet request that tricks your code into running the attacker’s SQL. If one reaches a database, that is a breach. A web firewall inspects and stops them. Order matters: filter before you spend.',
-    roles: {
-      limiter:
-        'Counts the requests of each visitor, and refuses those who ask far too much, as bots do.',
-      waf: 'Reads what people type into your forms, and stops what looks like an attack on the database.',
-      lb: 'Shares visitors between your servers. It cannot tell a pet owner from a bot.',
-      server: 'Runs the app. Each request takes a place here, even one from a bot.',
-      db: 'Holds the accounts and messages of your users. This is what the attackers want.',
-    },
-    requests: {
-      read: 'Browse the profiles of other pets. They come from the database.',
-      write: 'Send a message to another pet. It is saved in the database.',
-      flood: 'A bot asks for pages without end, to keep your servers too busy for real users.',
-      inject:
-        'Somebody types database commands into the login form, and hopes that your server passes them on.',
-    },
-    clue: 'Which requests should never reach your servers, and who turns them away?',
-    tempting: {
-      kind: 'server',
-      why: 'More servers only give the bots more places to fill, and you pay for each of them.',
-    },
-    debrief: [
-      'Defence in depth: each filter misses a little, and the next one catches some of that. No single layer is enough. Against a very large botnet, you also need filtering at the edge, by a provider with more bandwidth than the attacker.',
-      'The cheap filter goes first. Refusing a request costs microseconds; serving it costs a server slot and a query.',
-      'The WAF bought you time. The cure for SQL injection is in the code: parameterised queries, never string concatenation.',
-    ],
-    estimate: {
-      question:
-        'At its worst, the botnet sends 260 requests a second, and each keeps a server slot for 0.35 s. How many small servers of 8 slots would the bots alone fill?',
-      options: ['About 3', 'About 11', 'About 33'],
-      answer: 1,
-      explanation:
-        '260 × 0.35 = 91 slots, so more than 11 servers, for nobody. One filter in front costs less than two of them.',
-    },
-    quiz: {
-      question: 'Where should the rate limiter sit?',
-      options: [
-        'Just before the database, to protect the data',
-        'As close to the internet as possible',
-        'On each server, after the request is processed',
-      ],
-      answer: 1,
-      explanation:
-        'The point is to spend as little as possible on junk. Every layer a bad request passes through is capacity a real user did not get.',
-    },
-    cloudless: true,
-    introduces: ['limiter', 'waf'],
-    // Tempting: more servers, which only feed the bots.
-    unlocked: ['server', 'db', 'lb', 'waf', 'limiter'],
-    given: ['db', 'lb'],
-    cash: 460,
-    errorBudget: 45,
-    prebuilt: {
-      nodes: [
-        { kind: 'lb', x: 7, y: 4 },
-        { kind: 'server', x: 10, y: 3 },
-        { kind: 'server', x: 10, y: 5 },
-        { kind: 'db', x: 14, y: 4 },
-      ],
-      links: [
-        [0, 1],
-        [0, 2],
-        [1, 3],
-        [2, 3],
-      ],
-    },
-    hints: [
-      {
-        text: 'The first attack is an injection. Place a Web firewall in front of the load balancer.',
-        goal: { type: 'has', kind: 'waf', count: 1 },
-      },
-      {
-        text: 'Connect the Internet to the firewall, and the firewall to the load balancer.',
-        goal: { type: 'linked', from: 'waf', to: 'lb' },
-      },
-      {
-        text: 'Bots come next. Put a Rate limiter in front of the firewall, so that junk is refused first.',
-        goal: { type: 'linked', from: 'internet', to: 'limiter' },
-      },
-    ],
-    waves: [
-      {
-        name: 'Knocking on doors',
-        forecast: 'The first injections. Each one that reaches your data costs you dearly.',
-        duration: 25,
-        spawns: [
-          { kind: 'read', rate: 5 },
-          { kind: 'write', rate: 1 },
-          { kind: 'inject', rate: 0.5, from: 6 },
-        ],
-        bonus: 130,
-      },
-      {
-        name: 'The botnet wakes up',
-        forecast: 'A DDoS: far more junk than your servers can answer.',
-        duration: 32,
-        spawns: [
-          { kind: 'read', rate: 6 },
-          { kind: 'write', rate: 1 },
-          { kind: 'flood', rate: 140, from: 8, to: 28, shape: 'spike' },
-          { kind: 'inject', rate: 0.4 },
-        ],
-        bonus: 150,
-      },
-      {
-        name: 'They brought friends',
-        forecast: 'A longer, heavier flood hiding a burst of injections.',
-        duration: 40,
-        spawns: [
-          { kind: 'read', rate: 9 },
-          { kind: 'write', rate: 1.5 },
-          { kind: 'flood', rate: 260, from: 6, to: 36, shape: 'spike' },
-          { kind: 'inject', rate: 1.2, from: 14, to: 28 },
-        ],
-        bonus: 0,
-      },
-    ],
-    challenge: { type: 'noBreach' },
-  },
-  {
     id: 'lights-out',
     act: ACT,
     title: 'Lights Out',
@@ -267,7 +139,7 @@ export const act2: readonly Level[] = [
     company: 'Snapdeck, photo sharing',
     concept: 'Object storage and CDN',
     story:
-      'Every screen of the app loads thirty images. Your servers spend their day copying files instead of running code. Worse, the servers sit in Virginia, and a third of your users live in Asia: every image they see has crossed an ocean. And the photos people upload have nowhere safe to live: a server’s disk dies with the server.',
+      'Every screen loads thirty images, and your servers spend their day copying files. A third of your users live in Asia, so each image crosses an ocean. New photos have no safe home either: a server’s disk dies with it.',
     lesson:
       'Everybody sees the same images, so your servers should not spend their time on sending them. Put a CDN at the front door: it keeps copies in cities near your users, and passes on what it cannot answer.\n\nHere each CDN serves the region it stands in, so Asia needs one of its own, placed inside the Asia area.\n\nNew photos need a home too. That is object storage: link your servers to it, so they can save uploads there, and link each CDN to it, so files no longer come from a server.',
     roles: {

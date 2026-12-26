@@ -67,6 +67,10 @@ export class Bugs {
     return bug !== undefined;
   }
 
+  has(nodeId: NodeId): boolean {
+    return [...this.all.values()].some((bug) => bug.nodeId === nodeId);
+  }
+
   slowdownOf(nodeId: NodeId): number {
     for (const bug of this.all.values()) {
       if (bug.nodeId === nodeId && bug.kind === 'loop') return LOOP_SLOWDOWN;

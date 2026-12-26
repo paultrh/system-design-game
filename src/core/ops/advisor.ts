@@ -1,9 +1,12 @@
 import { inSentence, listOf, t } from '../shared/i18n';
 import { COMPONENTS, SATURATED, slotsOf, upgradeCost } from './components';
+import { sideDoors, unusedParts } from './flaws';
 import { FLOW_OF } from './flows';
+import { offeredParts } from './offer';
 import { isTooSlow, roundTrip } from './regions';
 import type { OpsSim } from './sim';
 import { TRAFFIC } from './traffic';
+import { TICKS_PER_SECOND } from './types';
 import type { ComponentKind, NodeId, Op, OpsNode, TrafficKind } from './types';
 
 /**
@@ -78,6 +81,7 @@ export function advise(sim: OpsSim): Insight[] {
   const insights: Insight[] = [
     ...missingPaths(sim),
     ...incompleteStores(sim),
+    ...unusedParts(sim),
     ...(sim.phase === 'wave' ? liveProblems(sim) : designReview(sim)),
   ];
   const order = { critical: 0, warning: 1, tip: 2 };
@@ -101,7 +105,7 @@ export function stuckRequests(sim: OpsSim): Insight[] {
 }
 
 /** Stores that are linked for reading, while a part of the data goes somewhere else. */
-function incompleteStores(sim: OpsSim): Insight[] {
+export function incompleteStores(sim: OpsSim): Insight[] {
   return [...sim.nodes].flatMap((node) => {
     const advice = FILLED_BY[node.kind];
     if (!advice || !sim.isReachable(node) || !sim.topology.isIncomplete(node)) return [];
@@ -115,7 +119,6 @@ function incompleteStores(sim: OpsSim): Insight[] {
   });
 }
 
-/** Traffic announced for this wave that the current design cannot answer. */
 /** Users without any link. Until they have one, nothing else on the board means much. */
 function shutOut({ sources, topology }: OpsSim): Insight[] {
   return sources
@@ -132,6 +135,7 @@ function shutOut({ sources, topology }: OpsSim): Insight[] {
     }));
 }
 
+/** Traffic announced for this wave that the current design cannot answer. */
 export function missingPaths(sim: OpsSim): Insight[] {
   const insights = new Map<Op, Insight>();
   for (const kind of new Set(sim.wave?.spawns.map((s) => s.kind))) {
@@ -314,9 +318,8 @@ function busyParts(sim: OpsSim, nodes: readonly OpsNode[]): Insight[] {
       COMPONENTS[n.kind].role === 'store' &&
       (n.load > SATURATED || (n.load > HOT && hotShard(sim, n))),
   );
-  const slow = slowQuery(count);
   for (const store of stores)
-    insights.push(hotShard(sim, store) ?? saturatedStore(sim, store, slow));
+    insights.push(hotShard(sim, store) ?? saturatedStore(sim, store, count));
 
   const [busiest] = servers.sort((a, b) => b.load - a.load);
   if (stores.length === 0 && busiest && busiest.load > SATURATED) {
@@ -335,15 +338,18 @@ export function openConnections(): Insight {
 }
 
 /** The query that weighs most on a database, among those being asked. */
-export function slowQuery(count: (kind: TrafficKind) => number): keyof typeof SLOW_QUERIES | null {
+function slowQuery(count: (kind: TrafficKind) => number): keyof typeof SLOW_QUERIES | null {
   if (count('report') > 0) return 'sum';
   if (count('cart') > 0) return 'item';
   if (count('search') > count('feed')) return 'find';
   return count('feed') > 0 ? 'feed' : null;
 }
 
-export function bugsAtLarge({ bugs }: OpsSim): Insight[] {
+export function bugsAtLarge(sim: OpsSim): Insight[] {
+  const { bugs, level, topology } = sim;
   if (!bugs.first) return [];
+  const host = topology.nodes.get(bugs.first.nodeId);
+  const isWatched = !level.unlocked.includes('monitor') || (host && sim.isMonitored(host));
   return [
     {
       id: 'bugs',
@@ -353,7 +359,11 @@ export function bugsAtLarge({ bugs }: OpsSim): Insight[] {
         bugs.size === 1
           ? t('1 bug in production')
           : t('{count} bugs in production', { count: bugs.size }),
-      advice: t('Click the bug three times to roll back, before it spreads.'),
+      advice: isWatched
+        ? t('Click the bug three times to roll back, before it spreads.')
+        : t(
+            'Click the bug three times to roll back, before it spreads. Clicking does not keep up for long: monitoring near the servers does it for you.',
+          ),
     },
   ];
 }
@@ -436,9 +446,19 @@ export function hotRecord(node: OpsNode): Insight {
 
 const canGrow = ({ kind, level }: OpsNode) => upgradeCost(kind, level) !== null;
 
+/** Are there more writes that never pause than the biggest database can store? A queue helps with a peak, not with these. */
+export function outgrowsOneDatabase({ wave }: OpsSim): boolean {
+  const { slots, service } = COMPONENTS.db;
+  const steady = (wave?.spawns ?? [])
+    .filter(({ kind, from }) => from === undefined && TRAFFIC[kind].route.includes('put'))
+    .reduce((sum, { rate }) => sum + rate, 0);
+  const perSecond = (slots.at(-1)! * TICKS_PER_SECOND) / service.put!;
+  return steady > perSecond;
+}
+
 /** Remedies for a full database, among the parts on sale. */
-function relief(sim: OpsSim, node: OpsNode, mostlyReads: boolean): string {
-  const remedies: [ComponentKind, string][] = mostlyReads
+function relief(sim: OpsSim, node: OpsNode, isRead: boolean): string {
+  const remedies: [ComponentKind, string][] = isRead
     ? [
         ['cache', t('add a cache in front of it')],
         ['replica', t('add a read replica')],
@@ -447,27 +467,42 @@ function relief(sim: OpsSim, node: OpsNode, mostlyReads: boolean): string {
         ['queue', t('queue them')],
         ['shard', t('split them over shards')],
       ];
-  const possible = remedies.filter(([kind]) => sim.level.unlocked.includes(kind));
+  if (!isRead && outgrowsOneDatabase(sim)) remedies.reverse();
+  // One queue is enough: a second one would not make the database faster.
+  const there = new Set([...sim.nodes].map(({ kind }) => kind));
+  const possible = remedies.filter(
+    ([kind]) => sim.level.unlocked.includes(kind) && !(kind === 'queue' && there.has(kind)),
+  );
   const ways = possible.map(([, text]) => text);
   if (canGrow(node)) ways.push(t('upgrade it'));
   const advice = listOf(ways.length > 0 ? ways : [t('give it less to do')], 'or');
-  return mostlyReads
+  return isRead
     ? t('Mostly reads: {advice}.', { advice })
     : t('Mostly writes: {advice}. Caches and replicas will not help.', { advice });
+}
+
+/** What fills it now, and not since the start of the level: a rush of orders comes after hours of reading. */
+function mostlyReads({ stats }: OpsNode, count: (kind: TrafficKind) => number): boolean {
+  const kinds = Object.keys(FLOW_OF) as TrafficKind[];
+  const sum = (flow: 'reads' | 'writes') =>
+    kinds.filter((kind) => FLOW_OF[kind] === flow).reduce((all, kind) => all + count(kind), 0);
+  const [reads, writes] = [sum('reads'), sum('writes')];
+  return reads + writes > 0 ? reads >= writes : stats.reads >= stats.writes;
 }
 
 export function saturatedStore(
   sim: OpsSim,
   node: OpsNode,
-  slow: keyof typeof SLOW_QUERIES | null,
+  /** How much of each kind of traffic made it so. */
+  count: (kind: TrafficKind) => number,
 ): Insight {
-  const { reads, writes } = node.stats;
+  const slow = slowQuery(count);
   const advice =
     (node.kind === 'db' || node.kind === 'replica') && slow
       ? SLOW_QUERIES[slow]
       : node.kind === 'storage'
         ? t('Put a CDN in front so most files never reach it, or upgrade it.')
-        : relief(sim, node, reads >= writes);
+        : relief(sim, node, mostlyReads(node, count));
   return {
     id: `store-${node.id}`,
     severity: 'critical',
@@ -480,6 +515,8 @@ export function saturatedStore(
 export function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
   const floods = [...sim.requests.values()].filter((r) => r.kind === 'flood').length;
   if (floods > sim.requests.size / 3) {
+    const [door] = sideDoors(sim, 'limiter');
+    if (door) return door;
     return {
       id: 'flood',
       severity: 'critical',
@@ -497,18 +534,37 @@ export function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
     severity: 'critical',
     nodeId: node.id,
     title: t('{name} has no free slots', { name: node.name }),
-    advice: moreServers(node),
+    advice: copiesFiles(sim, node)
+      ? t(
+          'Files fill it, and they are the same for everybody. Let a CDN answer them, with storage behind it.',
+        )
+      : moreServers(sim, node),
   };
 }
 
-export function moreServers(node: OpsNode): string {
+/** A server that is busy with files, although a CDN is for sale. */
+function copiesFiles(sim: OpsSim, { id }: OpsNode): boolean {
+  if (!sim.level.unlocked.includes('cdn')) return false;
+  if ([...sim.nodes].some(({ kind }) => kind === 'cdn')) return false;
+  const inside = [...sim.requests.values()].filter(
+    ({ to, stack }) => to === id || stack.includes(id),
+  );
+  return inside.filter(({ kind }) => FLOW_OF[kind] === 'files').length > inside.length / 2;
+}
+
+export function moreServers(sim: OpsSim, node: OpsNode): string {
   if (COMPONENTS[node.kind].instances) {
-    return canGrow(node)
+    if (canGrow(node)) {
+      return t(
+        'It is scaling up, but slowly. Upgrade it, or select it before the wave to keep more servers ready.',
+      );
+    }
+    return offeredParts(sim).includes(node.kind)
       ? t(
-          'It is scaling up, but slowly. Upgrade it, or select it before the wave to keep more servers ready.',
+          'It is the biggest on sale. Add a second group, or select it before the wave to keep more servers ready.',
         )
       : t(
-          'It is the biggest on sale. Add a second group, or select it before the wave to keep more servers ready.',
+          'It is the biggest on sale. Select it before the wave to keep more servers ready, or give them less to wait for.',
         );
   }
   return canGrow(node)

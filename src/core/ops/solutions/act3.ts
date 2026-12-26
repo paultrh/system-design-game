@@ -5,16 +5,13 @@ export const act3: Readonly<Record<string, Solution>> = {
     answer:
       'How long each one stays. You cannot stop every bug, but monitoring finds them within seconds, and a healthy fleet carries on without the broken server.',
     why: [
-      'Monitoring comes before anything else, and in a bigger size: it finds bugs and rolls them back faster than you can click.',
+      'Monitoring comes before anything else, close to all the servers: it finds bugs and rolls them back faster than you can click.',
       'Two more servers. Each bad deploy takes some away for a moment, and the others must have room for their visitors.',
       'The same again, twice, and a bigger database for the busiest day. Spare room is what turns a bug into a detail.',
     ],
     prebuilt: ['lb', 's1', 's2', 's3', 'd'],
     waves: [
-      [
-        ['place', 'monitor', 7, 4, 'm'],
-        ['upgrade', 'm'],
-      ],
+      [['place', 'monitor', 7, 4, 'm']],
       [
         ['place', 'server', 8, 3, 's4'],
         ['link', 'lb', 's4'],
@@ -74,24 +71,20 @@ export const act3: Readonly<Record<string, Solution>> = {
     answer:
       'Before you need it. A group that grows at 75% load still has a quarter of its places left while the next servers start.',
     why: [
-      'The group joins the server that is there. The server covers quiet hours, and the group covers the peaks.',
-      'A bigger size lets the group grow to more servers. You pay for the right to grow, not for idle machines.',
-      'At midnight the group sends its whole crowd to what is behind it. So the cache and the database grow as well, or they would be the new limit.',
+      'The server becomes a group, in the same place and with the same links. At 4 a.m. it is still one server, and in the evening it is several.',
+      'A second group. Two groups start new servers side by side, so together they grow twice as fast. You pay for the right to grow, not for idle machines.',
+      'At midnight the groups send their whole crowd to what is behind them. The cache takes the reads, but each ride is a write, so the database grows as well.',
     ],
     prebuilt: ['lb', 's1', 'c', 'd'],
     waves: [
+      [['evolve', 's1']],
       [
         ['place', 'asg', 8, 5, 'a'],
         ['link', 'lb', 'a'],
         ['link', 'a', 'c'],
         ['link', 'a', 'd'],
       ],
-      [['upgrade', 'a']],
-      [
-        ['upgrade', 'd'],
-        ['upgrade', 's1'],
-        ['upgrade', 'c'],
-      ],
+      [['upgrade', 'd']],
     ],
     tapes: ['s1 a > c d @ 10 5'],
   },

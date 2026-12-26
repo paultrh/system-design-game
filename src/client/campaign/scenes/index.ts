@@ -7,6 +7,7 @@ import { founder } from './founder';
 import { C, at, box } from './ink';
 import type { Art } from './ink';
 import { headquarters } from './headquarters';
+import { lobby } from './lobby';
 import { megacorp } from './megacorp';
 import { office } from './office';
 import { orbit } from './orbit';
@@ -46,6 +47,7 @@ const SCENES: readonly ((mood: Difficulty) => Art)[] = [
   dorm,
   garage,
   office,
+  lobby,
   headquarters,
   megacorp,
   orbit,

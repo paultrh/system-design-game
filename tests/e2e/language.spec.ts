@@ -12,6 +12,6 @@ test('the game speaks the language of the browser, until the player chooses anot
   await page.locator('.home__links select').selectOption('es');
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
   await page.goto('/#/level/hello-world');
-  await expect(page.locator('.brief .eyebrow')).toContainText('Acto I');
+  await expect(page.getByTestId('learn-more')).toContainText('Más información');
   await context.close();
 });

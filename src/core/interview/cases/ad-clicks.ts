@@ -5,7 +5,7 @@ export const adClicks: Interview = {
   id: 'ad-clicks',
   title: 'Design ad click counting',
   company: 'A stream of events, and invoices',
-  act: 6,
+  act: 7,
   concepts: ['Event streams', 'Time windows', 'Late events', 'Counting exactly once'],
   practice: ['dashboard', 'black-friday', 'shard-happens'],
   prompt:

@@ -129,7 +129,8 @@ it('tells whether the starting board survives alone', () => {
   expect(alone).toHaveProperty('postMortem.cause.advice');
   expect(alone).toMatchObject({ won: false });
   const quiet = { ...newStage().waves[0]!, spawns: [{ kind: 'read' as const, rate: 1 }] };
-  const easy = { ...news, waves: [quiet] };
+  const whole = stageFrom(LEVELS.find(({ id }) => id === 'works-on-my-machine')!);
+  const easy = { ...whole, waves: [quiet] };
   expect(rehearse(easy)).toMatchObject({ won: true });
 });
 

@@ -12,7 +12,7 @@ import { OpsSim } from '../../core/ops/sim';
 import { namesOn, takeSteps } from '../../core/ops/solution';
 import type { Names, Solution } from '../../core/ops/solution';
 import { SOLUTIONS } from '../../core/ops/solutions';
-import { DIFFICULTIES, TICKS_PER_SECOND } from '../../core/ops/types';
+import { BOARD_COLS, DIFFICULTIES, TICKS_PER_SECOND } from '../../core/ops/types';
 import type {
   Difficulty,
   OpsEvent,
@@ -24,7 +24,14 @@ import type { Result } from '../../core/shared/result';
 import { money } from '../ui/format';
 import { icon } from '../ui/icons';
 import { LightElement } from '../ui/light-element';
-import { TOUCH } from '../ui/device';
+import {
+  TOUCH,
+  canTurn,
+  fillScreen,
+  isPhoneOnItsSide,
+  isPhoneUpright,
+  leaveFullScreen,
+} from '../ui/device';
 import { sound } from '../ui/sound';
 import { loadSave, recordWin, SPEED_RANGE, updateSave } from '../ui/storage';
 import '../ui/dialog';
@@ -35,9 +42,20 @@ import { BoardCursor } from './board-cursor';
 import { BoardInput } from './board-input';
 import { briefing, debrief } from './dialogs';
 import type { DebriefActions } from './dialogs';
-import { PALETTE_KEYS, paletteOf } from './palette';
-import { advisorPanel, forecastPanel, inspectorPanel, legend, palette, partInfo } from './panels';
-import type { Tracing } from './panels';
+import { offeredParts } from '../../core/ops/offer';
+import { PALETTE_KEYS } from './palette';
+import {
+  advisorPanel,
+  forecastPanel,
+  inspectorPanel,
+  legend,
+  palette,
+  partInfo,
+  quickPanel,
+} from './panels';
+import type { InspectorActions, Tracing } from './panels';
+import { phoneHud, settingsSheet, turnPhone } from './phone-hud';
+import type { Sheet } from './phone-hud';
 import { solutionView } from './solution-view';
 import { topBar } from './top-bar';
 
@@ -49,6 +67,8 @@ const TOAST_MS = 3200;
 const SQUASH_INTERVAL = 8;
 /** How often the solution looks at its pager, in ticks. */
 const SHOW_REACTION = 30;
+/** Until the tab is closed. */
+const UPRIGHT_KEY = 'five-nines-upright';
 /** Where typing means text, not shortcuts. */
 const FORM_FIELDS = 'input:not([type=range]), textarea, select';
 /** What Space presses, for those who came to it with the Tab key. */
@@ -93,6 +113,10 @@ export class OpsScreen extends LightElement {
   @state() private estimated: number | null = null;
   @state() private toast: Toast | null = null;
   @state() private muted = sound.muted;
+  /** On a phone, what lies over the board. */
+  @state() private sheet: Sheet = null;
+  /** They were asked to turn their phone, and prefer not to. */
+  @state() private staysUpright = sessionStorage.getItem(UPRIGHT_KEY) !== null;
 
   private sim!: OpsSim;
   private history!: History;
@@ -136,6 +160,7 @@ export class OpsScreen extends LightElement {
     window.removeEventListener('pointerup', this.input.onWindowPointerUp);
     cancelAnimationFrame(this.frame);
     this.resizeObserver?.disconnect();
+    leaveFullScreen();
   }
 
   protected override firstUpdated(): void {
@@ -452,7 +477,7 @@ export class OpsScreen extends LightElement {
         this.input.pickTape();
         break;
       default: {
-        const kind = paletteOf(this.sim)[PALETTE_KEYS.indexOf(key)];
+        const kind = offeredParts(this.sim)[PALETTE_KEYS.indexOf(key)];
         if (kind) this.input.pickPart(kind);
         if (this.view.cursor) this.cursor.show();
       }
@@ -468,6 +493,12 @@ export class OpsScreen extends LightElement {
     this.requestUpdate();
   };
 
+  /** A tap on the board also puts away what lies over it. */
+  private readonly onBoardDown = (event: PointerEvent): void => {
+    this.sheet = null;
+    this.input.onPointerDown(event);
+  };
+
   private readonly onBoardBlur = (): void => {
     this.cursor.hide();
     this.requestUpdate();
@@ -477,9 +508,10 @@ export class OpsScreen extends LightElement {
 
   protected override render(): TemplateResult {
     const { sim } = this;
-    const selected = sim.topology.nodes.get(this.view.selectedNode ?? -1);
-    return html`<div class="ops ${this.design ? 'ops--design' : ''}">
-        ${this.design?.bar ?? this.renderTopBar()}
+    const onItsSide = !this.design && isPhoneOnItsSide();
+    const look = this.design ? 'ops--design' : onItsSide ? 'ops--phone' : '';
+    return html`<div class="ops ${look}">
+        ${this.design?.bar ?? (onItsSide ? nothing : this.renderTopBar())}
         <main class="ops__board">
           <div class="ops__scroll">
             <canvas
@@ -490,7 +522,7 @@ export class OpsScreen extends LightElement {
               aria-description=${t('Arrow keys choose a square, Enter selects or places, C connects or cuts, M moves, Delete sells.')}
               @focus=${this.onBoardFocus}
               @blur=${this.onBoardBlur}
-              @pointerdown=${this.input.onPointerDown}
+              @pointerdown=${this.onBoardDown}
               @pointermove=${this.input.onPointerMove}
               @pointerup=${this.input.onPointerUp}
               @pointercancel=${this.input.onPointerCancel}
@@ -498,24 +530,9 @@ export class OpsScreen extends LightElement {
             ></canvas>
           </div>
           <p class="sr-only" role="status" data-testid="spoken">${this.cursor.spoken}</p>
-          ${legend(sim)}
+          ${onItsSide ? nothing : legend(sim)}
           ${sim.waitingForYou && !this.show ? this.renderPager() : this.renderGuide()}
-          ${this.renderSelection()}
-          <div class="board-tools">
-            ${this.canUnfold ? this.renderHood() : nothing}
-            ${
-              this.history.canUndo && !this.show
-                ? html`<button
-                    class="btn undo"
-                    data-testid="undo"
-                    title=${t('Undo (Ctrl Z). Ctrl Shift Z does it again.')}
-                    @click=${() => this.travel('undo')}
-                  >
-                    ${icon('undo', 18)} ${t('Undo')}
-                  </button>`
-                : nothing
-            }
-          </div>
+          ${this.renderSelection()} ${onItsSide ? this.renderHud() : this.renderTools()}
           ${
             this.toast
               ? html`<div class="toast toast--${this.toast.tone}" role="status">
@@ -524,39 +541,7 @@ export class OpsScreen extends LightElement {
               : nothing
           }
         </main>
-        <div class="ops__panels">
-          ${
-            this.design
-              ? nothing
-              : html`<aside class="ops__wave" aria-label=${t('The wave')}>
-                  ${forecastPanel(sim, this.tracing, () => this.startWave())}
-                </aside>`
-          }
-          <aside class="ops__side" aria-label=${t('Details and advice')}>
-            ${this.renderShow()}
-            ${this.view.placing ? partInfo(this.view.placing, sim.level, () => this.input.pickPart(null)) : nothing}
-            ${
-              selected
-                ? inspectorPanel(sim, selected, this.input.moving !== null, {
-                    upgrade: () => this.upgradeSelected(),
-                    evolve: () => this.evolveSelected(),
-                    setCeiling: (ceiling) =>
-                      this.attempt(sim.setCeiling(selected!.id, ceiling), 'place'),
-                    setScaling: (minimum, scaleAt) =>
-                      this.attempt(sim.setScaling(selected!.id, minimum, scaleAt), 'place'),
-                    setSafe: (safe) => this.attempt(sim.setSafe(selected!.id, safe), 'place'),
-                    sell: () => this.input.removeSelected(),
-                    move: () => this.input.toggleMove(),
-                    close: () => {
-                      this.input.clearSelection();
-                      this.requestUpdate();
-                    },
-                  })
-                : nothing
-            }
-            ${this.design?.side ?? this.renderAdvice()}
-          </aside>
-        </div>
+        ${onItsSide ? this.renderCard() : this.renderPanels()}
         ${palette(sim, this.view.placing, {
           taping: this.input.isTaping,
           tape: () => this.input.pickTape(),
@@ -567,10 +552,153 @@ export class OpsScreen extends LightElement {
           },
         })}
       </div>
+      ${this.isAskedToTurn ? turnPhone(this.stayUpright) : nothing}
       <nines-dialog
         .content=${this.renderDialog()}
         .onDismiss=${this.dismissDialog}
       ></nines-dialog>`;
+  }
+
+  private get isAskedToTurn(): boolean {
+    return !this.design && !this.dialog && !this.staysUpright && isPhoneUpright();
+  }
+
+  private readonly stayUpright = (): void => {
+    sessionStorage.setItem(UPRIGHT_KEY, '');
+    this.staysUpright = true;
+  };
+
+  private renderTools(): TemplateResult {
+    return html`<div class="board-tools">
+      ${this.canUnfold ? this.renderHood() : nothing}
+      ${
+        this.history.canUndo && !this.show
+          ? html`<button
+              class="btn undo"
+              data-testid="undo"
+              title=${t('Undo (Ctrl Z). Ctrl Shift Z does it again.')}
+              @click=${() => this.travel('undo')}
+            >
+              ${icon('undo', 18)} ${t('Undo')}
+            </button>`
+          : nothing
+      }
+    </div>`;
+  }
+
+  private renderPanels(): TemplateResult {
+    return html`<div class="ops__panels">
+      ${
+        this.design
+          ? nothing
+          : html`<aside class="ops__wave" aria-label=${t('The wave')}>
+              ${this.renderForecast()}
+            </aside>`
+      }
+      <aside class="ops__side" aria-label=${t('Details and advice')}>
+        ${this.renderShow()} ${this.renderPart()} ${this.design?.side ?? this.renderAdvice()}
+      </aside>
+    </div>`;
+  }
+
+  /** On a phone, the big button is always there. */
+  private renderForecast(hasButton = true): TemplateResult {
+    return forecastPanel(this.sim, this.tracing, hasButton ? () => this.startWave() : null);
+  }
+
+  /** The part in hand, or the one that is selected. */
+  private renderPart(): TemplateResult | typeof nothing {
+    const { sim, view } = this;
+    if (view.placing) return partInfo(view.placing, sim.level, () => this.input.pickPart(null));
+    const selected = sim.topology.nodes.get(view.selectedNode ?? -1);
+    if (!selected) return nothing;
+    return inspectorPanel(sim, selected, this.input.moving !== null, this.actionsOn(selected.id));
+  }
+
+  private actionsOn(id: NodeId): InspectorActions {
+    const { sim } = this;
+    return {
+      upgrade: () => this.upgradeSelected(),
+      evolve: () => this.evolveSelected(),
+      setCeiling: (ceiling) => this.attempt(sim.setCeiling(id, ceiling), 'place'),
+      setScaling: (minimum, scaleAt) => this.attempt(sim.setScaling(id, minimum, scaleAt), 'place'),
+      setSafe: (safe) => this.attempt(sim.setSafe(id, safe), 'place'),
+      sell: () => this.input.removeSelected(),
+      move: () => this.input.toggleMove(),
+      close: () => {
+        this.input.clearSelection();
+        this.requestUpdate();
+      },
+    };
+  }
+
+  private renderHud(): TemplateResult {
+    const { sim, paused, speed, sheet, lesson } = this;
+    const advised = lesson && DIFFICULTY[this.difficulty].help && !this.show;
+    return phoneHud(
+      sim,
+      {
+        paused,
+        speed,
+        sheet,
+        canUndo: this.history.canUndo && !this.show,
+        alerts: advised ? Math.min(3, advise(sim).length) : 0,
+      },
+      {
+        playOrPause: () => {
+          this.sheet = null;
+          this.playOrPause();
+        },
+        setSpeed: (value) => this.setSpeed(value),
+        open: (next) => {
+          this.sheet = next;
+          this.input.clearSelection();
+          this.view.placing = null;
+        },
+        undo: () => this.travel('undo'),
+      },
+    );
+  }
+
+  /** What floats over the board of a phone: a sheet, or the part that was touched. */
+  private renderCard(): TemplateResult | typeof nothing {
+    const { sim, view, sheet } = this;
+    // A finger that draws an arrow, or looks for a square, needs to see where it goes.
+    if (view.dragging || this.input.moving !== null) return nothing;
+    if (view.placing) return html`<aside class="card card--strip">${this.renderPart()}</aside>`;
+    const selected = sim.topology.nodes.get(view.selectedNode ?? -1);
+    if (selected && sheet !== 'part')
+      return html`<aside class="card card--quick">
+        ${quickPanel(sim, selected, this.actionsOn(selected.id), () => (this.sheet = 'part'))}
+      </aside>`;
+    if (selected) {
+      const side = selected.x < BOARD_COLS / 2 ? 'right' : 'left';
+      return html`<aside class="card card--${side}">${this.renderPart()}</aside>`;
+    }
+    if (sheet === 'settings')
+      return html`<aside class="card card--right">${this.renderSettings()}</aside>`;
+    if (sheet === 'wave')
+      return html`<aside class="card card--right card--wide">
+        ${this.renderShow()} ${this.renderForecast(false)} ${this.renderAdvice()}
+      </aside>`;
+    return nothing;
+  }
+
+  private renderSettings(): TemplateResult {
+    const { sim, speed, muted } = this;
+    const { title, company } = sim.level;
+    const flat = this.canUnfold ? this.flat : null;
+    return settingsSheet(
+      { title, company, speed, muted, flat, legend: legend(sim) },
+      {
+        setSpeed: (value) => this.setSpeed(value),
+        toggleSound: () => (this.muted = sound.toggle()),
+        toggleFlat: () => (this.flat = !this.flat),
+        brief: this.lesson ? () => (this.dialog = 'briefing') : null,
+        leave: () => this.leave(),
+        close: () => (this.sheet = null),
+      },
+    );
   }
 
   private renderTopBar(): TemplateResult {
@@ -624,6 +752,7 @@ export class OpsScreen extends LightElement {
       advise(sim),
       { live: sim.phase === 'wave', unwarned: sim.level.unwarned ?? false },
       (id) => {
+        this.sheet = null;
         this.input.clearSelection();
         this.view.selectedNode = id;
         this.requestUpdate();
@@ -791,6 +920,14 @@ export class OpsScreen extends LightElement {
 
   private readonly dismissDialog = (): void => {
     if (this.dialog === 'debrief') return;
+    // The tap that begins a level is the moment to ask for the whole screen.
+    if (
+      this.dialog === 'briefing' &&
+      canTurn() &&
+      (isPhoneUpright() || isPhoneOnItsSide()) &&
+      TOUCH
+    )
+      void fillScreen();
     // The solution may be read after the game, and leads back to its result.
     this.dialog = this.dialog === 'solution' && this.sim.finished ? 'debrief' : null;
     this.lastFrame = performance.now();

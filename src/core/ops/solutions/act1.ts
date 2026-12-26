@@ -26,7 +26,7 @@ export const act1: Readonly<Record<string, Solution>> = {
     why: [
       'The load balancer takes over the address, and a second server shares the work. Both use the same database, so it does not matter which one answers.',
       'A third server, connected like the others. The load balancer uses it at once.',
-      'A fourth server, and a bigger database. More servers ask more questions, so the limit moves to the part behind them. Look for the next one each time you remove one.',
+      'A fourth server, so that the others can carry on when one crashes. All of them ask the same database, so that is where the next limit will be one day.',
     ],
     prebuilt: ['s1', 'd'],
     waves: [
@@ -47,7 +47,6 @@ export const act1: Readonly<Record<string, Solution>> = {
         ['place', 'server', 5, 6, 's4'],
         ['link', 'lb', 's4'],
         ['link', 's4', 'd'],
-        ['upgrade', 'd'],
       ],
     ],
   },
@@ -57,7 +56,7 @@ export const act1: Readonly<Record<string, Solution>> = {
     why: [
       'Servers ask the cache first. The cache is linked to the database, so it can look up what it does not have yet.',
       'With the cache in place, the servers are the next to fill up. A third one joins, with the same links.',
-      'Some reads still miss, and every comment is still a write. A bigger server and a bigger database take them, for less than another row of machines.',
+      'More readers need more places on the servers. A bigger one costs less than another machine. The database can stay small, because the cache does most of its work.',
     ],
     prebuilt: ['lb', 's1', 's2', 'd'],
     waves: [
@@ -71,13 +70,8 @@ export const act1: Readonly<Record<string, Solution>> = {
         ['place', 'server', 7, 4, 's3'],
         ['link', 'lb', 's3'],
         ['link', 's3', 'c'],
-        ['link', 's3', 'd'],
       ],
-      [
-        ['upgrade', 's3'],
-        ['upgrade', 'd'],
-      ],
+      [['upgrade', 's3']],
     ],
-    tapes: ['s1 s2 s3 > d c @ 9 3'],
   },
 };

@@ -46,7 +46,7 @@ Inspects requests and stops injections. A web application firewall reads each re
 - Runs in both zones of a region
 - Your cloud provider looks after it
 - In real life: Cloudflare WAF, AWS WAF, ModSecurity
-- Taught by the level “Script Kiddies”
+- Taught by the level “Quote, Semicolon”
 
 ## `lb`: Load balancer
 
@@ -171,7 +171,7 @@ Keeps every event, for as many readers as you like. A queue hands each job to on
 
 ## `worker`: Worker
 
-Drains the queue at its own steady pace. Workers pull jobs only when they have room, so they can never be flooded. Fewer workers mean a longer queue, not more errors. Here, they also batch writes, which is easier on the database.
+Drains the queue at its own steady pace. Workers pull jobs only when they have room, so they can never be flooded. Fewer workers mean a longer queue, not more errors.
 
 - For: writes
 - Calls: `db`, `manageddb`, `replica`, `shard`, `storage`, `feeds`, `warehouse`
@@ -224,7 +224,7 @@ Knows which records contain each word. An inverted index is the list at the end 
 
 ## `keyval`: Key-value store
 
-One item per key, at any scale. It cannot join, nor change two items at once. If you always know the key, you do not need a database that can answer any question. A key-value store hashes the key to find the machine, so more machines mean more reads and more writes, and each item has copies in several zones. The price: no joins, and in general no transaction over many items.
+One item per key, at any scale. It cannot join, and rarely changes many items at once. If you always know the key, you do not need a database that can answer any question. A key-value store hashes the key to find the machine, so more machines mean more reads and more writes, and each item has copies in several zones. The price: no joins, and in general no transaction over many items.
 
 - For: writes
 - Called by: `server`, `asg`

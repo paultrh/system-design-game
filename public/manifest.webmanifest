@@ -1,0 +1,12 @@
+{
+  "name": "System Design Game",
+  "short_name": "System Design",
+  "description": "A tower defense where the towers are servers and the monsters are traffic.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#e8eef2",
+  "theme_color": "#e8eef2",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

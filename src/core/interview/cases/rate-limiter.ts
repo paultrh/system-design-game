@@ -5,7 +5,7 @@ export const rateLimiter: Interview = {
   id: 'rate-limiter',
   title: 'Design a rate limiter',
   company: 'Small box, big consequences',
-  act: 2,
+  act: 4,
   concepts: ['Token bucket', 'Shared counters', 'Race conditions', 'Failing open'],
   practice: ['script-kiddies', 'hug-of-death'],
   prompt:

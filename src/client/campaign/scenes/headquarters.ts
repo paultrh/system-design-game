@@ -13,7 +13,7 @@ const OPEN_SPACE = 238;
 const S = { scale: 0.56 };
 const F = { scale: 0.56, flip: true };
 
-/** Act IV: glass, a terrace, and a machine room to show to visitors. */
+/** Act V: glass, a terrace, and a machine room to show to visitors. */
 export const headquarters = (mood: Difficulty): Art => svg`
   <rect class="sky" stroke="none" width="1200" height="360" fill=${SKY[mood]} />
   ${tint('M0 260Q200 170 420 240T820 220T1200 250V330H0z', '#a9d5c0')}

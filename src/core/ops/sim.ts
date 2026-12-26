@@ -124,6 +124,7 @@ export class OpsSim {
   readonly diary = new Diary({
     nodes: this.topology.nodes,
     requests: this.requests,
+    hasBug: (id) => this.bugs.has(id),
     outage: () => this.outage,
     targets: (id) => this.topology.targets(id),
   });
@@ -759,7 +760,7 @@ export class OpsSim {
     node.strain += STRAIN_PER_DROP;
     this.discard(request);
     this.recordFailure(request, node.id, 'overload');
-    if (node.strain >= 100) this.crash(node, 'load');
+    if (node.strain >= 100) this.crash(node, this.bugs.has(node.id) ? 'bug' : 'load');
   }
 
   private beginService(node: OpsNode, request: Request): void {

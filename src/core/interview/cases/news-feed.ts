@@ -5,7 +5,7 @@ export const newsFeed: Interview = {
   id: 'news-feed',
   title: 'Design a news feed',
   company: 'As asked about Twitter, Facebook and Instagram',
-  act: 4,
+  act: 5,
   concepts: ['Push or pull', 'Celebrities', 'Timeline caches', 'Pagination'],
   practice: ['home-timeline', 'black-friday'],
   prompt:

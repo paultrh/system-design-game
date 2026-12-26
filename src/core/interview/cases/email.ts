@@ -5,7 +5,7 @@ export const email: Interview = {
   id: 'email',
   title: 'Design an email service',
   company: 'Like Gmail',
-  act: 5,
+  act: 6,
   concepts: [
     'Search in private data',
     'Retries over days',

@@ -5,7 +5,7 @@ export const chat: Interview = {
   id: 'chat',
   title: 'Design a chat app',
   company: 'As asked about WhatsApp and Messenger',
-  act: 4,
+  act: 5,
   concepts: ['Open connections', 'Message order', 'Delivery receipts', 'Offline users'],
   practice: ['typing', 'black-friday'],
   prompt:

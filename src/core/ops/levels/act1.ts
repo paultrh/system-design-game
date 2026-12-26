@@ -53,7 +53,7 @@ export const act1: readonly Level[] = [
     introduces: ['server', 'db'],
     unlocked: ['server', 'db'],
     cash: 300,
-    errorBudget: 25,
+    errorBudget: 30,
     hints: [
       {
         text: 'Pick the App server below, then a square near the Internet.',
@@ -97,17 +97,18 @@ export const act1: readonly Level[] = [
       },
       {
         name: 'A popular post',
-        forecast: 'Twice the traffic. One small server may not be enough: try an upgrade.',
+        forecast:
+          'More than twice the traffic. One small server will turn people away: try an upgrade.',
         duration: 30,
         spawns: [
-          { kind: 'page', rate: 6, shape: 'ramp' },
-          { kind: 'read', rate: 5, shape: 'ramp' },
-          { kind: 'write', rate: 1.2 },
+          { kind: 'page', rate: 7, shape: 'ramp' },
+          { kind: 'read', rate: 6, shape: 'ramp' },
+          { kind: 'write', rate: 1.5 },
         ],
         bonus: 0,
       },
     ],
-    challenge: { type: 'availability', value: 0.99 },
+    challenge: { type: 'availability', value: 0.98 },
   },
   {
     id: 'hug-of-death',
@@ -295,8 +296,6 @@ export const act1: readonly Level[] = [
         [-1, 0],
         [0, 1],
         [0, 2],
-        [1, 3],
-        [2, 3],
       ],
     },
     hints: [

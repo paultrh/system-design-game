@@ -1,4 +1,4 @@
-import { COMPONENTS, slotsOf } from './components';
+import { COMPONENTS, SATURATED, slotsOf } from './components';
 import type { FailReason, NodeId, OpsNode, Request, TrafficKind, Zone } from './types';
 
 /** Why a part went down: too much work, broken hardware or lost power, or a bug. */
@@ -20,6 +20,7 @@ export interface Blame {
 interface World {
   readonly nodes: ReadonlyMap<NodeId, OpsNode>;
   readonly requests: ReadonlyMap<number, Request>;
+  hasBug(id: NodeId): boolean;
   outage(): { zone: Zone } | null;
   targets(id: NodeId): readonly OpsNode[];
 }
@@ -60,6 +61,16 @@ export class Diary {
   breached = 0;
   /** Points that went on failures. */
   failed = 0;
+  /** Those that began in a part with a bug: it was slow, or full, or had crashed. */
+  buggy = 0;
+  /** Points that went on people whom a ceiling sent away. */
+  refused = 0;
+  /** Points that went on writes that a safe database refused, because no copy could confirm them. */
+  unconfirmed = 0;
+  /** That database. */
+  careful: OpsNode | null = null;
+  /** The last part that a bug made fail. */
+  infected: OpsNode | null = null;
 
   constructor(private readonly world: World) {}
 
@@ -71,6 +82,11 @@ export class Diary {
     this.late = 0;
     this.breached = 0;
     this.failed = 0;
+    this.buggy = 0;
+    this.infected = null;
+    this.refused = 0;
+    this.unconfirmed = 0;
+    this.careful = null;
   }
 
   /** Once per tick. */
@@ -113,10 +129,12 @@ export class Diary {
   }
 
   noteFailure(at: NodeId, reason: FailReason, { kind, points, request }: Failure): void {
-    const slowest = reason === 'timeout' && request ? this.slowestFor(request) : at;
+    const slowest = this.whereItWentWrong(at, reason, request);
     const node = this.world.nodes.get(slowest);
+    if (reason === 'refused') this.refused += points;
     if (!node || reason === 'refused') return;
     this.failed += points;
+    if (reason === 'down') this.noteRefusal(at, points, request);
     const dead = reason === 'down' && node.downTicks === 0 ? this.deadTarget(at, request) : node;
     if (!dead || dead.kind === 'internet') return;
     const down = reason === 'crash' || reason === 'down' ? this.fallen.get(dead.id) : undefined;
@@ -127,10 +145,28 @@ export class Diary {
     blame.kinds.set(kind, (blame.kinds.get(kind) ?? 0) + points);
     if (request?.key === HOT_KEY) blame.hot += points;
     if (down) blame.falls[down.fall] += points;
+    this.noteBug(dead, down?.fall, points);
     const outage = this.world.outage();
     if (!outage) return;
     blame.dark += points;
     blame.zone = outage.zone;
+  }
+
+  /** A write that found its database up, but unwilling. */
+  private noteRefusal(at: NodeId, points: number, request?: Request): void {
+    if (request?.route[request.step] !== 'put') return;
+    const careful = this.world.targets(at).find(({ safe, downTicks }) => safe && downTicks === 0);
+    if (!careful) return;
+    this.unconfirmed += points;
+    this.careful = careful;
+  }
+
+  /** A part that is down fell for a reason. One that is up may still be slowed down by a bug. */
+  private noteBug(node: OpsNode, fall: Fall | undefined, points: number): void {
+    const isBug = fall ? fall === 'bug' : this.world.hasBug(node.id);
+    if (!isBug) return;
+    this.buggy += points;
+    this.infected = node;
   }
 
   /** The part that cost most points, if any did. */
@@ -148,6 +184,18 @@ export class Diary {
       cause = next;
     }
     return cause;
+  }
+
+  private whereItWentWrong(at: NodeId, reason: FailReason, request?: Request): NodeId {
+    if (!request) return at;
+    if (reason === 'timeout') return this.slowestFor(request);
+    if (reason !== 'crash' || this.isDown(at)) return at;
+    // A server takes its requests with it, also those that were at the database at that moment.
+    return request.stack.find((id) => this.isDown(id)) ?? at;
+  }
+
+  private isDown(id: NodeId): boolean {
+    return (this.world.nodes.get(id)?.downTicks ?? 0) > 0;
   }
 
   /** Where a request lost most of its time. */
@@ -175,7 +223,10 @@ export class Diary {
       if (to === id || phase === 'travel' || !stack.includes(id)) continue;
       calls.set(to, (calls.get(to) ?? 0) + 1);
     }
-    const busiest = [...calls].sort(([, a], [, b]) => b - a);
+    // A part that never was full is not what everybody waits for, however many calls it has.
+    const busiest = [...calls]
+      .filter(([to]) => (this.peaks.get(to) ?? 0) > SATURATED)
+      .sort(([, a], [, b]) => b - a);
     // More servers would only make that line longer.
     const crowded = busiest.find(([to]) => (this.world.nodes.get(to)?.waiting.length ?? 0) > 0);
     const [longest] = busiest;

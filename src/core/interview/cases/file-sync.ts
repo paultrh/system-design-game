@@ -5,7 +5,7 @@ export const fileSync: Interview = {
   id: 'file-sync',
   title: 'Design file storage and sync',
   company: 'As asked about Dropbox and Google Drive',
-  act: 5,
+  act: 6,
   concepts: ['Splitting files in blocks', 'Metadata apart from data', 'Conflicts', 'Deduplication'],
   practice: ['pretty-pictures', 'shard-happens'],
   prompt:

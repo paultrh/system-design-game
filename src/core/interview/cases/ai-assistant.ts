@@ -5,7 +5,7 @@ export const aiAssistant: Interview = {
   id: 'ai-assistant',
   title: 'Design an AI assistant',
   company: 'Like ChatGPT or Claude',
-  act: 5,
+  act: 6,
   concepts: ['Slow, costly work', 'Streaming answers', 'Queues for scarce machines', 'Fair limits'],
   practice: ['typing', 'black-friday', 'script-kiddies'],
   prompt:

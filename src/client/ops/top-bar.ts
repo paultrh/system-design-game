@@ -45,12 +45,12 @@ export function topBar(sim: OpsSim, state: BarState, actions: BarActions): Templ
   </header>`;
 }
 
-function meters(sim: OpsSim): TemplateResult {
+export function meters(sim: OpsSim): TemplateResult {
   const { challenge, errorBudget } = sim.level;
   const budget = sim.errorBudget / errorBudget;
   const tone = budget > 0.6 ? 'ok' : budget > 0.3 ? 'busy' : 'danger';
   return html`<div class="meters">
-    <div class="meter">
+    <div class="meter ${sim.cash === Infinity ? 'meter--endless' : ''}">
       <span>${t('Cash')}</span>
       <strong class="mono" data-testid="cash">${money(sim.cash)}</strong>
     </div>
@@ -113,7 +113,7 @@ function controls(sim: OpsSim, state: BarState, actions: BarActions): TemplateRe
   </div>`;
 }
 
-function speedGauge(speed: number, onChange: (speed: number) => void): TemplateResult {
+export function speedGauge(speed: number, onChange: (speed: number) => void): TemplateResult {
   const shown = `×${plain(Number((2 ** speed).toFixed(2)))}`;
   return html`<label
     class="speed"

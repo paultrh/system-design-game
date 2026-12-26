@@ -4,6 +4,7 @@ import { Board } from './driver';
 test('carry the pager, hand it over, and look under the hood', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/#/level/pager');
+  await page.getByTestId('learn-more').locator('summary').click();
   await expect(page.getByTestId('bargain')).toBeVisible();
   await page.getByTestId('begin').click();
   const board = new Board(page);

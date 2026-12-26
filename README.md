@@ -12,8 +12,8 @@ or fail. A bad design breaks for the same reasons as in production.
 
 ## What is inside
 
-- **Campaign.** 22 outages, each with one new idea to survive: from load balancing and caching to sharding, hot keys, safe
-  failover and load shedding. Stuck? Every level has a tested solution, to read or to watch.
+- **Campaign.** 24 outages, each with one new idea to survive: from load balancing and caching to attacks, sharding, hot keys,
+  safe failover and load shedding. Stuck? Every level has a tested solution, to read or to watch.
 - **Interview.** 23 classic questions, such as a URL shortener, a news feed or payments. Clarify, estimate, design,
   survive a load test, defend your choices, and read your scorecard.
 - **Library.** 12 famous systems, such as YouTube, Uber or Stripe, running in front of you, with links to the papers and
@@ -26,9 +26,9 @@ or fail. A bad design breaks for the same reasons as in production.
 
 In English, French and Spanish. There is no account and no server: your progress stays in your browser.
 
-It plays with one thumb too, or with the keyboard alone: arrows choose a square, Enter selects or places, C connects.
+It plays on a phone held on its side, like any tower defense, or with the keyboard alone: arrows choose a square, Enter selects or places, C connects.
 
-![On a phone: the garage of the campaign full of monkeys, a level under load, and the first questions of an interview](docs/images/phone.png)
+![On a phone: the title screen, the road of the campaign, a short briefing, and a level under load](docs/images/phone.png)
 
 ## Run it
 

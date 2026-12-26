@@ -23,6 +23,9 @@ interface Case {
 
 const EVERYTHING = Object.keys(COMPONENTS).filter((kind) => kind !== 'internet') as ComponentKind[];
 
+const NO_CDN = EVERYTHING.filter((kind) => kind !== 'cdn');
+const NO_SHARDS = EVERYTHING.filter((kind) => kind !== 'shard');
+
 function board({ parts, wires, steps = [], traffic, incidents = [], change }: Case): OpsSim {
   const sim = new OpsSim({
     ...LEVELS[0]!,
@@ -151,7 +154,12 @@ describe('during a wave, the advisor', () => {
   it.each<[string, Case, id: string, advice: string]>([
     [
       'tells a full server from a slow database',
-      { ...CHAIN, steps: [['upgrade', 'db']], traffic: [{ kind: 'page', rate: 40 }] },
+      {
+        ...CHAIN,
+        steps: [['upgrade', 'db']],
+        traffic: [{ kind: 'page', rate: 40 }],
+        change: { unlocked: NO_CDN },
+      },
       'server-',
       'Add servers behind a load balancer',
     ],
@@ -161,6 +169,7 @@ describe('during a wave, the advisor', () => {
         ...FLEET,
         steps: [],
         traffic: [{ kind: 'page', rate: 45 }],
+        change: { unlocked: NO_CDN },
       },
       'server-',
       'scaling up, but slowly',
@@ -448,6 +457,7 @@ describe('after a defeat, the post-mortem', () => {
         wires: ['www > lb', 'lb > asg', 'asg > queue', 'queue > worker', 'worker > db'],
         steps: FLEET.steps,
         traffic: [{ kind: 'write', rate: 50 }],
+        change: { unlocked: NO_SHARDS },
       },
       'queue-',
       'only holds a longer line',
@@ -465,6 +475,7 @@ describe('after a defeat, the post-mortem', () => {
           { kind: 'write', rate: 50 },
           { kind: 'read', rate: 12 },
         ],
+        change: { unlocked: NO_SHARDS },
       },
       'queue-',
       'More workers would only ask it for more',
@@ -504,6 +515,7 @@ describe('after a defeat, the post-mortem', () => {
           ['upgrade', 'asg'],
         ],
         traffic: [{ kind: 'page', rate: 200 }],
+        change: { unlocked: NO_CDN },
       },
       'server-',
       'the biggest on sale',

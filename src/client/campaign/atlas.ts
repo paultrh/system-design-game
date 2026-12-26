@@ -23,7 +23,7 @@ export interface World {
 export function atlas(wide: boolean): World[] {
   const worlds: World[] = [];
   let from = wide ? 20 : 26;
-  for (const [i, title] of [...ACTS, t('Act VI: Expert cases')].entries()) {
+  for (const [i, title] of [...ACTS, t('Act VII: Expert cases')].entries()) {
     const act = i + 1;
     const levels = LEVELS.filter((level) => level.act === title);
     const cases = interviewsOf(act);

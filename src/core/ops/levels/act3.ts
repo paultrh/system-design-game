@@ -27,7 +27,7 @@ export const act3: readonly Level[] = [
     clue: 'Bugs will always get through. What matters more then: how many there are, or how long each one stays?',
     tempting: {
       kind: 'server',
-      why: 'Every server runs the same release, so more servers are more copies of the same bug.',
+      why: 'More servers give you time, but they do not remove a bug. All of them run the same release, so without monitoring they break one after the other.',
     },
     debrief: [
       'Google’s SRE teams found that around 70% of outages come from changes to a live system. Small releases and one-click rollback matter more than bigger machines.',
@@ -118,7 +118,7 @@ export const act3: readonly Level[] = [
         bonus: 0,
       },
     ],
-    challenge: { type: 'availability', value: 0.99 },
+    challenge: { type: 'availability', value: 0.98 },
   },
   {
     id: 'black-friday',
@@ -255,10 +255,10 @@ export const act3: readonly Level[] = [
     clue: 'A new server needs time to start. When should you ask for it?',
     tempting: {
       kind: 'server',
-      why: 'Enough servers for midnight would survive it. They would also do nothing for the rest of the day, and the budget would be gone.',
+      why: 'Enough servers for midnight would survive it. They would also do nothing for the rest of the day, and you would pay for them all the same.',
     },
     debrief: [
-      'You just handed over a job for the first time. The provider starts, checks and replaces the servers by itself. What runs on them is still yours, so the group has no cloud: a bug in your code is a bug on every one of them.',
+      'This time you handed over the servers themselves. The provider starts, checks and replaces them. What runs on them is still yours, so the group has no cloud: a bug in your code is a bug on every one of them.',
       'You matched capacity to demand, which is the economic promise of the cloud. Fixed servers cover the base load; autoscaling covers the peaks.',
       'Scaling reacts to the past. For known peaks, such as a match or a sale, teams scale up on a schedule before it starts.',
       'Autoscaled servers can crush a database that does not scale with them. Always ask what the next bottleneck is.',
@@ -341,6 +341,6 @@ export const act3: readonly Level[] = [
         bonus: 0,
       },
     ],
-    challenge: { type: 'maxCost', value: 1650 },
+    challenge: { type: 'maxCost', value: 1040 },
   },
 ];

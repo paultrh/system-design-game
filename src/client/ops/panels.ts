@@ -28,7 +28,8 @@ import { cloudMark } from '../ui/cloud';
 import { icon } from '../ui/icons';
 import { chip } from '../ui/chip';
 import { trafficColor } from '../ui/theme';
-import { PALETTE_KEYS, paletteOf } from './palette';
+import { offeredParts } from '../../core/ops/offer';
+import { PALETTE_KEYS } from './palette';
 
 /** Stateless pieces of the campaign screen. */
 
@@ -117,7 +118,11 @@ export interface Tracing {
   pin(kind: TrafficKind): void;
 }
 
-export function forecastPanel(sim: OpsSim, tracing: Tracing, onStart: () => void): TemplateResult {
+export function forecastPanel(
+  sim: OpsSim,
+  tracing: Tracing,
+  onStart: (() => void) | null,
+): TemplateResult {
   const { wave, level, waveIndex } = sim;
   if (!wave) return html``;
   const live = sim.phase === 'wave';
@@ -141,7 +146,7 @@ export function forecastPanel(sim: OpsSim, tracing: Tracing, onStart: () => void
     </ul>
     ${tracedRequest(sim, wave, tracing.traced)}
     ${
-      live
+      live || !onStart
         ? nothing
         : html`<button class="btn btn--go" data-testid="start-wave" @click=${onStart}>
             ${icon('play', 18)} ${t('Go live')}
@@ -287,7 +292,7 @@ export function legend(sim: OpsSim): TemplateResult {
 /** Is there anything to explain about the cloud here? */
 function hasClouds(sim: OpsSim): boolean {
   if (sim.level.cloudless) return false;
-  const kinds = [...[...sim.nodes].map(({ kind }) => kind), ...paletteOf(sim)];
+  const kinds = [...[...sim.nodes].map(({ kind }) => kind), ...offeredParts(sim)];
   return kinds.some((kind) => COMPONENTS[kind].managed);
 }
 
@@ -366,7 +371,7 @@ export function inspectorPanel(
   const spec = COMPONENTS[node.kind];
   const isInternet = node.kind === 'internet';
   const region = isInternet ? sim.regions[sim.sources.indexOf(node)] : undefined;
-  const callable = paletteOf(sim)
+  const callable = offeredParts(sim)
     .filter((kind) => mayCall(node.kind, kind))
     .map((kind) => inSentence(COMPONENTS[kind].label));
   return html`<section class="panel inspector" aria-label=${t('Selected component')}>
@@ -410,6 +415,38 @@ export function inspectorPanel(
         : nothing
     }
     ${isInternet ? nothing : html`${sizeAndPlace(sim, node, moving, actions)} ${evolveButton(sim, node, actions)}`}
+  </section>`;
+}
+
+/** On a phone, a touched part shows what can be done with it. Its numbers are one more tap away. */
+export function quickPanel(
+  sim: OpsSim,
+  node: OpsNode,
+  actions: InspectorActions,
+  onMore: () => void,
+): TemplateResult {
+  const { label, instances } = COMPONENTS[node.kind];
+  const isInternet = node.kind === 'internet';
+  const slots = slotsOf(node);
+  const hasMore =
+    sim.evolutionOf(node) !== null ||
+    instances !== undefined ||
+    (sim.level.copiesLag && node.kind === 'db') ||
+    (sim.level.ceilings && node.kind === 'limiter');
+  return html`<section class="panel quick" aria-label=${t('Selected component')}>
+    <div class="quick__name">
+      <strong>${isInternet ? t('Users') : label}</strong>
+      ${!isInternet && slots > 0 ? html`<span class="mono">${node.busy} / ${slots}</span>` : nothing}
+    </div>
+    ${isInternet ? nothing : sizeAndPlace(sim, node, false, actions)}
+    <button
+      class="btn btn-icon ${hasMore ? 'is-on' : ''}"
+      data-testid="details"
+      aria-label=${t('Details')}
+      @click=${onMore}
+    >
+      ${icon('more', 18)}
+    </button>
   </section>`;
 }
 
@@ -792,7 +829,7 @@ export function palette(
         <span class="quiet">${t('Or select an arrow, add others with Shift, and press G.')}</span>
       </span>
     </button>
-    ${paletteOf(sim).map((kind, i) => {
+    ${offeredParts(sim).map((kind, i) => {
       const spec = COMPONENTS[kind];
       const affordable = sim.cash >= spec.price;
       const isNew = sim.level.introduces.includes(kind);

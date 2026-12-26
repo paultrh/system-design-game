@@ -104,6 +104,7 @@ describe('geography', () => {
     const worlds = LEVELS.filter((level) => level.regions);
     expect(worlds.map((level) => level.id)).toEqual([
       'pretty-pictures',
+      'side-door',
       'upload-complete',
       'second-opinion',
       'prime-time',

@@ -301,9 +301,12 @@ test('a server without its data loses the level, and is told why', async ({ page
 
 test('a briefing says who does what, and the board says it again', async ({ page }) => {
   await page.goto('/#/level/black-friday');
+  // Little to read before playing, and all the rest for those who ask.
+  await expect(page.getByTestId('new-parts')).toContainText('Accepts each order at once');
+  await expect(page.getByTestId('requests')).toBeHidden();
+  await page.getByTestId('learn-more').locator('summary').click();
   await expect(page.getByTestId('cast')).toContainText('Accepts each order at once');
   await expect(page.getByTestId('requests')).toContainText('Place an order');
-  await page.getByText('Try it on your own first').click();
   await expect(page.getByText('The chain is server, queue, worker, database')).toBeVisible();
   await page.getByTestId('begin').click();
   await page.locator('[data-traffic=write]').click();

@@ -11,7 +11,7 @@ const GROUND = 322;
 const RAIL = 208;
 const CROWD = [C.teal, C.red, C.blue, C.white, C.green, C.orange, C.purple];
 
-/** Act V: its logo is on everything, even on the sun. */
+/** Act VI: its logo is on everything, even on the sun. */
 export const megacorp = (mood: Difficulty): Art => svg`
   <rect class="sky" stroke="none" width="1200" height="360" fill=${SKY[mood]} />
   ${sun(mood)}

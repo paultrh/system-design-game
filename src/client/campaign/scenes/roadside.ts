@@ -52,6 +52,12 @@ const sign = () => svg`${box(-24, -84, 48, 76, C.ink, 5)}${at(0, -50, prop.logo(
 const crowd = () =>
   svg`${times(7, (i) => passer(-42 + i * 14, (i % 3) * -7, [C.teal, C.red, C.white, C.blue, C.orange, C.green, C.purple][i]!))}`;
 
+const camera = () => svg`${limb('M0 0V-78', C.slate, 5)}${line('M-10 0H10', C.ink, 5)}
+  ${at(0, -84, svg`${box(-24, -12, 40, 22, C.white, 4)}${dot(20, -1, 8, C.ink)}<g class="blink" stroke="none">${dot(-16, -6, 3, C.red)}</g>`, { tilt: 14 })}`;
+
+const barrier = () => svg`${box(-46, -40, 14, 40, C.slate)}${limb('M-39-32H50', C.white, 8)}
+  ${line('M-20-36l10 8M2-36l10 8M24-36l10 8', C.red, 5)}`;
+
 const flag = (
   mood: Difficulty,
 ) => svg`${line('M-14 0H14', C.ink, 6)}${limb('M0 0V-100', C.shade, 4)}
@@ -90,6 +96,15 @@ const ROADSIDE: readonly (readonly Thing[])[] = [
       () => svg`${thief()}${at(-34, -34, prop.sparks(), { scale: 0.7 })}`,
     ),
     hydrant,
+  ],
+  [
+    camera,
+    who(
+      () => person('point', { ...STAFF[1]!, hair: 'beanie', hairColor: C.ink }),
+      () => svg`${barrier()}${at(-30, 0, prop.candle())}`,
+      () => svg`${barrier()}${at(0, -26, thief(), { scale: 0.85 })}`,
+    ),
+    barrier,
   ],
   [
     () => prop.tree(104),

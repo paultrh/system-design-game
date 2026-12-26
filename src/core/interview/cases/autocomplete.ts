@@ -5,7 +5,7 @@ export const autocomplete: Interview = {
   id: 'autocomplete',
   title: 'Design search autocomplete',
   company: 'Every letter is a request',
-  act: 4,
+  act: 5,
   concepts: ['Precomputed answers', 'Tries', 'Latency budgets', 'Batch updates'],
   practice: ['did-you-mean', 'read-heavy'],
   prompt:

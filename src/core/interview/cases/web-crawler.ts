@@ -5,7 +5,7 @@ export const webCrawler: Interview = {
   id: 'web-crawler',
   title: 'Design a web crawler',
   company: 'As asked about Google',
-  act: 5,
+  act: 6,
   concepts: ['Work queues', 'Politeness', 'Seen it before?', 'Endless traps'],
   practice: ['black-friday', 'shard-happens'],
   prompt:

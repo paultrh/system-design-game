@@ -14,28 +14,29 @@ Availability is the life bar. Each failed request eats into the _error budget_; 
 more than losing a page. Money pays for components, and overbuilding
 can cost a star.
 
-| Act | Levels                                                                                                                            | Ideas                                                                                                                      |
-| --- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Hello, World · Hug of Death · The Same Ten Articles                                                                               | tiers, horizontal scaling, caching                                                                                         |
-| 2   | Script Kiddies · Lights Out · Pretty Pictures                                                                                     | defence, zones and failover, CDN, object storage and distance                                                              |
-| 3   | Works on My Machine · Black Friday · Surge Pricing                                                                                | bad deploys and monitoring, queues, autoscaling                                                                            |
-| 4   | The Right Drawer · Did You Mean… · Everyone You Follow · Ana Is Typing… · The Boss Wants a Chart · Processing… 3%                 | SQL or NoSQL, search indexes, fan-out on write, live connections, event logs and warehouses, asynchronous video processing |
-| 5   | Shard Happens · The Whole World Follows Her · Two Versions of the Truth · Everybody Presses Refresh · Second Opinion · Prime Time | sharding, hot keys, failover that can lose data, retry storms and load shedding, reviewing a design, everything together   |
+| Act | Levels                                                                                                                                            | Ideas                                                                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Hello, World · Hug of Death · The Same Ten Articles                                                                                               | tiers, horizontal scaling, caching                                                                                                         |
+| 2   | Lights Out · Pretty Pictures                                                                                                                      | zones and failover, CDN, object storage and distance                                                                                       |
+| 3   | Works on My Machine · Black Friday · Surge Pricing                                                                                                | bad deploys and monitoring, queues, autoscaling                                                                                            |
+| 4   | Quote, Semicolon · Script Kiddies · The Side Door                                                                                                 | SQL injection, floods, and the order and place of filters                                                                                  |
+| 5   | The Right Drawer · Did You Mean… · Everyone You Follow · Ana Is Typing… · The Boss Wants a Chart · Processing… 3%                                 | SQL or NoSQL, search indexes, fan-out on write, live connections, event logs and warehouses, asynchronous video processing                 |
+| 6   | Shard Happens · The Whole World Follows Her · Two Versions of the Truth · Who Wakes Up? · Everybody Presses Refresh · Second Opinion · Prime Time | sharding, hot keys, failover that can lose data, managed services, retry storms and load shedding, reviewing a design, everything together |
 
 Stars reward surviving, keeping most of the budget, and a constraint specific to the level, such as
 a maximum price for the board. One quiz question closes each level.
 
 **A board starts with gaps, not mistakes.** What is linked at the start is right, and is still there at the end of our solution. What
 the level teaches is what is missing: visitors who have no way in yet, or servers without a way to the data. Nobody has to
-undo a link to begin.
+undo a link to begin. A new part that goes between two others finds its place free: a test refuses a link that would go around it.
 
-**Numbers come before boxes.** Each briefing ends with an estimate (`estimate`), as an interview starts with one: slots from
+**Numbers come before boxes.** Each briefing holds an estimate (`estimate`), as an interview starts with one: slots from
 arrivals and seconds, misses from a hit rate, the time to empty a line, bytes read by a scan. They get harder with the campaign, and
 can be skipped. Those about the board use its real numbers, and a selected part shows what it can do each second, and in green what an upgrade adds. For a server
 this is worked out from the parts behind it (`core/ops/capacity.ts`): put a cache there, and the servers can do more too.
 
-**The world has a size.** Four levels have users in several regions, each with its own internet entry,
-its share of the traffic and its distance: Pretty Pictures (Americas, Asia), Processing… 3% (Americas,
+**The world has a size.** Five levels have users in several regions, each with its own internet entry,
+its share of the traffic and its distance: Pretty Pictures (Americas, Asia), The Side Door (Americas, Asia), Processing… 3% (Americas,
 Europe, Asia), Second Opinion (Americas, Asia) and Prime Time (Americas, Africa, Asia). A region is an area of the board, and a wire that leaves it is as long as the
 ocean it crosses. A file that takes more than 2.2 seconds of game time still arrives, but costs a little
 error budget, so a region without a CDN nearby slowly loses the level. Requests that need the servers make
@@ -53,6 +54,12 @@ room to a megacorp. The founder stands at the first level that is not won, and w
 shows its number, its stars, and a sign for a win on a harder mode. Choosing it opens a panel with its real-world case, its concept, the
 parts it adds and a picture worked out from its data (`core/ops/blueprint.ts`), with the new parts in yellow. Interview cases stand beside
 the road, since nobody has to pass them to go on. A new level needs no drawing: it is one more stop.
+
+**A briefing is read in ten seconds.** The story, the new part, a question, three goals and a big button. The lesson, the cast, the
+traffic and the estimate are under “Learn more”, for those who like to read first.
+
+**Attacks have an act of their own.** They ask another question than load does: not how much, but who. One idea per level: read
+what comes in, refuse cheaply first, and leave no way around the guards.
 
 **Every briefing has a cast.** It says what each part does in this story (`roles`), and what each request means to
 the people who send it (`requests`). A read is somebody checking a balance, or opening a recipe. The same words come back when
@@ -108,8 +115,8 @@ are served by the storage that they were uploaded to (`core/ops/contents.ts`). R
 **An accepted job is a promise.** Jobs still waiting when a wave has drained count as failures. A queue without
 enough workers only moves the outage to later.
 
-**Known parts come back with a harder question.** Three levels of act 5 add no part. They give an old one a new use
-(`revisits`), and each switches on one rule that the other levels do not have:
+**Known parts come back with a harder question.** Four levels of acts 4 and 6 add no part. They give an old one a new use
+(`revisits`). The Side Door does it with a second entrance, and each of the others switches on one rule that the other levels do not have:
 
 - _Hot keys._ A share of all requests asks for one record, which lives on one shard. More shards do not
   help. Two caches do, and one alone is a single point of failure.
@@ -154,10 +161,11 @@ the most difficult ones form an act of their own.
 
 | After act | Cases                                                                                         |
 | --------- | --------------------------------------------------------------------------------------------- |
-| 2         | URL shortener, rate limiter                                                                   |
+| 2         | URL shortener                                                                                 |
 | 3         | Notifications, leaderboard, ticket sale                                                       |
-| 4         | Autocomplete, nearby places, news feed, chat, ride hailing                                    |
-| 5         | Distributed cache, video platform, file sync, email, web crawler, job scheduler, AI assistant |
+| 4         | Rate limiter                                                                                  |
+| 5         | Autocomplete, nearby places, news feed, chat, ride hailing                                    |
+| 6         | Distributed cache, video platform, file sync, email, web crawler, job scheduler, AI assistant |
 | Expert    | Payments, ad clicks, metrics, message queue, key-value store, shared editor                   |
 
 ## Without a mouse

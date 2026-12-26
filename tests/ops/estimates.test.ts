@@ -53,8 +53,17 @@ const FACTS: Record<string, [name: string, onBoard: number, inText: number][]> =
     ['misses', missed('cache', 'get'), 0.15],
     ['reads of a small database', small('db') / seconds('db', 'get'), 14],
   ],
+  'quote-unquote': [
+    ['injections', peak('quote-unquote', 2, 'inject'), 6],
+    ['stopped', COMPONENTS.waf.blocks!.inject!, 0.98],
+    ['seconds', levelById('quote-unquote')!.waves[2]!.duration, 40],
+  ],
+  'side-door': [
+    ['bots', peak('side-door', 2, 'flood'), 300],
+    ['stopped', COMPONENTS.limiter.blocks!.flood!, 0.92],
+  ],
   'script-kiddies': [
-    ['bots', peak('script-kiddies', 2, 'flood'), 260],
+    ['bots', peak('script-kiddies', 2, 'flood'), 480],
     ['seconds for a bot', seconds('server', 'compute'), 0.35],
   ],
   'pretty-pictures': [
@@ -85,7 +94,7 @@ const FACTS: Record<string, [name: string, onBoard: number, inText: number][]> =
   ],
   'two-truths': [['transfers', peak('two-truths', 2, 'write'), 12]],
   refresh: [
-    ['fans', peak('refresh', 2, 'read'), 120],
+    ['fans', peak('refresh', 2, 'read') + peak('refresh', 2, 'write'), 120],
     ['more tries', levelById('refresh')!.retries!, 3],
   ],
   'prime-time': [

@@ -3,6 +3,7 @@ import { Board } from './driver';
 
 test('a level starts with numbers, and the board has the same ones', async ({ page }) => {
   await page.goto('/#/level/hug-of-death');
+  await page.getByTestId('learn-more').locator('summary').click();
   const estimate = page.locator('.quiz');
   await expect(estimate).toContainText('Do the numbers');
   await estimate.getByRole('button', { name: 'About 5', exact: true }).click();

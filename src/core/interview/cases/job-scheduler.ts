@@ -5,7 +5,7 @@ export const jobScheduler: Interview = {
   id: 'job-scheduler',
   title: 'Design a job scheduler',
   company: 'Cron, for the whole company',
-  act: 5,
+  act: 6,
   concepts: ['Finding due work', 'Leases', 'At least once', 'The midnight peak'],
   practice: ['black-friday', 'surge-pricing'],
   prompt:

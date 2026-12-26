@@ -52,7 +52,9 @@ export function levelPanel(level: Level, state: LevelState, save: Save): Templat
             href="#/level/${level.id}"
           >
             ${icon('play', 18)}
-            ${t(state === 'done' ? 'Play level {number} again' : 'Play level {number}', { number })}
+            <span
+              >${t(state === 'done' ? 'Play level {number} again' : 'Play level {number}', { number })}</span
+            >
           </a>`
     }
   `;

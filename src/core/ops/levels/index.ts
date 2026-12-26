@@ -5,9 +5,13 @@ import { act2 } from './act2';
 import { act3 } from './act3';
 import { act4 } from './act4';
 import { act5 } from './act5';
+import { act6 } from './act6';
 
 /** From the third act on, seeing the risk is part of the exercise. */
-const onTheirOwn = [...act3, ...act4, ...act5].map((level) => ({ ...level, unwarned: true }));
+const onTheirOwn = [...act3, ...act4, ...act5, ...act6].map((level) => ({
+  ...level,
+  unwarned: true,
+}));
 
 export const LEVELS: readonly Level[] = localised([...act1, ...act2, ...onTheirOwn]);
 

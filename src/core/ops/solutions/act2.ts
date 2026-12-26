@@ -1,29 +1,6 @@
 import type { Solution } from '../solution';
 
 export const act2: Readonly<Record<string, Solution>> = {
-  'script-kiddies': {
-    answer:
-      'Two kinds. Floods are refused by a rate limiter, which only counts and is therefore cheap. Injections are refused by a web firewall, which reads each request. Both stand before the load balancer, so junk never takes a place on a server.',
-    why: [
-      'The limiter comes first and the firewall second, so that the part that reads has less to read. The bigger firewall lets fewer injections through, and a single one is enough for a breach.',
-      'Nothing to add. This is the wave that the rate limiter was bought for: watch it turn the botnet away.',
-      'The burst of injections hides behind the flood. The firewall grows again, because here one miss costs more than anything else.',
-    ],
-    prebuilt: ['lb', 's1', 's2', 'd'],
-    waves: [
-      [
-        ['place', 'waf', 5, 4, 'waf'],
-        ['link', 'www', 'waf'],
-        ['link', 'waf', 'lb'],
-        ['place', 'limiter', 3, 4, 'rl'],
-        ['link', 'www', 'rl'],
-        ['link', 'rl', 'waf'],
-        ['upgrade', 'waf'],
-      ],
-      [],
-      [['upgrade', 'waf']],
-    ],
-  },
   'lights-out': {
     answer:
       'Everything that the dead half did: servers that run the app, and a copy of the data. A copy made after the power cut is too late.',

@@ -1,0 +1,433 @@
+/* A stage on a phone that lies on its side: the board fills the screen, between two rails for the thumbs. */
+.ops--phone {
+  --rail: 68px;
+  --card: 250px;
+  --notch-left: env(safe-area-inset-left, 0px);
+  --notch-right: env(safe-area-inset-right, 0px);
+  --glass: rgb(255 255 255 / 88%);
+  grid-template: 'palette board' minmax(0, 1fr) / calc(var(--rail) + var(--notch-left)) minmax(
+      0,
+      1fr
+    );
+  position: relative;
+  overflow: hidden;
+}
+
+.ops--phone .ops__scroll {
+  inset: 0 calc(var(--rail) + var(--notch-right)) 0 0;
+  animation: none;
+  mask-image: none;
+}
+
+/* The whole board is in sight, unless that makes its squares too small to touch. */
+.ops--phone .ops__board canvas {
+  width: 100%;
+  min-width: 504px;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+/* The left thumb: what to build. */
+.ops--phone .palette {
+  z-index: 2;
+  gap: 0;
+  padding: 4px 2px 4px var(--notch-left);
+  scrollbar-width: none;
+}
+.ops--phone .part {
+  width: 100%;
+  padding: 4px 1px 3px;
+  border-width: 0 0 0 4px;
+  border-radius: 0;
+}
+.ops--phone .part .cloud-mark {
+  left: 2px;
+}
+.ops--phone .part--tape {
+  order: 1;
+  margin: 0;
+}
+.ops--phone .part__name {
+  min-height: 0;
+  font-size: 10px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.ops--phone .part__price {
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+/* The right thumb: when to go. */
+.hud__rail {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: calc(var(--rail) + var(--notch-right));
+  padding: 6px var(--notch-right) max(8px, env(safe-area-inset-bottom, 0px)) 0;
+}
+.hud__button,
+.hud__speed,
+.hud__play {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  border: 2px solid var(--ink);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hud__button {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.hud__button.is-on {
+  background: var(--accent);
+}
+.hud__button b {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 20px;
+  padding: 1px 4px 0;
+  border-radius: 10px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  line-height: 19px;
+}
+.hud__speed {
+  width: 50px;
+  height: 40px;
+  margin-top: auto;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.hud__play {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  box-shadow: 0 4px 0 var(--ink);
+}
+.hud__play:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+.hud__play.is-waiting {
+  background: var(--accent);
+}
+.hud__play .icon {
+  fill: currentcolor;
+}
+.hud__play:disabled {
+  opacity: 0.4;
+}
+
+/* Over the board. Fingers go through what only informs. */
+.hud__top {
+  position: absolute;
+  top: 6px;
+  right: calc(var(--rail) + var(--notch-right));
+  left: 6px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.hud__top .meters {
+  flex: none;
+  gap: 14px;
+  padding: 3px 14px 2px;
+  border-radius: 16px;
+  background: var(--glass);
+}
+.hud__top .meter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.hud__top .meter > span {
+  font-size: 11px;
+}
+.hud__top .meter > strong {
+  font-size: 14px;
+}
+.hud__top .meter--budget {
+  width: auto;
+}
+.hud__top .gauge {
+  width: 52px;
+}
+
+/* Nothing to watch. */
+.hud__top .meter--endless {
+  display: none;
+}
+
+.hud__wave {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 40px;
+  padding: 3px 14px 2px;
+  border: 2px solid var(--ink);
+  border-radius: 20px;
+  background: linear-gradient(to right, #ffe9a6 var(--done), transparent var(--done)) var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+}
+/* Out of the way of whoever lives at the bottom of the board. */
+.hud__wave.is-live {
+  top: 6px;
+  bottom: auto;
+  min-height: 25px;
+  padding: 2px 10px 0;
+  border-width: 1.5px;
+}
+.hud__wave span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ops--phone .guide {
+  top: auto;
+  bottom: 6px;
+  right: calc(var(--rail) + var(--notch-right) + 6px);
+  left: auto;
+  width: auto;
+  max-width: calc(54% - var(--rail) - 12px);
+  transform: none;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.ops--phone .guide:not(.guide--pager) {
+  pointer-events: none;
+}
+.ops--phone .toast {
+  top: 38px;
+  bottom: auto;
+  padding: 6px 14px 4px;
+  font-size: 14px;
+}
+.ops--phone .link-bar {
+  bottom: 6px;
+  z-index: 1;
+  padding: 4px 6px 4px 14px;
+}
+
+/* What was touched, on the side where it hides nothing of it. */
+.card {
+  position: absolute;
+  z-index: 3;
+  top: 6px;
+  bottom: 6px;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: var(--card);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  pointer-events: none;
+}
+.card > * {
+  pointer-events: auto;
+}
+.card--left {
+  left: calc(var(--rail) + var(--notch-left) + 6px);
+}
+.card--right {
+  right: calc(var(--rail) + var(--notch-right) + 4px);
+}
+.card--wide {
+  width: 330px;
+}
+.card .panel {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  box-shadow: none;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.card h1,
+.card h2 {
+  font-size: 17px;
+}
+/* The reader came for the numbers and the buttons. */
+.card .inspector .facts {
+  grid-template-columns: 1fr;
+  order: 1;
+}
+.card .inspector > .quiet,
+.card .inspector > .cloud-note {
+  order: 2;
+}
+.card .advisor,
+.card .forecast {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.card--quick {
+  top: auto;
+  left: calc(var(--rail) + var(--notch-left) + 6px);
+  width: auto;
+}
+.card .quick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 12px;
+}
+.quick__name {
+  display: grid;
+  line-height: 1.15;
+}
+.quick .row {
+  display: contents;
+}
+.quick .btn {
+  min-height: 42px;
+  margin: 0;
+}
+.quick .is-on {
+  background: var(--accent);
+}
+.ops--phone:has(.card--quick) .hud__wave {
+  display: none;
+}
+.ops--phone:has(.card--quick) .guide {
+  max-width: 34%;
+}
+
+.card--strip {
+  top: auto;
+  right: calc(var(--rail) + var(--notch-right) + 6px);
+  left: calc(var(--rail) + var(--notch-left) + 6px);
+  width: auto;
+  pointer-events: none;
+}
+.card--strip .part-info {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  max-width: 480px;
+  margin-inline: auto;
+  padding: 4px 12px;
+  background: var(--glass);
+  pointer-events: none;
+}
+.card--strip .part-info header {
+  display: contents;
+}
+.card--strip .part-info > :not(header, header + p),
+.card--strip .part-info .btn-icon {
+  display: none;
+}
+.ops--phone:has(.card--strip) :is(.hud__wave, .guide) {
+  display: none;
+}
+
+.settings header > div {
+  flex: 1;
+}
+.settings__speed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.settings__speed .speed {
+  width: 130px;
+}
+.settings .legend {
+  position: static;
+  display: flex;
+}
+
+/* Upright */
+.turn {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px;
+  background: var(--accent);
+  text-align: center;
+}
+.turn__phone {
+  animation: turn-phone 2.4s ease-in-out infinite;
+}
+@keyframes turn-phone {
+  0%,
+  25% {
+    transform: none;
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+
+/* The briefing is as wide as the phone, and its button never moves. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .dialog:not(.dialog--full) {
+    width: min(720px, calc(100vw - 16px));
+    max-height: calc(100dvh - 8px);
+  }
+  .brief {
+    gap: 6px;
+    padding: 8px 20px 0;
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  .brief h1 {
+    font-size: 22px;
+    line-height: 1.1;
+  }
+  .brief footer {
+    margin: 0 -20px;
+    padding: 6px 20px 8px;
+  }
+  .brief--start .cast {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+  .brief--start .cast {
+    gap: 6px 12px;
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  .brief--start .cast li {
+    gap: 8px;
+  }
+  /* The button shares its line with what can be opened. */
+  .brief--start:not(:has(details[open])) footer {
+    width: max-content;
+    margin-top: -40px;
+    justify-self: end;
+    background: none;
+  }
+  .brief .goals {
+    font-size: 13px;
+  }
+  .btn--play {
+    min-height: 46px;
+  }
+}
