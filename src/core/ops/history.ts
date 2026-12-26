@@ -18,19 +18,21 @@ export class History {
     return this.sim.phase === 'build' && this.past.length > 0;
   }
 
-  /** Looks at the board, and remembers it if something changed. Traffic cannot be undone, so a wave starts over. */
-  note(): void {
+  /** Looks at the board, and remembers it if something changed. Returns whether it did. Traffic cannot be undone, so a wave starts over. */
+  note(): boolean {
     if (this.sim.phase !== 'build') {
       this.past = [];
       this.future = [];
       this.now = null;
-      return;
+      return false;
     }
     const seen = this.sim.checkpoint();
-    if (this.now && isSame(this.now, seen)) return;
+    if (this.now && isSame(this.now, seen)) return false;
+    const isFirst = this.now === null;
     if (this.now) this.past = [...this.past, this.now].slice(-LONGEST);
     this.future = [];
     this.now = seen;
+    return !isFirst;
   }
 
   undo(): Result {

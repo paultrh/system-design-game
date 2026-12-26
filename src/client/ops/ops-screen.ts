@@ -57,6 +57,7 @@ import type { InspectorActions, Tracing } from './panels';
 import { phoneHud, settingsSheet, turnPhone } from './phone-hud';
 import type { Sheet } from './phone-hud';
 import { solutionView } from './solution-view';
+import { forgetLevel, keepLevel, unfinishedLevel } from './unfinished-level';
 import { topBar } from './top-bar';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
@@ -148,6 +149,9 @@ export class OpsScreen extends LightElement {
     super.connectedCallback();
     this.dialog = this.lesson ? 'briefing' : null;
     this.reset();
+    this.unfinished = this.campaignLevel
+      ? unfinishedLevel(this.campaignLevel.id, this.difficulty)
+      : null;
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointerup', this.input.onWindowPointerUp);
@@ -177,7 +181,7 @@ export class OpsScreen extends LightElement {
   private subject: ComponentKind | NodeId | null = null;
 
   protected override updated(): void {
-    if (!this.input.isMoving) this.history.note();
+    if (!this.input.isMoving && this.history.note()) this.keep();
     const subject = this.view.placing ?? this.view.selectedNode;
     if (subject === this.subject) return;
     this.subject = subject;
@@ -185,6 +189,21 @@ export class OpsScreen extends LightElement {
     // Only one of them scrolls: which one depends on the screen.
     for (const panel of this.querySelectorAll('.ops__panels, .ops__side')) panel.scrollTop = 0;
   }
+
+  /** A phone may reload the page at any time, so each change of the board is kept at once. */
+  private keep(): void {
+    const { campaignLevel, sim } = this;
+    if (!campaignLevel || this.show || sim.phase !== 'build') return;
+    keepLevel(campaignLevel.id, this.difficulty, sim.save());
+  }
+
+  /** What is left of an earlier visit, until they choose to go on with it or to start over. */
+  private unfinished: string | null = null;
+  private readonly resume = (): void => {
+    this.sim.load(this.unfinished!);
+    this.history = new History(this.sim);
+    this.dismissDialog();
+  };
 
   /** Only the campaign has difficulties. */
   private difficulty: Difficulty = 'normal';
@@ -313,6 +332,7 @@ export class OpsScreen extends LightElement {
     sound.play('start');
     this.buildForShow();
     this.history.note();
+    this.keep();
     const isPaid = this.sim.cash !== Infinity && wave.bonus > 0;
     const { name, bonus } = wave;
     this.notify(
@@ -330,6 +350,7 @@ export class OpsScreen extends LightElement {
       if (won && this.campaignLevel && !this.show) {
         recordWin(this.lesson.id, this.sim.stars().count, this.difficulty);
       }
+      if (won && !this.show) forgetLevel();
       this.dialog = 'debrief';
     } else {
       setTimeout(() => this.onResult?.(this.sim), RESULT_DELAY_MS);
@@ -443,7 +464,7 @@ export class OpsScreen extends LightElement {
     if (this.show) return;
     this.view.placing = null;
     this.input.clearSelection();
-    this.attempt(this.history[way](), 'remove');
+    if (this.attempt(this.history[way](), 'remove')) this.keep();
   }
 
   private shortcut(key: string): void {
@@ -860,6 +881,7 @@ export class OpsScreen extends LightElement {
           },
         },
         this.dismissDialog,
+        this.unfinished ? this.resume : null,
       );
     const { campaignLevel } = this;
     const next = campaignLevel && LEVELS[LEVELS.indexOf(campaignLevel) + 1];
@@ -920,6 +942,7 @@ export class OpsScreen extends LightElement {
 
   private readonly dismissDialog = (): void => {
     if (this.dialog === 'debrief') return;
+    this.unfinished = null;
     // The tap that begins a level is the moment to ask for the whole screen.
     if (
       this.dialog === 'briefing' &&

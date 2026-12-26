@@ -30,6 +30,8 @@ export function briefing(
   difficulty: Difficulty,
   sizing: Pick<Asked, 'answered' | 'answer'>,
   onStart: () => void,
+  /** Set when this level was left before its end. */
+  onResume: (() => void) | null,
 ): TemplateResult {
   const { clue, story } = level;
   return html`<article class="brief brief--start">
@@ -56,9 +58,28 @@ export function briefing(
     </ol>
     ${background(level, sizing)}
     <footer>
-      <button class="btn btn--go btn--play" data-testid="begin" autofocus @click=${onStart}>
-        ${icon('play', 20)} ${t('Play')}
-      </button>
+      ${
+        onResume
+          ? html`<button class="btn" data-testid="begin" @click=${onStart}>
+                ${t('Start over')}
+              </button>
+              <button
+                class="btn btn--go btn--play"
+                data-testid="resume"
+                autofocus
+                @click=${onResume}
+              >
+                ${icon('play', 20)} ${t('Continue')}
+              </button>`
+          : html`<button
+              class="btn btn--go btn--play"
+              data-testid="begin"
+              autofocus
+              @click=${onStart}
+            >
+              ${icon('play', 20)} ${t('Play')}
+            </button>`
+      }
     </footer>
   </article>`;
 }

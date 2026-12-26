@@ -424,6 +424,13 @@
     justify-self: end;
     background: none;
   }
+  /* Two buttons leave less of that line. */
+  .brief--start:has([data-testid='resume']) .brief__more:not([open]) summary {
+    max-width: calc(100% - 330px);
+    min-height: 36px;
+    padding: 0;
+    line-height: 1.2;
+  }
   .brief .goals {
     font-size: 13px;
   }

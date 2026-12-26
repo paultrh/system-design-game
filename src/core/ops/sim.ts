@@ -572,6 +572,28 @@ export class OpsSim {
     this.topology.rebuild();
   }
 
+  /** Between waves: all it takes to go on later, as text. */
+  save(): string {
+    const { waveIndex, nextId } = this;
+    const { lastStruck } = this.incidents;
+    return JSON.stringify({ waveIndex, nextId, lastStruck, checkpoint: this.checkpoint() });
+  }
+
+  /** Goes on with a game of the same level that `save` wrote. */
+  load(text: string): void {
+    const { waveIndex, nextId, lastStruck, checkpoint } = JSON.parse(text) as {
+      waveIndex: number;
+      nextId: number;
+      lastStruck: Zone;
+      checkpoint: Checkpoint;
+    };
+    // JSON has no infinity: it writes endless money as null.
+    this.restore({ ...checkpoint, cash: checkpoint.cash ?? Infinity });
+    this.waveIndex = waveIndex;
+    this.nextId = nextId;
+    this.incidents.lastStruck = lastStruck;
+  }
+
   // ------------------------------------------------------------- simulation
 
   step(): void {

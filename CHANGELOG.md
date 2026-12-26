@@ -6,6 +6,7 @@ What players and contributors will notice, latest first.
 
 ### Added
 
+- A level that is left before its end goes on where it stopped. A wave that was interrupted starts again.
 - An interview that is interrupted before the whiteboard goes on where it stopped, even after the page is closed.
 - Undo, with Ctrl Z or its button on the board, and Ctrl Shift Z to do it again. It works between waves.
 - An estimate in every briefing, from the slots of one database to the bandwidth of a video platform. Interviews start with numbers,
@@ -48,6 +49,7 @@ What players and contributors will notice, latest first.
 
 ### Fixed
 
+- On a slow machine, the map could open at its top instead of where the player is.
 - A web firewall takes longer to read a request than a rate limiter to count it. So the order of the two matters on the board, as it
   does in real life, and the post-mortem says so.
 - The post-mortem names a queue with no worker left in the zone that has power, a copy that waited for somebody to promote it,

@@ -34,7 +34,7 @@ export class Incidents {
   private splitTicks = 0;
   /** When the monkey strikes in this wave. */
   private strikes: number[] = [];
-  private lastStruck: Zone = 'A';
+  lastStruck: Zone = 'A';
 
   constructor(private readonly world: World) {}
 

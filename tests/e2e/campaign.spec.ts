@@ -43,12 +43,18 @@ test('a newcomer can follow the hints and win the first level', async ({ page })
   await expect(
     page.getByRole('dialog').getByRole('heading', { name: 'Hug of Death' }),
   ).toBeVisible();
+  // On a slow machine, the walk can be over before anybody looks.
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('.founder.is-walking')) Object.assign(window, { walked: true });
+    }).observe(document.body, { subtree: true, attributeFilter: ['class'] });
+  });
   await page.goto('/#/campaign');
   await expect(page.locator('.stop.is-done')).toHaveCount(1);
   await expect(page.locator('.stop.is-next')).toContainText('Hug of Death');
   const founder = page.getByTestId('founder');
   await expect(founder).toHaveAttribute('data-stop', '2');
-  await expect(founder).toHaveClass(/is-walking/);
+  await expect.poll(() => page.evaluate(() => 'walked' in window)).toBe(true);
   await expect(founder).not.toHaveClass(/is-walking/);
   await standsOn(page, 'Hug of Death');
 });

@@ -21,6 +21,8 @@ export class NinesApp extends LightElement {
   @state() private isMissing = false;
 
   private readonly onHashChange = (): void => {
+    // While the game loads, this event can come after the screen that it announces.
+    if (this.route === location.hash) return;
     this.route = location.hash;
     this.isMissing = false;
     window.scrollTo(0, 0);
