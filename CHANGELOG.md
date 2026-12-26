@@ -6,6 +6,7 @@ What players and contributors will notice, latest first.
 
 ### Added
 
+- An interview that is interrupted before the whiteboard goes on where it stopped, even after the page is closed.
 - Undo, with Ctrl Z or its button on the board, and Ctrl Shift Z to do it again. It works between waves.
 - An estimate in every briefing, from the slots of one database to the bandwidth of a video platform. Interviews start with numbers,
   and now the campaign does too.

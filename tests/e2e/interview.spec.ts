@@ -79,3 +79,23 @@ test('an interview from the first question to the scorecard', async ({ page }, i
   await expect(page.getByTestId('iv-verdict')).toContainText(/pass/i);
   await page.screenshot({ path: info.outputPath('score.png'), fullPage: true });
 });
+
+test('an interview goes on where it stopped when the page is loaded again', async ({ page }) => {
+  await page.goto('/#/interview/url-shortener');
+  await page.getByTestId('iv-begin').click();
+  for (const id of ['scale', 'ratio', 'priority', 'analytics']) await answer(page, id);
+  await next(page);
+  await page.locator('input[name=guess]').fill('40');
+  await page.getByRole('button', { name: 'Answer' }).click();
+  await next(page);
+
+  await page.reload();
+  await page.getByTestId('iv-resume').click();
+  await expect(page.getByText('Estimate 2 of 3')).toBeVisible();
+
+  // Starting over is always possible.
+  await page.goto('/#/interview');
+  await page.goto('/#/interview/url-shortener');
+  await page.getByTestId('iv-begin').click();
+  await expect(page.getByText('4 left')).toBeVisible();
+});

@@ -31,6 +31,8 @@ import { LightElement } from '../ui/light-element';
 import { sound } from '../ui/sound';
 import { recordInterview } from '../ui/storage';
 import { chip } from '../ui/chip';
+import { forgetUnfinished, isKept, keepUnfinished, unfinishedOf } from './unfinished';
+import type { Unfinished } from './unfinished';
 
 type Stage =
   | 'intro'
@@ -89,6 +91,17 @@ export class InterviewScreen extends LightElement {
     clearInterval(this.clock);
   }
 
+  /** A phone may reload the page at any time, so every answer is kept at once. */
+  protected override updated(): void {
+    if (!isKept(this.stage)) return;
+    const { stage, position, asked, estimates, choices, traced, slips } = this;
+    const { strict, drafts, timed, secondsLeft, seed } = this;
+    keepUnfinished(this.interview, {
+      ...{ stage, position, asked, estimates, choices, traced, slips },
+      ...{ strict, drafts, timed, secondsLeft, seed },
+    });
+  }
+
   private get answers() {
     return {
       asked: this.asked,
@@ -107,14 +120,22 @@ export class InterviewScreen extends LightElement {
   }
 
   private begin(): void {
-    if (this.timed) {
-      this.clock = window.setInterval(() => this.secondsLeft--, 1000);
-    }
+    this.startClock();
     this.go('clarify');
+  }
+
+  private startClock(): void {
+    if (this.timed) this.clock = window.setInterval(() => this.secondsLeft--, 1000);
+  }
+
+  private resume(unfinished: Unfinished): void {
+    Object.assign(this, unfinished);
+    this.startClock();
   }
 
   private finish(): void {
     clearInterval(this.clock);
+    forgetUnfinished();
     const { total } = score(this.interview, this.answers, this.first!, this.rerun);
     recordInterview(this.interview.id, total);
   }
@@ -218,6 +239,7 @@ export class InterviewScreen extends LightElement {
   }
 
   private renderIntro(): TemplateResult {
+    const unfinished = unfinishedOf(this.interview);
     return html`<section class="panel iv-card">
       <blockquote class="iv-say">${this.interview.prompt}</blockquote>
       <p>
@@ -241,9 +263,24 @@ export class InterviewScreen extends LightElement {
         ${t('Make me write my own answer before I see the options, as in a real interview')}
       </label>
       <footer>
-        <button class="btn btn--go" data-testid="iv-begin" @click=${() => this.begin()}>
-          ${t('Start the interview')}
+        <button
+          class="btn ${unfinished ? '' : 'btn--go'}"
+          data-testid="iv-begin"
+          @click=${() => this.begin()}
+        >
+          ${unfinished ? t('Start over') : t('Start the interview')}
         </button>
+        ${
+          unfinished
+            ? html`<button
+                class="btn btn--go"
+                data-testid="iv-resume"
+                @click=${() => this.resume(unfinished)}
+              >
+                ${t('Continue where you stopped')}
+              </button>`
+            : nothing
+        }
       </footer>
     </section>`;
   }
