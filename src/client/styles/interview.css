@@ -318,3 +318,43 @@ ol.iv-trace {
 .iv-better {
   color: var(--ok);
 }
+
+/* A phone on its side: the way forward is always in sight, and the page above it is short. */
+@media (max-height: 500px) {
+  .page.iv {
+    gap: 8px;
+    padding-top: 8px;
+  }
+  .iv .page__head h1 {
+    font-size: 22px;
+  }
+  .iv-card {
+    gap: 8px;
+    padding: 12px 16px 0;
+  }
+  .iv-card h2 {
+    font-size: 19px;
+  }
+  .iv-say {
+    padding: 8px 12px 6px;
+    font-size: 16px;
+  }
+  .iv-questions {
+    gap: 6px;
+  }
+  .iv-questions .btn {
+    padding-block: 7px 5px;
+  }
+  .iv-card footer {
+    position: sticky;
+    bottom: 0;
+    margin-inline: -16px;
+    padding: 6px 16px max(8px, env(safe-area-inset-bottom, 0px));
+    border-radius: 0 0 var(--radius) var(--radius);
+    background: linear-gradient(transparent, var(--panel) 10px);
+    pointer-events: none;
+  }
+  .iv-card footer > * {
+    pointer-events: auto;
+  }
+}

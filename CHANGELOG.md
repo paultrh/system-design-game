@@ -24,6 +24,7 @@ What players and contributors will notice, latest first.
 
 ### Changed
 
+- In an interview on a phone held on its side, the button to go on is always in sight.
 - Some levels could be won, or even mastered, without their lesson. Surge Pricing now asks for a group, the ticket sale for a
   ceiling, and The Side Door for both guards. The Right Drawer, Did You Mean… and Script Kiddies ask for something in their last wave too.
   In Ana Is Typing…, nobody says which zone will fail.
