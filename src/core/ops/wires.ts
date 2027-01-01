@@ -4,17 +4,63 @@ import type { Point } from './types';
  * Transit-map routing: straight, 45°, straight. The total length equals
  * `pathLength` in core, so requests move at constant speed along the wire.
  */
-export function wirePoints(a: Point, b: Point): Point[] {
+export function wirePoints(a: Point, b: Point, early = 0.5): Point[] {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const diagonal = Math.min(Math.abs(dx), Math.abs(dy));
   const sx = Math.sign(dx);
   const sy = Math.sign(dy);
   const horizontal = Math.abs(dx) >= Math.abs(dy);
-  const straight = (Math.max(Math.abs(dx), Math.abs(dy)) - diagonal) / 2;
+  // `early`: how much of the straight part comes before the diagonal.
+  const straight = (Math.max(Math.abs(dx), Math.abs(dy)) - diagonal) * early;
   const p1 = horizontal ? { x: a.x + sx * straight, y: a.y } : { x: a.x, y: a.y + sy * straight };
   const p2 = { x: p1.x + sx * diagonal, y: p1.y + sy * diagonal };
   return [a, p1, p2, b];
+}
+
+/** A wire closer than this to the centre of a part seems to be linked to it, in cells. */
+const TOO_CLOSE = 0.4;
+/** How far a wire steps aside, between two rows of parts. */
+const ASIDE = 0.5;
+/** A diagonal needs more, as its rows are closer together. */
+const ASIDE_DIAGONAL = 0.6;
+
+/** The wire from `a` to `b` that passes behind the fewest `others`. Most wires are free, and keep their shape. */
+export function wireAround(a: Point, b: Point, others: Iterable<Point>): Point[] {
+  const isEnd = (p: Point) => [a, b].some(({ x, y }) => x === p.x && y === p.y);
+  const parts = [...others].filter((p) => !isEnd(p));
+  let best = wirePoints(a, b);
+  let fewest = Infinity;
+  for (const wire of routes(a, b)) {
+    const hidden = parts.filter((p) => distanceToWire(p, wire) < TOO_CLOSE).length;
+    if (hidden < fewest) [best, fewest] = [wire, hidden];
+    if (hidden === 0) break;
+  }
+  return best;
+}
+
+/** The ways to go, from the prettiest. The first ones are as long as each other. */
+function* routes(a: Point, b: Point): Generator<Point[]> {
+  for (const early of [0.5, 0, 1, 0.25, 0.75]) yield wirePoints(a, b, early);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const [sx, sy] = [Math.sign(dx), Math.sign(dy)];
+  if (dx === 0 || dy === 0) {
+    for (const side of [-ASIDE, ASIDE]) {
+      const aside = dy === 0 ? { x: 0, y: side } : { x: side, y: 0 };
+      const step = { x: sx * ASIDE, y: sy * ASIDE };
+      yield [
+        a,
+        { x: a.x + step.x + aside.x, y: a.y + step.y + aside.y },
+        { x: b.x - step.x + aside.x, y: b.y - step.y + aside.y },
+        b,
+      ];
+    }
+  } else if (Math.abs(dx) === Math.abs(dy)) {
+    const [x, y] = [sx * ASIDE_DIAGONAL, sy * ASIDE_DIAGONAL];
+    yield [a, { x: a.x + x, y: a.y }, { x: b.x, y: b.y - y }, b];
+    yield [a, { x: a.x, y: a.y + y }, { x: b.x - x, y: b.y }, b];
+  }
 }
 
 /** How far from a corner the wire starts to turn, in cells. */
@@ -25,8 +71,7 @@ const TURN_STEPS = 6;
  * The wire with its corners rounded. It is both what is drawn and what requests
  * follow, so they stay exactly on the line.
  */
-export function wireCurve(a: Point, b: Point): Point[] {
-  const corners = wirePoints(a, b);
+export function wireCurve(a: Point, b: Point, corners = wirePoints(a, b)): Point[] {
   const curve = [a];
   for (let i = 1; i < corners.length - 1; i++) {
     const corner = corners[i]!;

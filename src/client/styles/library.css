@@ -70,6 +70,10 @@
   height: 100%;
 }
 
+.system__zones {
+  max-width: 75ch;
+}
+
 .system__ideas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));

@@ -1,6 +1,6 @@
-import { COMPONENTS } from './components';
+import { COMPONENTS, isWorker } from './components';
 import type { Topology } from './routing';
-import type { ComponentKind, NodeId, OpsNode } from './types';
+import type { ComponentKind, NodeId, Op, OpsNode } from './types';
 
 /**
  * Who puts the data where it is read? A store can only answer for what it was given,
@@ -19,12 +19,15 @@ const FILLERS: Partial<Record<ComponentKind, (topology: Topology) => OpsNode[]>>
       .filter(storesPosts)
       .flatMap((worker) => queuesOf(topology, worker));
     const workers = queues.flatMap((queue) => topology.targets(queue.id));
-    return workers.filter((worker) => worker.kind === 'worker' && storesPosts(worker));
+    return workers.filter((worker) => isWorker(worker.kind) && storesPosts(worker));
   },
+  // Any server may be asked to save a product, or a measurement.
+  document: (topology) => savers(topology, 'save'),
+  timeseries: (topology) => savers(topology, 'append'),
   // Sales are counted by the workers behind an event log, or by servers when there is no log.
   warehouse: (topology) =>
     hostsUsing(topology, 'warehouse').filter((host) =>
-      host.kind === 'worker'
+      isWorker(host.kind)
         ? queuesOf(topology, host).length > 0
         : !topology.targets(host.id).some(({ kind }) => kind === 'log'),
     ),
@@ -36,13 +39,35 @@ export function isFilled(topology: Topology, store: OpsNode): boolean {
   if (!fillers) return true;
   // Files that nobody uploads were put there when the site was made.
   if (fillers.length === 0) return store.kind === 'storage';
-  if (!fillers.every((filler) => topology.hasLink(filler.id, store.id))) return false;
+  // What one twin receives, the other one has too.
+  const twin = topology.twinOf(store);
+  const fills = (filler: OpsNode) =>
+    topology.hasLink(filler.id, store.id) || (twin && topology.hasLink(filler.id, twin.id));
+  if (!fillers.every(fills)) return false;
   if (store.kind !== 'feeds') return true;
   // A server that keeps new posts away from the queue would leave holes in the timelines.
   const queues = new Set(fillers.flatMap((worker) => queuesOf(topology, worker)));
   return callersOf(topology, store.id)
     .filter(({ kind }) => COMPONENTS[kind].runsCode)
     .every((server) => topology.targets(server.id).some((queue) => queues.has(queue)));
+}
+
+/** What a database can answer only if it was also the one to save it: the step that reads, and the one that writes. */
+export const WRITTEN_BY: Partial<Record<Op, Op>> = { gather: 'save', range: 'append' };
+
+/** Is this store, or what it copies, where every server saves what this step reads? */
+export function holdsAll(topology: Topology, store: OpsNode, read: Op): boolean {
+  const write = WRITTEN_BY[read]!;
+  return savers(topology, write).every((server) =>
+    topology.candidates(server, write).some((first) => topology.reaches(first.id, store.id)),
+  );
+}
+
+/** Servers with a store for this. */
+function savers(topology: Topology, write: Op): OpsNode[] {
+  return [...topology.nodes.values()].filter(
+    (node) => COMPONENTS[node.kind].runsCode && topology.candidates(node, write).length > 0,
+  );
 }
 
 /** Does this router know every database in use? If not, it sends people where their data is not. */

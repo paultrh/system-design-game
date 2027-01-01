@@ -225,7 +225,7 @@ it('has room for more levels than any act has today', async () => {
   });
   for (const width of [380, 700, 1160]) {
     const city = atlas(width, story);
-    expect(places(city)).toHaveLength(61);
+    expect(places(city)).toHaveLength(1 + 10 * (story.length - 1));
     expect(collisions(scenery(city), sights(city))).toEqual([]);
   }
 });

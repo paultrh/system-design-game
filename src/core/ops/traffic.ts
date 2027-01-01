@@ -130,6 +130,55 @@ export const TRAFFIC: Record<TrafficKind, TrafficSpec> = localised({
     penalty: 0.5,
     threat: false,
   },
+  product: {
+    label: 'Product page',
+    description:
+      'One product with all its fields, which are never the same twice. In a database they are spread over many tables; a document store keeps them in one piece.',
+    route: ['compute', 'gather'],
+    penalty: 1,
+    threat: false,
+  },
+  listing: {
+    label: 'New listing',
+    description:
+      'A seller saves one product with all its fields. It has to go where product pages are read.',
+    route: ['compute', 'save'],
+    penalty: 2,
+    threat: false,
+  },
+  suggest: {
+    label: 'Friends of friends',
+    description:
+      'Friends of your friends. A database looks up each friend, then each of their friends. A graph database follows the links.',
+    route: ['compute', 'hop'],
+    penalty: 1,
+    threat: false,
+  },
+  metric: {
+    label: 'Sensor data',
+    description:
+      'A number, its time, and the device that sent it. There is always another one, and nobody ever changes an old one.',
+    route: ['compute', 'append'],
+    asyncRoute: ['work', 'append'],
+    penalty: 0.5,
+    threat: false,
+  },
+  trend: {
+    label: 'Trend',
+    description:
+      'A chart of the last hours. It needs all the measurements between two moments, so the store must keep them in order of time.',
+    route: ['compute', 'range'],
+    penalty: 1,
+    threat: false,
+  },
+  session: {
+    label: 'Session check',
+    description:
+      'Who is asking? One small item, found by its key, before anything else can happen. Any store that knows keys will do.',
+    route: ['compute', 'item'],
+    penalty: 1,
+    threat: false,
+  },
   flood: {
     label: 'DDoS bot',
     description: 'Junk traffic. It eats capacity until something filters it.',

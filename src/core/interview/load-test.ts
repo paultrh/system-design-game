@@ -1,27 +1,16 @@
 import { t } from '../shared/i18n';
 import { idleParts } from '../ops/flows';
+import { COMPONENTS } from '../ops/components';
 import type { Incident, Scenario, Spawn } from '../ops/level';
 import type { ComponentKind, TrafficKind } from '../ops/types';
 import { Rng } from '../shared/rng';
 import { rateEstimate } from './scoring';
 import type { Answers, Interview, Verdict } from './types';
 
-/** What every candidate finds in the toolbox, whatever the question. */
-const COMMON_PARTS: readonly ComponentKind[] = [
-  'cdn',
-  'limiter',
-  'waf',
-  'lb',
-  'server',
-  'asg',
-  'cache',
-  'db',
-  'replica',
-  'shard',
-  'queue',
-  'worker',
-  'monitor',
-];
+/** The whole catalogue. Parts that the traffic gives nothing to do are taken off the list afterwards. */
+const CATALOGUE = (Object.keys(COMPONENTS) as ComponentKind[]).filter(
+  (kind) => kind !== 'internet',
+);
 
 /** Money lost when the traffic was underestimated. */
 const SHORTFALL: Record<Verdict, number> = { weak: 380, fair: 200, strong: 0 };
@@ -57,7 +46,7 @@ interface Effect {
 }
 
 export interface LoadTest {
-  /** Components beyond the common ones. */
+  /** On sale even if this traffic could do without them. */
   parts?: readonly ComponentKind[];
   cash: number;
   /** Defaults to 80 points. */
@@ -106,6 +95,8 @@ function surprise({ spawns, incidents = [] }: LoadWave, attempt: number | undefi
         : spawn,
     ),
     incidents: incidents.map((incident): Incident => {
+      if (incident.type === 'crash' || incident.type === 'badDeploy')
+        return { ...incident, at: incident.at + shift };
       if (incident.type !== 'zoneOutage') return incident;
       const zone = struck ? 'other' : 'busiest';
       struck = true;
@@ -137,7 +128,7 @@ function fullScenario(interview: Interview, answers: Answers): Scenario {
     title,
     company: t('Load test'),
     introduces: [],
-    unlocked: [...COMMON_PARTS, ...(test.parts ?? [])],
+    unlocked: interview.covered ?? CATALOGUE,
     cash:
       test.cash -
       misjudged(interview, answers).cost +

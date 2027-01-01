@@ -1,7 +1,7 @@
 /* Title screen */
 .home {
   display: grid;
-  grid-template-columns: minmax(340px, 460px) 1fr;
+  grid-template-columns: minmax(340px, 540px) 1fr;
   min-height: 100dvh;
 }
 
@@ -26,9 +26,25 @@
   font-size: 20px;
 }
 
+/* The campaign is the game. The other ways to play share the rest of the room. */
 .home__modes {
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+.mode--campaign {
+  grid-column: 1 / -1;
+}
+.mode:not(.mode--campaign) {
+  align-content: start;
+  padding: 13px 16px 11px;
+}
+.mode:not(.mode--campaign) strong {
+  font-size: 21px;
+}
+.mode:not(.mode--campaign) span {
+  font-size: 15px;
+  line-height: 1.35;
 }
 
 .mode {
@@ -57,6 +73,10 @@
   background: #0f6249;
 }
 
+.mode--drill {
+  background: #8a1f4b;
+}
+
 .mode--interview {
   background: var(--ink);
 }
@@ -78,15 +98,26 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: 6px 20px;
   color: var(--muted);
   font-size: 15px;
 }
 
-.home__links a {
+.home__links a,
+.home__links button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  /* Room for a thumb. */
+  min-height: 40px;
+}
+
+.home__links button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .home__links select {
@@ -163,7 +194,7 @@
     line-height: 1.35;
   }
   .home__modes {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 12px 10px;
     width: 100%;
   }
@@ -183,8 +214,15 @@
   .mode > em {
     display: none;
   }
-  .mode strong {
-    font-size: 15px;
+  .mode:not(.mode--campaign) {
+    align-content: center;
+    padding: 8px 6px 6px;
+  }
+  .mode:not(.mode--campaign) strong {
+    font-size: 17px;
+  }
+  .mode:not(.mode--campaign) :is(span, em) {
+    display: none;
   }
   .mode--campaign {
     display: grid;
@@ -241,6 +279,9 @@
   }
   .home__pitch {
     display: none;
+  }
+  .home__modes {
+    grid-template-columns: repeat(4, 1fr);
   }
   .mode {
     min-height: 58px;

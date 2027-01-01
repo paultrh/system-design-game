@@ -236,7 +236,10 @@ export const leaderboard: Interview = {
           { kind: 'read', rate: 34, shape: 'spike' },
           { kind: 'write', rate: 8, shape: 'ramp' },
         ],
-        incidents: [{ at: 22, type: 'zoneOutage', zone: 'A', duration: 10 }],
+        incidents: [
+          { at: 22, type: 'crash', target: 'server' },
+          { at: 28, type: 'crash', target: 'server' },
+        ],
         bonus: 0,
       },
     ],
@@ -286,28 +289,31 @@ export const leaderboard: Interview = {
         ),
       ],
     ),
-    deepDive(
-      'grow',
-      'The game now has 500 million players, too many for one machine.',
-      'How do you split the ranking?',
-      [
-        strong(
-          'range',
-          'By ranges of points',
-          'Good. A rank is the place within the range, plus the number of players in all higher ranges.',
-        ),
-        fair(
-          'hash',
-          'By player id, then ask all parts and combine the answers',
-          'It spreads evenly. Each rank then needs an answer from every part, and the slowest one decides.',
-        ),
-        weak(
-          'country',
-          'By country, because players mostly compare themselves with their neighbours',
-          'A nice extra ranking. It does not tell anybody their rank in the world.',
-        ),
-      ],
-    ),
+    {
+      ...deepDive(
+        'grow',
+        'The game now has 500 million players, too many for one machine.',
+        'How do you split the ranking?',
+        [
+          strong(
+            'range',
+            'By ranges of points',
+            'Good. A rank is the place within the range, plus the number of players in all higher ranges.',
+          ),
+          fair(
+            'hash',
+            'By player id, then ask all parts and combine the answers',
+            'It spreads evenly. Each rank then needs an answer from every part, and the slowest one decides.',
+          ),
+          weak(
+            'country',
+            'By country, because players mostly compare themselves with their neighbours',
+            'A nice extra ranking. It does not tell anybody their rank in the world.',
+          ),
+        ],
+      ),
+      needs: 'shard',
+    },
     deepDive(
       'lost',
       'The machine with the ranking dies, and its copy is empty too.',

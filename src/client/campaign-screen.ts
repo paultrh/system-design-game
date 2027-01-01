@@ -5,6 +5,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { INTERVIEWS } from '../core/interview';
 import { DIFFICULTY } from '../core/ops/difficulty';
 import { LEVELS } from '../core/ops/levels';
+import { GRADES, stageOf, valueOf } from '../core/ops/reward';
 import { DIFFICULTIES } from '../core/ops/types';
 import type { Difficulty } from '../core/ops/types';
 import './styles/campaign.css';
@@ -21,6 +22,7 @@ import { feeling } from './campaign/scenes';
 import { walk } from './campaign/walk';
 import { isPassed } from './interview/case-card';
 import { REDUCED_MOTION } from './ui/device';
+import { money } from './ui/format';
 import { icon } from './ui/icons';
 import { LightElement } from './ui/light-element';
 import { loadSave, updateSave } from './ui/storage';
@@ -35,6 +37,8 @@ const PANEL = { wide: 380, sideways: 250, most: 1560 };
 const LONGEST_WALK = 3;
 /** What covers the top of the map on an upright phone. */
 const BAR = 54;
+/** A pointer that rests on a level wants to know more. One that only passes by does not. */
+const REST_MS = 120;
 /** Where the player is on the screen, from its top: there is more to see of the way ahead. */
 const DEPTH = 0.62;
 
@@ -62,6 +66,7 @@ export class CampaignScreen extends LightElement {
 
   private readonly acts = acts();
   private stopLife = (): void => {};
+  private resting = 0;
 
   private readonly onResize = (): void => {
     this.city = cityForScreen();
@@ -77,6 +82,7 @@ export class CampaignScreen extends LightElement {
     super.disconnectedCallback();
     removeEventListener('resize', this.onResize);
     this.stopLife();
+    clearTimeout(this.resting);
   }
 
   protected override firstUpdated(): void {
@@ -164,9 +170,16 @@ export class CampaignScreen extends LightElement {
     }
   }
 
+  private preview(choice: Choice | null): void {
+    clearTimeout(this.resting);
+    if (choice) this.resting = window.setTimeout(() => (this.chosen = choice), REST_MS);
+  }
+
   private backToMap(e: KeyboardEvent): void {
     if (e.key !== 'Escape') return;
-    this.querySelector<HTMLElement>('.stop.is-chosen button')?.focus({ preventScroll: true });
+    this.querySelector<HTMLElement>('.stop.is-chosen :is(a, button)')?.focus({
+      preventScroll: true,
+    });
   }
 
   private async import(e: Event): Promise<void> {
@@ -218,6 +231,7 @@ export class CampaignScreen extends LightElement {
           unlockAll,
           chosen,
           choose: (choice, byKeyboard) => void this.choose(choice, byKeyboard),
+          preview: (choice) => this.preview(choice),
         })}
       </div>
     </main>`;
@@ -282,7 +296,31 @@ export class CampaignScreen extends LightElement {
     </fieldset>`;
   }
 
-  private renderProgress({ stars, interviews }: Save): TemplateResult {
+  /** What the company is worth by now, and the next stage on its way. */
+  private renderCompany(save: Save): TemplateResult {
+    const value = valueOf(
+      LEVELS.map(({ id }) => id),
+      save,
+    );
+    const { stage, next, progress } = stageOf(value);
+    return html`<section class="company" data-testid="company">
+      <p>
+        <b>${stage.name}</b>
+        <strong class="mono">${money(value)}</strong>
+      </p>
+      <div class="gauge" role="presentation"><i style="width:${progress * 100}%"></i></div>
+      ${
+        next
+          ? html`<p class="quiet">
+              ${t('{stage} at {money}. Cheaper boards and harder modes are worth more.', { stage: next.name, money: money(next.from) })}
+            </p>`
+          : nothing
+      }
+    </section>`;
+  }
+
+  private renderProgress(save: Save): TemplateResult {
+    const { stars, grades, interviews } = save;
     const done = countWon(stars);
     const earned = LEVELS.reduce((sum, level) => sum + (stars[level.id] ?? 0), 0);
     const passed = INTERVIEWS.filter(({ id }) => isPassed(interviews[id])).length;
@@ -291,9 +329,12 @@ export class CampaignScreen extends LightElement {
         <dt>${label}</dt>
         <dd class="mono">${value}<small> / ${of}</small></dd>
       </div>`;
+    const best = LEVELS.filter(({ id }) => grades[id] === GRADES.indexOf('S')).length;
     return html`<div class="journey">
+      ${done > 0 ? this.renderCompany(save) : nothing}
       <dl class="journey__facts">
         ${fact(t('Levels'), done, LEVELS.length)} ${fact(t('Stars'), earned, LEVELS.length * 3)}
+        ${fact(t('S grades'), best, LEVELS.length)}
         ${fact(t('Interviews'), passed, INTERVIEWS.length)}
       </dl>
       ${

@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { serviceWorker } from './scripts/service-worker.ts';
 
 /**
  * Allows only our own files, so a script that slips into the page cannot run nor send anything
@@ -15,6 +16,7 @@ const POLICY = [
   "font-src 'self'",
   "connect-src 'self'",
   "manifest-src 'self'",
+  "worker-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
@@ -83,7 +85,7 @@ const licencesFile: Plugin = {
 export default defineConfig({
   // Relative, so that the game also runs in a folder, as on GitHub Pages.
   base: './',
-  plugins: [contentSecurityPolicy, licencesFile],
+  plugins: [contentSecurityPolicy, licencesFile, serviceWorker()],
   build: { target: 'es2022', sourcemap: true },
   test: {
     // Some tests play whole levels many times, which takes a while on a busy machine.

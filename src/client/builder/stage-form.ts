@@ -29,6 +29,11 @@ const CHALLENGES: readonly [Challenge['type'], string][] = [
   ['noCrash', t('No crash from overload')],
   ['noBreach', t('No data breach')],
 ];
+const ZONES = [
+  ['0', t('No zones')],
+  ['2', t('Two zones')],
+  ['3', t('Three zones')],
+] as const;
 const FIRST_CHALLENGE: Record<Challenge['type'], Challenge> = {
   availability: { type: 'availability', value: 0.99 },
   maxCost: { type: 'maxCost', value: 1500 },
@@ -39,6 +44,7 @@ const FIRST_CHALLENGE: Record<Challenge['type'], Challenge> = {
 
 export function stageTab(stage: Stage, change: Change): TemplateResult {
   const { challenge } = stage;
+  const zones = stage.zones === 3 ? '3' : stage.zones ? '2' : '0';
   const geography = GEOGRAPHIES.findIndex(
     ({ regions }) => JSON.stringify(regions) === JSON.stringify(stage.regions),
   );
@@ -81,8 +87,8 @@ export function stageTab(stage: Stage, change: Change): TemplateResult {
         ],
         (i) => change({ regions: structuredClone(GEOGRAPHIES[Number(i)]?.regions) }),
       )}
-      ${toggle(t('Two zones, which can fail apart'), stage.zones ?? false, (zones) =>
-        change({ zones: zones || undefined }),
+      ${choice(t('Zones, which can fail apart'), zones, ZONES, (count) =>
+        change({ zones: count === '3' ? 3 : count === '2' || undefined }),
       )}
       ${toggle(
         t('Copies lag behind: databases are Fast or Safe'),
@@ -177,7 +183,7 @@ export function wavesTab(stage: Stage, change: Change): TemplateResult {
   const { waves } = stage;
   const full = waves.length >= LIMITS.waves;
   return html`${waves.map((wave, i) =>
-      waveForm(wave, i + 1, {
+      waveForm(wave, i + 1, stage.zones, {
         change: (next) => change({ waves: waves.with(i, next) }),
         copy: () => {
           if (!full) change({ waves: waves.toSpliced(i + 1, 0, structuredClone(wave)) });

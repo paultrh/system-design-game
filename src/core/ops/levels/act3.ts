@@ -146,7 +146,7 @@ export const act3: readonly Level[] = [
     clue: 'Does the customer need the order to be stored right now, or only to know that it will not be lost?',
     tempting: {
       kind: 'replica',
-      why: 'A replica only helps with reads. Every order still goes through the one primary.',
+      why: 'A replica takes reads off the primary, which gives it some room. Every order still goes through that one primary, and this rush is made of orders.',
     },
     debrief: [
       'The queue absorbed the difference between how fast orders arrived and how fast you could store them. This is called load levelling.',
@@ -239,7 +239,7 @@ export const act3: readonly Level[] = [
     story:
       'Nobody rides at 4 a.m.; everybody rides when the bars close. Your investors will not buy rush-hour capacity that sleeps all day long.',
     lesson:
-      'An autoscaling group adds servers when they get busy and removes them when they are idle, so you pay for what you use.\n\nOn this board a group has one price, and each server that it always keeps after the first is extra.\n\nIt is not magic: new instances take a few seconds to start here, and a minute or more in real life, so a sudden peak outruns it.\n\nBetween two waves it shrinks back. Select it to choose how many servers it always keeps, and how busy it gets before it adds more.\n\nYou need not start over: select your server and press Evolve. It becomes a group in the same place, with the same links, for the difference in price.\n\nAnd whatever sits behind it must cope with the full crowd it can produce.',
+      'An autoscaling group adds servers when they get busy and removes them when they are idle, so you pay for what you use.\n\nOn this board a group has one price, and each server that it always keeps after the first is extra.\n\nIt is not magic: new instances take a few seconds to start here, and a minute or more in real life, so a sudden peak outruns it.\n\nBetween two waves it shrinks back. Select it to choose how many servers it always keeps, and how busy it gets before it adds more.\n\nYou need not start over: drop the group on your server, or select the server and press Evolve. It becomes a group in the same place, with the same links, for the difference in price.\n\nAnd whatever sits behind it must cope with the full crowd it can produce.',
     roles: {
       asg: 'Runs as many copies of your app as the hour needs: few at 4 a.m., many when the bars close.',
       server: 'Runs the app on one machine, which you pay for whether anybody rides or not.',
@@ -284,6 +284,7 @@ export const act3: readonly Level[] = [
         'New machines arrive a minute or so late. The threshold must leave enough headroom to survive that minute.',
     },
     introduces: ['asg'],
+    earns: 'asg',
     // Tempting: servers for the peak, idle all day.
     unlocked: ['server', 'asg', 'db', 'lb', 'cache'],
     given: ['db', 'lb', 'cache'],
@@ -342,5 +343,141 @@ export const act3: readonly Level[] = [
       },
     ],
     challenge: { type: 'maxCost', value: 1040 },
+  },
+  {
+    id: 'pager',
+    act: ACT,
+    title: 'Who Wakes Up?',
+    company: 'Moggybank, open day and night',
+    concept: 'Managed services',
+    story:
+      'A second machine stands ready in the other zone, but nothing copies the ledger to it yet, and nothing would promote it by itself: that is your job. By day you react in a second. At night the phone rings, and the bank waits while you look for your glasses.',
+    lesson:
+      'While the primary is down, the copy still answers reads, but nobody may save a transfer. When it is your turn, press Promote on the board, or P: the copy becomes the primary.\n\nFrom the second wave on, your provider offers to do this for you. Select the database and evolve it into a managed database. It is two databases in both zones, so it moves to the lane. When one dies, the other takes over by itself.\n\nYou pay about twice the price, and each write waits for both. And the provider only runs the database. If it is too small for the crowd, it stays too small until you upgrade it.',
+    bargain: {
+      theirs: [
+        'Notices that the active database died, and moves everybody to the standby',
+        'Installs patches, and makes backups every night',
+        'Replaces the broken machine, and copies the data to a new standby',
+      ],
+      yours: [
+        'Choose the size, and notice when it is too small',
+        'Design the tables and write the queries: a slow one stays slow',
+        'Restore a backup after a mistake, because the standby copies mistakes too',
+        'Pay for two machines, of which one waits',
+      ],
+    },
+    roles: {
+      manageddb:
+        'The ledger, twice, in both zones. The provider watches it and changes over by itself. The standby answers no reads.',
+      db: 'The ledger. You look after it yourself, at any hour.',
+      replica:
+        'A copy of the ledger. It answers reads, and can take over once somebody promotes it.',
+      lb: 'Sends customers to the servers that still have power.',
+      asg: 'Runs the banking app, in both zones.',
+    },
+    requests: {
+      read: 'Check a balance. The copy can answer this, even while the primary is down.',
+      write: 'Send money. While there is no primary, nobody can.',
+    },
+    clue: 'The primary dies at three in the morning. How long until transfers work again, and who does the work?',
+    tempting: {
+      kind: 'replica',
+      why: 'A second copy is one more machine that waits for you to wake up. Nobody promotes it either.',
+    },
+    debrief: [
+      'By hand, most of the outage is not the repair. It is noticing, waking up, logging in, and making sure that the old primary really stopped. Teams measure the whole of it as the mean time to recovery, or MTTR.',
+      'Where you still have a plain database, a tool promotes its replica for you, as it did before this level. Where the managed one is on sale, you may choose.',
+      'A managed failover is quick, not instant. AWS gives 60 to 120 seconds for its classic pair of databases. The app must reconnect and try again.',
+      'You can also automate failover yourself, with tools such as Patroni for PostgreSQL. Then you look after the tool, and three machines must agree on who is dead, so that a cut cable does not give you two primaries.',
+      'In an interview, say what you hand over and why: “I would take a managed database, because a team of four should not be on call for failovers.” Then name the price: money, less control, and a provider that is hard to leave.',
+    ],
+    estimate: {
+      question:
+        'An uptime of 99.99% allows 53 minutes of outage a year. By hand, each failover takes you 15 minutes. How many can you afford in a year?',
+      options: ['None', '3', '30'],
+      answer: 1,
+      explanation:
+        '53 ÷ 15 is a little more than 3. At 2 minutes each, a managed failover leaves room for 26. A person on call rarely delivers four nines, however good they are.',
+    },
+    quiz: {
+      question:
+        'A colleague deletes the wrong table in your managed database, which has a standby. What brings it back?',
+      options: [
+        'The standby, which still has the table',
+        'The provider, which notices the mistake',
+        'A backup from before the mistake',
+      ],
+      answer: 2,
+      explanation:
+        'The standby copies everything at once, the mistake included. A copy protects you from dead machines, and a backup from living colleagues. Try to restore one before you need it.',
+    },
+    introduces: ['manageddb'],
+    earns: 'manageddb',
+    // Tempting: another copy, which waits for you as well.
+    unlocked: ['lb', 'asg', 'db', 'manageddb', 'replica'],
+    given: ['lb', 'asg', 'db'],
+    arrives: { manageddb: 1 },
+    byHand: true,
+    cash: 260,
+    errorBudget: 360,
+    zones: true,
+    prebuilt: {
+      nodes: [
+        { kind: 'lb', x: 4, y: 4 },
+        { kind: 'asg', x: 7, y: 4, level: 2, minimum: 3 },
+        { kind: 'db', x: 12, y: 2 },
+        { kind: 'replica', x: 12, y: 7 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [1, 2],
+      ],
+    },
+    waves: [
+      {
+        name: 'Your first day on call',
+        forecast:
+          'Zone A, with the primary, loses power in broad daylight. When the copy waits for you, press Promote.',
+        duration: 30,
+        spawns: [
+          { kind: 'write', rate: 4 },
+          { kind: 'read', rate: 5 },
+        ],
+        incidents: [{ at: 10, type: 'zoneOutage', zone: 'A', duration: 12 }],
+        bonus: 330,
+      },
+      {
+        name: 'Three in the morning',
+        forecast:
+          'The primary dies while you sleep. It takes you 5 seconds to reach the keyboard. Your provider now sells a managed database.',
+        duration: 32,
+        spawns: [
+          { kind: 'write', rate: 4 },
+          { kind: 'read', rate: 5 },
+        ],
+        incidents: [{ at: 10, type: 'zoneOutage', zone: 'A', duration: 12 }],
+        asleep: 5,
+        bonus: 520,
+      },
+      {
+        name: 'The night before the holidays',
+        forecast:
+          'Everybody sends money at once, and the power of zone A fails twice. You sleep deeply: 12 seconds each time.',
+        duration: 54,
+        spawns: [
+          { kind: 'write', rate: 12, shape: 'ramp' },
+          { kind: 'read', rate: 8, shape: 'ramp' },
+        ],
+        incidents: [
+          { at: 8, type: 'zoneOutage', zone: 'A', duration: 12 },
+          { at: 32, type: 'zoneOutage', zone: 'A', duration: 11 },
+        ],
+        asleep: 12,
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'availability', value: 0.95 },
   },
 ];

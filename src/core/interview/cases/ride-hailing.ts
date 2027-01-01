@@ -5,7 +5,7 @@ export const rideHailing: Interview = {
   id: 'ride-hailing',
   title: 'Design a ride app',
   company: 'As asked about Uber and Lyft',
-  act: 5,
+  act: 7,
   concepts: ['Finding what is near', 'Fast-changing data', 'One driver, one rider', 'Hot areas'],
   practice: ['surge-pricing', 'black-friday'],
   prompt:
@@ -212,7 +212,7 @@ export const rideHailing: Interview = {
     waves: [
       {
         name: 'One city',
-        forecast: 'Drivers report, and riders look at the map.',
+        forecast: 'Riders look at the map, and each trip is stored.',
         duration: 26,
         spawns: [
           { kind: 'read', rate: 8, shape: 'ramp' },
@@ -240,7 +240,10 @@ export const rideHailing: Interview = {
           { kind: 'write', rate: 8 },
           { kind: 'write', rate: 10, from: 6, to: 30, shape: 'spike' },
         ],
-        incidents: [{ at: 22, type: 'zoneOutage', zone: 'A', duration: 10 }],
+        incidents: [
+          { at: 22, type: 'crash', target: 'db' },
+          { at: 29, type: 'crash', target: 'server' },
+        ],
         bonus: 0,
       },
     ],

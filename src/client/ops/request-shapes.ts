@@ -74,6 +74,63 @@ export function traceShape(
     case 'inject':
       star(ctx, x, y, r * 1.7, r * 0.6, 4);
       break;
+    default:
+      traceData(ctx, kind, x, y, r);
+  }
+}
+
+/** The traffic that has a data store of its own. */
+function traceData(
+  ctx: CanvasRenderingContext2D,
+  kind: 'product' | 'listing' | 'suggest' | 'metric' | 'trend' | 'session',
+  x: number,
+  y: number,
+  r: number,
+): void {
+  switch (kind) {
+    case 'product':
+      // A sheet of paper.
+      ctx.rect(x - r * 0.8, y - r * 1.15, r * 1.6, r * 2.3);
+      break;
+    case 'listing':
+      // The same sheet, with a corner that is still missing.
+      ctx.moveTo(x - r * 0.9, y - r * 1.1);
+      ctx.lineTo(x, y - r * 1.1);
+      ctx.lineTo(x, y - r * 0.2);
+      ctx.lineTo(x + r * 0.9, y - r * 0.2);
+      ctx.lineTo(x + r * 0.9, y + r * 1.1);
+      ctx.lineTo(x - r * 0.9, y + r * 1.1);
+      ctx.closePath();
+      break;
+    case 'suggest':
+      // Three people.
+      for (const [dx, dy] of [
+        [-0.65, -0.5],
+        [0.65, -0.5],
+        [0, 0.6],
+      ] as const) {
+        ctx.moveTo(x + r * (dx + 0.55), y + r * dy);
+        ctx.arc(x + r * dx, y + r * dy, r * 0.55, 0, Math.PI * 2);
+      }
+      break;
+    case 'metric':
+      // Thin: there are so many of them.
+      ctx.rect(x - r * 0.4, y - r, r * 0.8, r * 2);
+      break;
+    case 'trend':
+      ctx.moveTo(x - r * 1.2, y + r);
+      ctx.lineTo(x - r * 1.2, y + r * 0.2);
+      ctx.lineTo(x - r * 0.4, y - r * 0.6);
+      ctx.lineTo(x + r * 0.2, y);
+      ctx.lineTo(x + r * 1.2, y - r * 1.1);
+      ctx.lineTo(x + r * 1.2, y + r);
+      ctx.closePath();
+      break;
+    case 'session':
+      // A key.
+      ctx.arc(x - r * 0.5, y, r * 0.7, 0, Math.PI * 2);
+      ctx.rect(x, y - r * 0.25, r * 1.2, r * 0.5);
+      break;
   }
 }
 

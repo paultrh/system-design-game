@@ -5,9 +5,9 @@ export const metrics: Interview = {
   id: 'metrics',
   title: 'Design metrics and alerts',
   company: 'As asked about Datadog and Prometheus',
-  act: 7,
+  act: 8,
   concepts: ['Time series', 'Downsampling', 'Cardinality', 'Alerts people trust'],
-  practice: ['works-on-my-machine', 'dashboard', 'black-friday'],
+  practice: ['every-second', 'works-on-my-machine', 'dashboard'],
   prompt:
     '10,000 machines report how they feel: CPU, memory, errors, response times. Engineers look at charts, and are woken up when something breaks. Design it.',
   picks: 4,
@@ -197,19 +197,22 @@ export const metrics: Interview = {
       'One grouped message wakes the person on call',
     ],
   },
-  promises: [],
+  promises: [{ when: ['store', 'series'], part: 'timeseries' }],
   loadTest: {
+    parts: ['timeseries', 'queue'],
     cash: 1300,
     sizedBy: 'points',
     revealedBy: 'volume',
     waves: [
       {
         name: 'The first thousand machines',
-        forecast: 'A constant stream of points, and a few charts.',
+        forecast:
+          'A constant stream of points, and a few charts. The database holds the accounts and the rules for alerts.',
         duration: 26,
         spawns: [
-          { kind: 'write', rate: 10, shape: 'ramp' },
-          { kind: 'read', rate: 4 },
+          { kind: 'metric', rate: 11, shape: 'ramp' },
+          { kind: 'trend', rate: 2 },
+          { kind: 'read', rate: 1 },
         ],
         bonus: 360,
       },
@@ -218,19 +221,21 @@ export const metrics: Interview = {
         forecast: 'Every team installs the agent.',
         duration: 34,
         spawns: [
-          { kind: 'write', rate: 18, shape: 'ramp' },
-          { kind: 'read', rate: 7 },
+          { kind: 'metric', rate: 22, shape: 'ramp' },
+          { kind: 'trend', rate: 4 },
+          { kind: 'read', rate: 2 },
         ],
-        bonus: 1210,
+        bonus: 620,
       },
       {
         name: 'A bad night',
         forecast: 'Points keep coming. Expect a surprise, and expect everybody to look at it.',
         duration: 48,
         spawns: [
-          { kind: 'write', rate: 21, shape: 'ramp' },
-          { kind: 'read', rate: 6 },
-          { kind: 'read', rate: 34, from: 23, to: 44, shape: 'spike', cold: 0.8, follows: true },
+          { kind: 'metric', rate: 26, shape: 'ramp' },
+          { kind: 'trend', rate: 4 },
+          { kind: 'trend', rate: 10, from: 23, to: 44, shape: 'spike', follows: true },
+          { kind: 'read', rate: 3 },
         ],
         incidents: [{ at: 20, type: 'zoneOutage', zone: 'A', duration: 10 }],
         bonus: 0,
@@ -239,14 +244,14 @@ export const metrics: Interview = {
     effects: [
       {
         when: ['collect', 'direct'],
-        because: 'Points arrive one by one instead of in batches: a quarter more writes.',
-        scale: { write: 1.25 },
+        because: 'Points arrive one by one instead of in batches: a quarter more requests.',
+        scale: { metric: 1.25 },
       },
       { when: ['old', 'all'], because: 'Keeping every point forever costs $200.', cash: -200 },
       {
         when: ['store', 'rows'],
-        because: 'Each chart reads thousands of rows: more reads.',
-        scale: { read: 1.4 },
+        because: 'Each chart reads thousands of rows, which is as much work as more charts.',
+        scale: { trend: 1.4 },
       },
     ],
     tips: [
@@ -368,19 +373,19 @@ export const metrics: Interview = {
   references: [
     {
       name: 'Agents, queue, time series',
-      path: ['lb', 'server', 'queue', 'worker', 'db'],
-      background: ['replica'],
+      path: ['lb', 'server', 'queue', 'worker', 'timeseries'],
+      background: ['db'],
       text: 'Agents send batches. A queue absorbs peaks, workers write to a time-series database, and a job reduces old data. Rules are checked against the most recent points in memory.',
       when: 'you want the usual answer for a large company.',
     },
     {
       name: 'One collector per data centre',
-      path: ['lb', 'server', 'cache', 'db', 'replica'],
+      path: ['lb', 'server', 'timeseries'],
       text: 'A small system in each data centre asks its own machines and keeps recent data. A central one collects only the summaries.',
       when: 'each data centre must keep its alerts when the connection between them fails. This is how large Prometheus installations work.',
     },
   ],
-  cost: [3150, 4000],
+  cost: [1900, 2400],
   pitch:
     'The stream is constant: 100,000 points per second. Agents send batches, a queue absorbs trouble, and a time-series database compresses neighbouring points to about two bytes. After two weeks I keep only minimum, maximum and average per hour. I limit the number of series per team, because labels are what breaks such systems. Alerts follow what users feel, over a full minute. Missing data is an alert too, and a separate small check watches the system itself.',
 };

@@ -19,6 +19,10 @@ export interface Inside {
   fails: string;
   /** What no provider does for you. */
   yours: string;
+  /** The way of a request, step by step, for a part that is earned by knowing what it does. */
+  steps?: readonly string[];
+  /** What else an interviewer may ask about it. */
+  details?: readonly { name: string; text: string }[];
 }
 
 export interface Box {
@@ -105,6 +109,34 @@ export const INSIDES: Partial<Record<ComponentKind, Inside>> = localised({
     fails:
       'The name stops leading to it, and the provider starts another. The others carry on meanwhile.',
     yours: 'Say how to tell that a server is healthy, and run enough of them.',
+    steps: [
+      'A visitor connects to the address of the load balancer, and never sees your servers.',
+      'It keeps a list of healthy servers. It checks each one every few seconds, and a dead one leaves the list.',
+      'It picks one of them: the next in turn, or the least busy.',
+      'The server answers, and the answer goes back through it to the visitor.',
+    ],
+    details: [
+      {
+        name: 'How it picks',
+        text: 'Round robin takes each server in turn. Least connections takes the one with the fewest requests open, as in this game. A hash of the address sends the same visitor to the same server every time.',
+      },
+      {
+        name: 'Layer 4 or 7',
+        text: 'At layer 4 it sees only addresses and ports, which is fast. At layer 7 it reads the request, so it can send /api to one group of servers and /images to another.',
+      },
+      {
+        name: 'HTTPS',
+        text: 'It can decrypt the traffic itself. The certificates are then in one place, and not on every server.',
+      },
+      {
+        name: 'Sticky sessions',
+        text: 'It can keep a visitor on the server that remembers them. It is better to keep sessions in a shared store, so that any server will do.',
+      },
+      {
+        name: 'Never alone',
+        text: 'A single one would close the whole site when it dies. So one works while another waits to take over its address, or several work at once.',
+      },
+    ],
   },
   server: {
     columns: [
@@ -143,22 +175,6 @@ export const INSIDES: Partial<Record<ComponentKind, Inside>> = localised({
       'The server fails its health check. The controller removes it and starts a new one, which needs time to boot.',
     yours: 'Keep nothing on these servers that you cannot lose: any of them may be stopped.',
   },
-  cache: {
-    columns: [
-      [{ id: 'servers', look: 'server', label: 'Your servers', outside: true }],
-      [
-        { id: 'primary', look: 'cache', label: 'Primary' },
-        { id: 'copy', look: 'cache', label: 'Its copy' },
-      ],
-    ],
-    wires: ['servers > primary copy'],
-    copies: ['primary > copy'],
-    works:
-      'Everything is in memory. Writes go to the primary, which passes them on to the copy a moment later. Both can answer reads.',
-    fails:
-      'The copy becomes the primary. The last writes may be lost, which is fine for a cache: the truth is in the database.',
-    yours: 'Choose what to keep and for how long, and survive the day when the cache is empty.',
-  },
   manageddb: {
     columns: [
       [{ id: 'servers', look: 'server', label: 'Your servers', outside: true }],
@@ -176,6 +192,22 @@ export const INSIDES: Partial<Record<ComponentKind, Inside>> = localised({
       'The name now leads to the standby, within a minute or two. Nothing that was confirmed is lost, but open connections are cut.',
     yours:
       'Connect again after a cut, write fast queries, and try to restore a backup now and then.',
+  },
+  managedcache: {
+    columns: [
+      [{ id: 'servers', look: 'server', label: 'Your servers', outside: true }],
+      [
+        { id: 'primary', look: 'cache', label: 'Primary', live: 'serves' },
+        { id: 'copy', look: 'cache', label: 'Its copy', live: 'waits' },
+      ],
+    ],
+    wires: ['servers > primary'],
+    copies: ['primary > copy'],
+    works:
+      'Everything is in memory. Writes go to the primary, which passes them on to the copy a moment later. It can take over at any time.',
+    fails:
+      'The copy becomes the primary. The last writes may be lost, which is fine for a cache: the truth is in the database.',
+    yours: 'Choose what to keep and for how long, and survive the day when the cache is empty.',
   },
   replica: {
     columns: [
@@ -248,19 +280,19 @@ export const INSIDES: Partial<Record<ComponentKind, Inside>> = localised({
       'A machine that has a copy leads the partition from then on. Readers continue from their bookmarks.',
     yours: 'Choose the key. Only events with the same key are sure to stay in order.',
   },
-  worker: {
+  functions: {
     columns: [
       [{ id: 'queue', look: 'queue', label: 'Your queue', outside: true }],
       [{ id: 'dispatcher', look: 'asg', label: 'Dispatcher' }],
       [
-        { id: 'one', look: 'worker', label: 'Machine 1' },
-        { id: 'two', look: 'worker', label: 'Machine 2' },
+        { id: 'one', look: 'worker', label: 'Machine 1', live: 'serves' },
+        { id: 'two', look: 'worker', label: 'Machine 2', live: 'serves' },
         { id: 'next', look: 'worker', label: 'Starting up' },
       ],
     ],
     wires: ['queue > dispatcher', 'dispatcher > one two next'],
     works:
-      'Sold as “functions”. The dispatcher takes jobs from the queue and hands them to tiny machines that hold your code. It starts more when the queue grows, and stops them when it is empty.',
+      'The dispatcher takes jobs from the queue and hands them to tiny machines that hold your code. It starts more when the queue grows, and stops them when it is empty.',
     fails: 'Nobody confirmed the job, so it goes back to the queue and another machine does it.',
     yours: 'Write code that starts fast, finishes within the time limit, and may run twice.',
   },
@@ -350,6 +382,59 @@ export const INSIDES: Partial<Record<ComponentKind, Inside>> = localised({
       'Many readers share the question. Each reads its piece of the columns that matter, from shared storage, and the partial sums are added up.',
     fails: 'Another reader does its piece again. Readers own no data, so nothing is lost.',
     yours: 'Sort the data by date, for example, so that a question can skip most of it.',
+  },
+  document: {
+    columns: [
+      [{ id: 'servers', look: 'server', label: 'Your servers', outside: true }],
+      [{ id: 'router', look: 'lb', label: 'Router' }],
+      [
+        { id: 'one', look: 'document', label: 'Documents A–M' },
+        { id: 'first', look: 'document', label: 'Copy of A–M' },
+        { id: 'two', look: 'document', label: 'Documents N–Z' },
+        { id: 'second', look: 'document', label: 'Copy of N–Z' },
+      ],
+    ],
+    wires: ['servers > router', 'router > one first two second'],
+    copies: ['one > first', 'two > second'],
+    works:
+      'Each document lives on one part, with all its fields. The router finds the part by the key, and an index on a field helps to find documents in other ways.',
+    fails: 'A copy of that part takes over, and a new copy is made on another machine.',
+    yours: 'Choose what goes in one document. What is read together should be saved together.',
+  },
+  graph: {
+    columns: [
+      [{ id: 'servers', look: 'server', label: 'Your servers', outside: true }],
+      [
+        { id: 'one', look: 'graph', label: 'Reader 1' },
+        { id: 'two', look: 'graph', label: 'Reader 2' },
+      ],
+      [
+        { id: 'people', look: 'storage', label: 'People' },
+        { id: 'links', look: 'storage', label: 'Their links' },
+      ],
+    ],
+    wires: ['servers > one two', 'one two > people links'],
+    works:
+      'It finds one person with an index, once. From there it follows links, which lead straight to the next person, so the size of the whole graph hardly matters.',
+    fails: 'Another reader answers. What it had in memory must be read again, so it starts slowly.',
+    yours: 'Limit how far a question may go. People with a million friends make every step dear.',
+  },
+  timeseries: {
+    columns: [
+      [{ id: 'servers', look: 'server', label: 'Your servers', outside: true }],
+      [{ id: 'recent', look: 'cache', label: 'Last two hours' }],
+      [
+        { id: 'today', look: 'timeseries', label: 'Today' },
+        { id: 'week', look: 'timeseries', label: 'Last week' },
+        { id: 'year', look: 'timeseries', label: 'Hourly averages' },
+      ],
+    ],
+    wires: ['servers > recent', 'recent > today week year'],
+    works:
+      'New measurements go to memory and to a journal, then to disk in blocks of time. A chart opens only the blocks that it needs, and one block compresses to a tenth.',
+    fails: 'It reads its journal again when it starts. Only a second machine can answer meanwhile.',
+    yours:
+      'Say how long to keep each measurement. Do not mark them with labels that never repeat: each new label starts a series of its own.',
   },
   monitor: {
     columns: [

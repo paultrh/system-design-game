@@ -4,7 +4,8 @@ import { idleParts } from '../../src/core/ops/flows';
 import type { Level } from '../../src/core/ops/level';
 import { currentHint } from '../../src/core/ops/hints';
 import { atDifficulty } from '../../src/core/ops/difficulty';
-import { ACTS, LEVELS } from '../../src/core/ops/levels';
+import { ACTS, LEVELS, levelById } from '../../src/core/ops/levels';
+import { postMortem } from '../../src/core/ops/post-mortem';
 import { OpsSim } from '../../src/core/ops/sim';
 import type { ComponentKind } from '../../src/core/ops/types';
 import { playWithoutTheLesson } from './bypass';
@@ -18,6 +19,14 @@ const isExam = (level: Level) => level === LEVELS.at(-1);
 const taught = (level: Level) => [...level.introduces, ...(level.revisits ?? [])];
 
 const EVOLVED = new Set(Object.values(COMPONENTS).flatMap(({ evolvesInto = [] }) => evolvesInto));
+
+/** On sale only because the player has earned it. */
+const isRented = ({ id, unlocked }: Level, kind: ComponentKind) =>
+  kind !== 'asg' &&
+  EVOLVED.has(kind) &&
+  COMPONENTS[kind].managed !== undefined &&
+  LEVELS.findIndex(({ earns }) => earns === kind) < LEVELS.findIndex((level) => level.id === id) &&
+  unlocked.some((simple) => COMPONENTS[simple].evolvesInto === kind);
 
 /** The same build order, had the player never bought this kind of component. */
 function without(script: Script, kind: ComponentKind): Script {
@@ -49,6 +58,27 @@ function outcome(level: Level, script: Script, seed: number): string {
   }
 }
 
+describe('the first level', () => {
+  const level = levelById('hello-world')!;
+  const [chain] = SOLUTIONS['hello-world']!.waves;
+  const lazy = { waves: [chain!] };
+
+  it('is lost in its last wave by whoever does not upgrade the server, and says so', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { sim } = play(level, lazy, { seed });
+      expect([sim.phase, sim.waveIndex]).toEqual(['lost', 2]);
+      expect(postMortem(sim).cause?.advice).toContain('Upgrade it');
+    }
+  });
+
+  it('says what to upgrade, just before that wave', () => {
+    const shown: (string | undefined)[] = [];
+    const beforeWave = (sim: OpsSim) => void shown.push(currentHint(sim)?.hint.goal.type);
+    play(level, lazy, { beforeWave });
+    expect(shown).toEqual(['waveStarted', undefined, 'upgraded']);
+  });
+});
+
 describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id, level) => {
   it('can be won with the architecture it teaches', () => {
     const { sim } = play(level, SOLUTIONS[id]!);
@@ -58,8 +88,9 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
 
   // Losing for a reason the briefing never mentions teaches nothing. The finale has no briefing.
   it.runIf(NAIVE[id] && !isExam(level))('rewards building what it teaches', () => {
-    const [taught] = SOLUTIONS[id]!.waves;
-    const script = { ...SOLUTIONS[id]!, waves: [taught!] };
+    // Some boards have nothing to add at first: the lesson comes with the first thing that is built.
+    const first = SOLUTIONS[id]!.waves.findIndex((steps) => steps.length > 0);
+    const script = { ...SOLUTIONS[id]!, waves: SOLUTIONS[id]!.waves.slice(0, first + 1) };
     const { sim } = play(level, script);
     expect(sim.phase === 'won' || sim.waveIndex >= 2).toBe(true);
   });
@@ -87,13 +118,14 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
     // The finale is an exam, and gives no hints.
     if (isExam(level)) return;
     const { given = [], unlocked, prebuilt } = level;
-    for (const kind of given) expect(prebuilt?.nodes.map((node) => node.kind)).toContain(kind);
+    const came = given.filter((kind) => !isRented(level, kind));
+    for (const kind of came) expect(prebuilt?.nodes.map((node) => node.kind)).toContain(kind);
     const onSale = unlocked.filter((kind) => !given.includes(kind));
     const needed = new Set(
       buildsOf(level, SOLUTIONS[id]!).flatMap(({ changes }) => bought(changes)),
     );
-    // One idea that does not work is a lesson. A queue comes with its worker.
-    const decoys = onSale.filter((kind) => !needed.has(kind));
+    // One idea that does not work is a lesson. A queue comes with its worker, and what was earned stays on sale.
+    const decoys = onSale.filter((kind) => !needed.has(kind) && !isRented(level, kind));
     expect(decoys.length).toBeLessThanOrEqual(decoys.includes('queue') ? 2 : 1);
   });
 
@@ -106,7 +138,10 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
     const onBoard = prebuilt?.nodes.map(({ kind }) => kind) ?? [];
     // Workers are sold with a queue, even where the queue is the mistake.
     const useful = unlocked.filter(
-      (kind) => kind !== tempting?.kind && !(kind === 'worker' && tempting?.kind === 'queue'),
+      (kind) =>
+        !isRented(level, kind) &&
+        kind !== tempting?.kind &&
+        !(kind === 'worker' && tempting?.kind === 'queue'),
     );
     for (const kind of [...onBoard, ...useful, ...taught(level)])
       expect(roles).toHaveProperty(kind);
@@ -169,13 +204,17 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('level %s', (id
   });
 });
 
+const SMALL = ['pager', 'count-together'];
+
 it('starts each act with its smallest build', () => {
   const size = (level: Level) =>
     SOLUTIONS[level.id]!.waves[0]!.filter(([verb]) => ['place', 'link', 'evolve'].includes(verb))
       .length;
-  // The last act is about hard questions, not about big builds, until the finale.
+  // The last two acts are about hard questions, not about big builds, until their finales.
   for (const act of ACTS.slice(1, 5)) {
-    const [first, ...rest] = LEVELS.filter((level) => level.act === act).map(size);
+    // To double a part that is there, or to change it for another, takes a few steps wherever it comes.
+    const levels = LEVELS.filter((level) => level.act === act);
+    const [first, ...rest] = levels.filter(({ id }) => !SMALL.includes(id)).map(size);
     expect(first).toBeLessThanOrEqual(Math.min(...rest));
     // And ends with it, or with a new way to pay for it.
     if (act !== ACTS[2]) expect(rest.at(-1)).toBe(Math.max(first!, ...rest));

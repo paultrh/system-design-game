@@ -44,6 +44,7 @@ export class BoardInput {
     hoverNode: null,
     cursor: null,
     flat: false,
+    forecast: null,
   };
 
   /** The part that follows the next click, for those who cannot drag. */
@@ -174,20 +175,44 @@ export class BoardInput {
   private placeAt(cell: Point, keepPlacing: boolean): void {
     const kind = this.view.placing;
     if (!kind) return;
-    const result = this.sim.place(kind, cell.x, cell.y);
+    const old = this.replaceable(kind, cell);
+    const result: Result & { id?: NodeId } = old
+      ? this.sim.evolve(old.id)
+      : this.sim.place(kind, cell.x, cell.y);
     if (!this.host.attempt(result, 'place')) return;
     if (!keepPlacing) this.view.placing = null;
-    this.view.selectedNode = keepPlacing ? null : (result.id ?? null);
+    this.view.selectedNode = keepPlacing ? null : (old?.id ?? result.id ?? null);
+  }
+
+  /** The part on this square, if the one in hand is what it can evolve into. */
+  private replaceable(kind: ComponentKind, { x, y }: Point): OpsNode | undefined {
+    const there = this.sim.nodeAt(x, y);
+    return there && this.sim.evolutionOf(there)?.into === kind ? there : undefined;
+  }
+
+  private fits(kind: ComponentKind, cell: Point): boolean {
+    return !!this.replaceable(kind, cell) || this.sim.canPlace(kind, cell.x, cell.y).ok;
   }
 
   /** Links in whichever direction makes sense, so players need not remember it. */
   private connect(from: OpsNode, to: OpsNode): void {
     const forward = this.sim.canLink(from.id, to.id);
     const backwards = !forward.ok && this.sim.canLink(to.id, from.id).ok;
-    this.host.attempt(
-      backwards ? this.sim.link(to.id, from.id) : this.sim.link(from.id, to.id),
-      'link',
-    );
+    const [asks, answers] = backwards ? [to, from] : [from, to];
+    const before = this.sim.topology.targets(asks.id);
+    if (!this.host.attempt(this.sim.link(asks.id, answers.id), 'link')) return;
+    // Some parts have a single way on, and the new one takes the place of the old one.
+    const lost = before.find(({ id }) => !this.sim.topology.hasLink(asks.id, id));
+    if (lost) {
+      this.host.notify(
+        t('{name} has one way on. It now leads to {to}, and no longer to {lost}.', {
+          name: asks.name,
+          to: answers.name,
+          lost: lost.name,
+        }),
+        'info',
+      );
+    }
   }
 
   private linkable(from: OpsNode | Tape): Set<NodeId> {
@@ -206,7 +231,7 @@ export class BoardInput {
     this.view.hoverCell = cell;
     this.view.hoverNode = null;
     if (this.view.placing) {
-      this.view.placementOk = this.sim.canPlace(this.view.placing, cell.x, cell.y).ok;
+      this.view.placementOk = this.fits(this.view.placing, cell);
     }
   }
 
@@ -451,7 +476,7 @@ export class BoardInput {
     const cell = roundCell(point);
     this.view.hoverCell = cell;
     if (this.view.placing) {
-      this.view.placementOk = this.sim.canPlace(this.view.placing, cell.x, cell.y).ok;
+      this.view.placementOk = this.fits(this.view.placing, cell);
     }
     if (this.tapeTool?.start) {
       const from = this.tapeTool.start;

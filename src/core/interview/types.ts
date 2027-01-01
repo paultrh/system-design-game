@@ -35,6 +35,8 @@ export interface Option {
   verdict: Verdict;
   /** The interviewer's reaction: the trade-off that was just made. */
   reply: string;
+  /** It talks about a part that the campaign teaches later. Until then, another answer stands here. */
+  later?: { needs: ComponentKind; until: Option };
 }
 
 export interface Decision {
@@ -62,6 +64,8 @@ export interface FollowUp {
   when?: (report: RunReport) => boolean;
   /** Said before the question. */
   context: string;
+  /** Not asked in the campaign before this part is covered. */
+  needs?: ComponentKind;
   question: string;
   options: readonly Option[];
 }
@@ -114,6 +118,8 @@ export interface Interview {
   company: string;
   /** Act of the campaign that prepares for it, from 1. Cases come after its levels. */
   act: number;
+  /** In the campaign, the parts met so far: no others are on sale. */
+  covered?: readonly ComponentKind[];
   /** What it is really about, in a few words each. */
   concepts: readonly string[];
   /** Campaign levels worth replaying before or after it. */

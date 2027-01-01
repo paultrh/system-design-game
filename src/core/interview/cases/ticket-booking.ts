@@ -5,7 +5,7 @@ export const ticketBooking: Interview = {
   id: 'ticket-booking',
   title: 'Design a ticket sale',
   company: 'Two million fans, 50,000 seats',
-  act: 3,
+  act: 4,
   concepts: ['Contention', 'Temporary holds', 'Waiting rooms', 'Never selling twice'],
   practice: ['black-friday', 'surge-pricing'],
   prompt:
@@ -250,7 +250,10 @@ export const ticketBooking: Interview = {
           { kind: 'write', rate: 1 },
           { kind: 'flood', rate: 130, from: 4, to: 30, shape: 'spike' },
         ],
-        incidents: [{ at: 24, type: 'zoneOutage', zone: 'A', duration: 10 }],
+        incidents: [
+          { at: 24, type: 'crash', target: 'db' },
+          { at: 31, type: 'crash', target: 'server' },
+        ],
         bonus: 0,
       },
     ],
@@ -323,28 +326,31 @@ export const ticketBooking: Interview = {
         ),
       ],
     ),
-    deepDive(
-      'shard',
-      'You now sell a thousand events at the same time.',
-      'How do you split the data?',
-      [
-        strong(
-          'event',
-          'By event: all seats of a concert in one place',
-          'Yes. Each sale stays a simple local transaction, and events do not disturb each other.',
-        ),
-        weak(
-          'user',
-          'By customer, since that spreads the load evenly',
-          'One concert is now spread over every shard, and holding a seat needs all of them to agree.',
-        ),
-        fair(
-          'section',
-          'By section of the venue',
-          'It helps the very largest sale, but “best seats together” now has to ask several shards.',
-        ),
-      ],
-    ),
+    {
+      ...deepDive(
+        'shard',
+        'You now sell a thousand events at the same time.',
+        'How do you split the data?',
+        [
+          strong(
+            'event',
+            'By event: all seats of a concert in one place',
+            'Yes. Each sale stays a simple local transaction, and events do not disturb each other.',
+          ),
+          weak(
+            'user',
+            'By customer, since that spreads the load evenly',
+            'One concert is now spread over every shard, and holding a seat needs all of them to agree.',
+          ),
+          fair(
+            'section',
+            'By section of the venue',
+            'It helps the very largest sale, but “best seats together” now has to ask several shards.',
+          ),
+        ],
+      ),
+      needs: 'shard',
+    },
     deepDive(
       'late',
       'The payment is confirmed at minute 11. The hold ended at minute 10, and the seat was sold again.',

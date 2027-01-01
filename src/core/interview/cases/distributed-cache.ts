@@ -5,7 +5,7 @@ export const distributedCache: Interview = {
   id: 'distributed-cache',
   title: 'Design a distributed cache',
   company: 'As in Redis and Memcached',
-  act: 6,
+  act: 7,
   concepts: ['Expiry and eviction', 'Invalidation', 'Stampedes', 'Losing a machine'],
   practice: ['read-heavy', 'hot-key'],
   prompt:

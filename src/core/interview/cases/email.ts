@@ -5,7 +5,7 @@ export const email: Interview = {
   id: 'email',
   title: 'Design an email service',
   company: 'Like Gmail',
-  act: 6,
+  act: 7,
   concepts: [
     'Search in private data',
     'Retries over days',
@@ -254,7 +254,10 @@ export const email: Interview = {
           { kind: 'search', rate: 13, shape: 'ramp' },
           { kind: 'page', rate: 8 },
         ],
-        incidents: [{ at: 24, type: 'zoneOutage', zone: 'A', duration: 10 }],
+        incidents: [
+          { at: 24, type: 'crash', target: 'db' },
+          { at: 31, type: 'crash', target: 'server' },
+        ],
         bonus: 0,
       },
     ],

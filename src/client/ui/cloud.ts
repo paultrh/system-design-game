@@ -8,6 +8,17 @@ export const CLOUD =
 
 export const cloudShape = (): SVGTemplateResult => svg`<path class="cloud" d=${CLOUD} />`;
 
+/** It can be rented one day, but not yet: the cloud is still empty. */
+export const lockedCloud = (): TemplateResult =>
+  html`<svg
+    class="cloud-mark is-locked"
+    viewBox="0 3 24 18"
+    role="img"
+    aria-label=${t('Your own machine')}
+  >
+    ${cloudShape()}
+  </svg>`;
+
 export const cloudMark = (): TemplateResult =>
   html`<svg
     class="cloud-mark"

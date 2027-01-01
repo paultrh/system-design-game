@@ -6,7 +6,7 @@ import { FLOWS, FLOW_INFO, FLOW_OF } from '../../core/ops/flows';
 import { LIMITS, PARTS, TRAFFIC_KINDS } from '../../core/ops/stage';
 import type { StageIncident, StageSpawn, StageWave } from '../../core/ops/stage';
 import { TRAFFIC } from '../../core/ops/traffic';
-import type { ComponentKind, TrafficKind } from '../../core/ops/types';
+import type { ComponentKind, TrafficKind, Zones } from '../../core/ops/types';
 import { sparkline, trafficMark } from '../ops/panels';
 import { icon } from '../ui/icons';
 import { choice, numberField, textArea, textField } from './fields';
@@ -30,6 +30,7 @@ const INCIDENTS: readonly [StageIncident['type'], string][] = [
 const ZONES = [
   ['A', t('Zone A')],
   ['B', t('Zone B')],
+  ['C', t('Zone C')],
   ['busiest', t('The busiest')],
   ['other', t('Not the last one')],
 ] as const;
@@ -41,7 +42,12 @@ export interface WaveActions {
   moveUp: (() => void) | null;
 }
 
-export function waveForm(wave: StageWave, number: number, actions: WaveActions): TemplateResult {
+export function waveForm(
+  wave: StageWave,
+  number: number,
+  zones: Zones | undefined,
+  actions: WaveActions,
+): TemplateResult {
   const change = (part: Partial<StageWave>) => actions.change({ ...wave, ...part });
   const incidents = wave.incidents ?? [];
   const tool = (label: string, name: 'up' | 'plus' | 'trash', act: (() => void) | null) =>
@@ -104,7 +110,7 @@ export function waveForm(wave: StageWave, number: number, actions: WaveActions):
         ? html`<p class="quiet">${t('Nothing goes wrong. How dull.')}</p>`
         : html`<ul class="form__rows">
             ${incidents.map((incident, i) =>
-              incidentRow(incident, wave, {
+              incidentRow(incident, wave, zones, {
                 change: (next) => change({ incidents: incidents.with(i, next) }),
                 remove: () => change({ incidents: incidents.toSpliced(i, 1) }),
               }),
@@ -221,6 +227,7 @@ function newIncident(type: StageIncident['type'], at: number): StageIncident {
 function incidentRow(
   incident: StageIncident,
   wave: StageWave,
+  zones: Zones | undefined,
   { change, remove }: RowActions<StageIncident>,
 ): TemplateResult {
   const lasts =
@@ -243,8 +250,11 @@ function incidentRow(
           change({ ...incident, bugs }),
         );
       case 'zoneOutage':
-        return choice(t('Which zone'), incident.zone, ZONES, (zone) =>
-          change({ ...incident, zone }),
+        return choice(
+          t('Which zone'),
+          incident.zone,
+          ZONES.filter(([zone]) => zone !== 'C' || zones === 3),
+          (zone) => change({ ...incident, zone }),
         );
       case 'stall':
         return textField(t('Who'), incident.who, (who) => change({ ...incident, who }), {

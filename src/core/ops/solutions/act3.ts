@@ -88,4 +88,22 @@ export const act3: Readonly<Record<string, Solution>> = {
     ],
     tapes: ['s1 a > c d @ 10 5'],
   },
+  pager: {
+    answer:
+      'By hand, as long as it takes you to wake up, find the computer and promote the copy. So hand that job over: with a managed database the standby takes over by itself, in seconds here, and you sleep.',
+    why: [
+      'The copy was there, but nobody was linked to it. The database feeds it, the servers can reach it, and when the primary goes dark you promote it.',
+      'The provider offers its managed database, and the ledger moves into the lane. The replica stays: it shares the reads, which the standby does not do.',
+      'Failover is no longer your job, but the size still is. With three times as many transfers, the managed database grows. Its active half is in zone B since last night, so the power cuts in zone A do not touch it.',
+    ],
+    prebuilt: ['lb', 's', 'd', 'r'],
+    waves: [
+      [
+        ['link', 'd', 'r'],
+        ['link', 's', 'r'],
+      ],
+      [['evolve', 'd']],
+      [['upgrade', 'd']],
+    ],
+  },
 };

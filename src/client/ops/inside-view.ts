@@ -55,6 +55,7 @@ export function insideView(kind: ComponentKind, onClose: () => void): TemplateRe
       <dl>
         ${row(t('How it works'), inside.works)} ${row(t('If a machine dies'), inside.fails)}
         ${row(t('Still your job'), inside.yours)}
+        ${inside.details?.map(({ name, text }) => row(name, text))}
       </dl>
     </div>
     <footer>

@@ -28,7 +28,7 @@ export interface Act {
 }
 
 export const acts = (): Act[] =>
-  [...ACTS, t('Act VII: Expert cases')].map((title, i) => {
+  [...ACTS, t('Act VIII: Expert cases')].map((title, i) => {
     const levels = LEVELS.filter((level) => level.act === title);
     const firstStop = levels[0] ? LEVELS.indexOf(levels[0]) : LEVELS.length;
     return { act: i + 1, title, levels, cases: interviewsOf(i + 1), firstStop };

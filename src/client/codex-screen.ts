@@ -3,6 +3,7 @@ import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { COMPONENTS } from '../core/ops/components';
+import { earnedIn, LEVELS } from '../core/ops/levels';
 import { TRAFFIC } from '../core/ops/traffic';
 import type { ComponentKind, TrafficKind } from '../core/ops/types';
 import { insideButton, insideView } from './ops/inside-view';
@@ -11,7 +12,22 @@ import './ui/dialog';
 import { icon } from './ui/icons';
 import { LightElement } from './ui/light-element';
 import { chip } from './ui/chip';
+import { loadSave } from './ui/storage';
 import { FLOWS, FLOW_INFO, FLOW_OF } from '../core/ops/flows';
+
+/** Where the campaign lets you rent this part, and whether you have got that far. */
+function wonIn(kind: ComponentKind): TemplateResult | typeof nothing {
+  const level = earnedIn(kind);
+  if (!level) return nothing;
+  const isWon = (loadSave().stars[level.id] ?? 0) > 0;
+  const told = { number: LEVELS.indexOf(level) + 1, title: level.title };
+  return html`<p class="cloud-note" data-testid="won-in">
+    ${icon(isWon ? 'check' : 'lock', 18)}
+    <span
+      >${isWon ? t('Earned in level {number}, “{title}”.', told) : t('In the campaign, you earn it in level {number}, “{title}”.', told)}</span
+    >
+  </p>`;
+}
 
 @customElement('codex-screen')
 export class CodexScreen extends LightElement {
@@ -65,7 +81,7 @@ export class CodexScreen extends LightElement {
                       <h3>${spec.label}</h3>
                     </header>
                     <p>${spec.lesson}</p>
-                    ${cloudNote(kind)}
+                    ${cloudNote(kind)} ${wonIn(kind)}
                     <p class="quiet">
                       ${t('In the wild: {realWorld}', { realWorld: spec.realWorld })}
                     </p>

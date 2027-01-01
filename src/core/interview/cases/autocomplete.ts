@@ -243,7 +243,7 @@ export const autocomplete: Interview = {
           { kind: 'read', rate: 6 },
           { kind: 'write', rate: 2 },
         ],
-        incidents: [{ at: 18, type: 'zoneOutage', zone: 'A', duration: 10 }],
+        incidents: [{ at: 18, type: 'badDeploy', bugs: 4 }],
         bonus: 0,
       },
     ],
@@ -318,28 +318,31 @@ export const autocomplete: Interview = {
         ),
       ],
     ),
-    deepDive(
-      'split',
-      'With all languages, the tree no longer fits on one server.',
-      'How do you split it?',
-      [
-        strong(
-          'measured',
-          'By ranges of prefixes, sized from the traffic that you measured',
-          'Right. “s” may need two servers of its own, while “x”, “y” and “z” share one.',
-        ),
-        fair(
-          'letter',
-          'One server for each first letter, so that each prefix has one home',
-          'Easy to explain and badly balanced: some letters start ten times more searches than others.',
-        ),
-        weak(
-          'hash',
-          'By a hash of the whole phrase, which spreads phrases evenly over servers',
-          'Phrases that start with “lem” are now everywhere, so each letter typed has to ask every server.',
-        ),
-      ],
-    ),
+    {
+      ...deepDive(
+        'split',
+        'With all languages, the tree no longer fits on one server.',
+        'How do you split it?',
+        [
+          strong(
+            'measured',
+            'By ranges of prefixes, sized from the traffic that you measured',
+            'Right. “s” may need two servers of its own, while “x”, “y” and “z” share one.',
+          ),
+          fair(
+            'letter',
+            'One server for each first letter, so that each prefix has one home',
+            'Easy to explain and badly balanced: some letters start ten times more searches than others.',
+          ),
+          weak(
+            'hash',
+            'By a hash of the whole phrase, which spreads phrases evenly over servers',
+            'Phrases that start with “lem” are now everywhere, so each letter typed has to ask every server.',
+          ),
+        ],
+      ),
+      needs: 'shard',
+    },
   ],
   references: [
     {

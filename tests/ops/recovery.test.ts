@@ -1,3 +1,9 @@
+import { atDifficulty } from '../../src/core/ops/difficulty';
+import { LEVELS } from '../../src/core/ops/levels';
+import { budgetToKeep } from '../../src/core/ops/outcome';
+import { SECOND_CHANCE } from '../../src/core/ops/sim';
+import { play } from './playthrough';
+import { SOLUTIONS } from './solutions';
 import { describe, expect, it } from 'vitest';
 import type { OpsSim } from '../../src/core/ops/sim';
 import { TICKS_PER_SECOND } from '../../src/core/ops/types';
@@ -148,4 +154,27 @@ it('loses the requests of a part that is sold under traffic', () => {
   const stuck = [...sim.requests.values()].filter(({ stack }) => stack.includes(server));
   expect(stuck).toEqual([]);
   expect(node(sim, db).busy).toBeLessThanOrEqual(1);
+});
+
+/** Or the button would offer a fight that is lost already. */
+it.each(LEVELS.map((level) => [level.id, level] as const))(
+  'any wave of %s can be won on the second try, by whoever has our answer',
+  (id, level) => {
+    const { reports } = play(atDifficulty(level, 'normal'), SOLUTIONS[id]!);
+    reports.forEach(({ budgetLeft }, wave) => {
+      const spent = (reports[wave - 1]?.budgetLeft ?? 100) - budgetLeft;
+      expect(spent).toBeLessThan(SECOND_CHANCE * 100);
+    });
+  },
+);
+
+it('gives some of the error budget back for a second try, but never enough for a star', () => {
+  const sim = sandbox({ spawns: [{ kind: 'read', rate: 60 }] }, { errorBudget: 40, cash: 1000 });
+  chain(sim, 'server', 'db');
+  sim.errorBudget = 2;
+  run(sim);
+  expect(sim.phase).toBe('lost');
+  sim.rewind();
+  expect(sim.errorBudget).toBe(40 * SECOND_CHANCE);
+  expect(SECOND_CHANCE).toBeLessThan(budgetToKeep({ monkey: true }));
 });

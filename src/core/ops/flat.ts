@@ -1,9 +1,10 @@
 import { COMPONENTS } from './components';
+import type { Scenario } from './level';
 import { INSIDES, machinesOf } from './insides';
-import { REGION_LEFT, regionAt, spansZones } from './regions';
+import { REGION_LEFT, regionAt, serversIn, spansZones } from './regions';
 import type { OpsSim } from './sim';
-import { BOARD_COLS, BOARD_ROWS, zoneOf } from './types';
-import type { ComponentKind, Link, NodeId, OpsNode, Point, Zone } from './types';
+import { BOARD_COLS, BOARD_ROWS, zoneOf, zonesOf } from './types';
+import type { ComponentKind, Link, NodeId, OpsNode, Point, Zone, Zones } from './types';
 import { distanceToWire, wirePoints } from './wires';
 
 /**
@@ -28,48 +29,53 @@ export interface Tile extends Point {
 }
 
 /** Servers of one group that are drawn in each zone. The last one stands for those that follow. */
-const MOST = 3;
-/** Where they go first, which leaves the middle to the wires. */
-const ROW: Record<Zone, number> = { A: 3, B: 6 };
-const ZONES: readonly Zone[] = ['A', 'B'];
+const mostIn = (zones?: Zones): number => (zones === 3 ? 2 : 3);
+/** Where they go first. Between two zones, that leaves the middle to the wires. */
+const rowFor = (zone: Zone, zones?: Zones): number =>
+  (zones === 3 ? { A: 1, B: 4, C: 7 } : { A: 3, B: 6, C: 6 })[zone];
 
 type Board = Pick<OpsSim, 'nodes' | 'level' | 'regions' | 'outage' | 'topology'>;
 
-/** Is it drawn once, and runs in both zones? */
+/** Is it drawn once, and runs in every zone? */
 export function isFolded({ level, regions }: Board, node: OpsNode): boolean {
   return (
-    level.zones === true &&
+    Boolean(level.zones) &&
     node.x >= REGION_LEFT &&
-    spansZones(node.kind) &&
+    spansZones(node.kind, level) &&
     !regionAt(regions, node)
   );
 }
 
-/** Does the provider run it, and has the campaign said so already? */
-export const isRented = ({ level }: Pick<Board, 'level'>, { kind }: OpsNode): boolean =>
-  !level.cloudless && COMPONENTS[kind].managed !== undefined;
+/** Does the provider run it? */
+export const isRented = ({ kind, own }: Pick<OpsNode, 'kind' | 'own'>): boolean =>
+  !own && COMPONENTS[kind].managed !== undefined;
+
+/** Would the provider run it, if it were placed on this board? */
+export const isRentedIn = ({ own = [] }: Pick<Scenario, 'own'>, kind: ComponentKind): boolean =>
+  isRented({ kind, own: own.includes(kind) });
 
 /** Is there more to see under the hood? */
 export const hasHood = (board: Board): boolean =>
-  [...board.nodes].some((node) => isFolded(board, node) || isRented(board, node));
+  [...board.nodes].some((node) => isFolded(board, node) || isRented(node));
 
 export function unfold(board: Board): Tile[] {
+  const { zones } = board.level;
   const nodes = [...board.nodes];
   const folded = nodes.filter((node) => isFolded(board, node)).sort((a, b) => a.x - b.x);
   const tiles = nodes
-    .filter((node) => !folded.includes(node) && !isRented(board, node))
+    .filter((node) => !folded.includes(node) && !isRented(node))
     .map((node): Tile => {
       const { name, kind, x, y, downTicks } = node;
-      return { node, name, look: kind, x, y, zone: zoneOf(y), count: 1, downTicks };
+      return { node, name, look: kind, x, y, zone: zoneOf(y, zones), count: 1, downTicks };
     });
-  const rented = nodes.filter((node) => !folded.includes(node) && isRented(board, node));
+  const rented = nodes.filter((node) => !folded.includes(node) && isRented(node));
   const taken = new Set([...tiles, ...rented].map(cellOf));
-  for (let row = 0; row < MOST; row++) {
+  for (let row = 0; row < mostIn(zones); row++) {
     for (const node of folded) {
       // A square is kept for each server that may still come, so that nothing jumps when one does.
-      if (row >= mostPerZone(node)) continue;
-      for (const zone of ZONES) {
-        const spot = freeSpot(node.x, zone, taken);
+      if (row >= mostPerZone(node, zones)) continue;
+      for (const zone of homesOf(node, zones)) {
+        const spot = freeSpot(node.x, zone, taken, zones);
         if (!spot) continue;
         taken.add(cellOf(spot));
         const count = countAt(board, node, zone, row);
@@ -100,7 +106,7 @@ function together(board: Board, node: OpsNode, taken: ReadonlySet<string>): Tile
       name: `${node.name}.${i + 1}`,
       look,
       ...at,
-      zone: zoneOf(at.y),
+      zone: zoneOf(at.y, board.level.zones),
       // Without room for all of them, the last one stands for those that are missing.
       count: i === cells.length - 1 ? machines.length - i : 1,
       downTicks: half === 'standby' ? 0 : node.downTicks,
@@ -157,37 +163,38 @@ function roomAround(
 
 const cellOf = ({ x, y }: Point): string => `${x},${y}`;
 
-const mostPerZone = ({ kind, level }: OpsNode): number =>
-  Math.ceil((COMPONENTS[kind].instances?.[level - 1] ?? 1) / 2);
+/** The zones that a part has machines in. Two are enough for a pair. */
+const homesOf = ({ kind }: OpsNode, zones?: Zones): Zone[] =>
+  COMPONENTS[kind].failover ? ['A', 'B'] : zonesOf(zones);
+
+const mostPerZone = ({ kind, level }: OpsNode, zones?: Zones): number =>
+  Math.ceil((COMPONENTS[kind].instances?.[level - 1] ?? 1) / zonesOf(zones).length);
 
 /** How many machines this tile stands for. */
-function countAt({ outage }: Board, node: OpsNode, zone: Zone, row: number): number {
+function countAt({ level, outage }: Board, node: OpsNode, zone: Zone, row: number): number {
   if (!COMPONENTS[node.kind].instances) return row === 0 ? 1 : 0;
-  // Those that a power cut leaves are all in the other zone. One in the dark says what happened.
+  // Those that a power cut leaves are all in the other zones. One in the dark says what happened.
   if (outage?.zone === zone) return row === 0 ? 1 : 0;
-  const first = zoneOf(node.y) === zone;
-  const here = outage
-    ? node.instances
-    : first
-      ? Math.ceil(node.instances / 2)
-      : Math.floor(node.instances / 2);
-  if (row < MOST - 1) return here > row ? 1 : 0;
+  const lit = zonesOf(level.zones).filter((one) => one !== outage?.zone);
+  const here = serversIn(node, zone, lit, level.zones);
+  if (row < mostIn(level.zones) - 1) return here > row ? 1 : 0;
   return Math.max(0, here - row);
 }
 
 function machine(
-  { outage }: Board,
+  { level, outage }: Board,
   node: OpsNode,
   zone: Zone,
   row: number,
 ): Omit<Tile, 'x' | 'y' | 'count'> {
   const { instances, failover } = COMPONENTS[node.kind];
   const isDark = outage?.zone === zone;
+  const homes = homesOf(node, level.zones);
   const half = failover ? (node.activeZone === zone ? 'active' : 'standby') : undefined;
   return {
     node,
-    name: `${node.name}.${row * 2 + (zone === 'A' ? 1 : 2)}`,
-    look: instances ? 'server' : failover ? 'db' : node.kind,
+    name: `${node.name}.${row * homes.length + homes.indexOf(zone) + 1}`,
+    look: machinesOf(node.kind)[0]?.look ?? (instances ? 'server' : node.kind),
     zone,
     // Only the half that works is busy starting.
     downTicks: isDark ? outage.ticks : half === 'standby' ? 0 : node.downTicks,
@@ -196,14 +203,23 @@ function machine(
 }
 
 /** The nearest free square of this zone. The same column first: boards are read from left to right. */
-function freeSpot(x: number, zone: Zone, taken: ReadonlySet<string>): Point | undefined {
-  const cost = (at: Point) => Math.abs(at.y - ROW[zone]) + 2.5 * Math.abs(at.x - x);
-  return Array.from({ length: BOARD_COLS * BOARD_ROWS }, (_, i) => ({
-    x: i % BOARD_COLS,
-    y: Math.floor(i / BOARD_COLS),
-  }))
-    .filter((at) => at.x >= REGION_LEFT && zoneOf(at.y) === zone && !taken.has(cellOf(at)))
-    .sort((a, b) => cost(a) - cost(b))[0];
+function freeSpot(
+  x: number,
+  zone: Zone,
+  taken: ReadonlySet<string>,
+  zones?: Zones,
+): Point | undefined {
+  const cost = (at: Point) => Math.abs(at.y - rowFor(zone, zones)) + 2.5 * Math.abs(at.x - x);
+  return (
+    Array.from({ length: BOARD_COLS * BOARD_ROWS }, (_, i) => ({
+      x: i % BOARD_COLS,
+      y: Math.floor(i / BOARD_COLS),
+    }))
+      .filter((at) => at.x >= REGION_LEFT && zoneOf(at.y, zones) === zone && !taken.has(cellOf(at)))
+      // The name of the region is written in its first corner.
+      .filter((at) => at.x > REGION_LEFT + 1 || at.y > 0)
+      .sort((a, b) => cost(a) - cost(b))[0]
+  );
 }
 
 /** Does it take requests now? */
@@ -223,7 +239,7 @@ export interface FlatWire {
   link: Link;
 }
 
-/** Each machine may call each machine of the next part, in either zone. A standby gets no calls. */
+/** Each machine may call each machine of the next part, in any zone. A standby gets no calls. */
 export function wiresBetween(tiles: readonly Tile[], links: Iterable<Link>): FlatWire[] {
   const byNode = Map.groupBy(tiles, ({ node }) => node.id);
   const open = (id: NodeId) => (byNode.get(id) ?? []).filter(({ half }) => half !== 'standby');

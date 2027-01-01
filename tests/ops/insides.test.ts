@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { linesOf } from '../../src/client/ops/inside-view';
 import { COMPONENTS } from '../../src/core/ops/components';
-import { copiesBetween, hasHood, isFolded, unfold, wiresBetween } from '../../src/core/ops/flat';
+import {
+  copiesBetween,
+  hasHood,
+  isFolded,
+  isRented,
+  unfold,
+  wiresBetween,
+} from '../../src/core/ops/flat';
 import { INSIDES, machinesOf } from '../../src/core/ops/insides';
 import type { Inside } from '../../src/core/ops/insides';
 import type { Scenario } from '../../src/core/ops/level';
@@ -17,8 +24,8 @@ import { BOARD_COLS, BOARD_ROWS } from '../../src/core/ops/types';
 import type { ComponentKind } from '../../src/core/ops/types';
 import { readFileSync } from 'node:fs';
 
-/** Not sold as they are: a database that you run, your own way of splitting it, a use of a cache. */
-const YOUR_OWN: ComponentKind[] = ['db', 'shard', 'feeds'];
+/** Not sold as they are: a part that has a rented version, your own way of splitting data, a use of a cache. */
+const YOUR_OWN: ComponentKind[] = ['db', 'cache', 'worker', 'shard', 'feeds'];
 
 it('shows the inside of all that a provider sells', () => {
   const sold = PARTS.filter((kind) => !YOUR_OWN.includes(kind));
@@ -96,9 +103,9 @@ describe.each(BOARDS)('under the hood of %s', (_, boardOf) => {
   const tiles = unfold(sim);
 
   it('is offered if the provider runs something', () => {
-    const rented = [...sim.nodes].some(({ kind }) => COMPONENTS[kind].managed);
-    if (!sim.level.cloudless) expect(hasHood(sim)).toBe(rented || sim.level.zones === true);
-    else expect(hasHood(sim)).toBe(false);
+    const rented = [...sim.nodes].some(isRented);
+    const spread = sim.level.zones === true && [...sim.nodes].some(({ kind }) => kind === 'asg');
+    expect(hasHood(sim)).toBe(rented || spread);
   });
 
   it('gives every machine a square of its own, on the board and in its region', () => {
@@ -128,7 +135,7 @@ describe.each(BOARDS)('under the hood of %s', (_, boardOf) => {
 
 describe('a board without zones', () => {
   const build = (level: Partial<Scenario> = {}) =>
-    new OpsSim({ ...levelById('script-kiddies')!, cash: Infinity, ...level }, 1);
+    new OpsSim({ ...levelById('script-kiddies')!, cash: Infinity, own: [], ...level }, 1);
   const of = (sim: OpsSim, kind: ComponentKind) =>
     unfold(sim).filter(({ node }) => node.kind === kind);
 
@@ -150,7 +157,6 @@ describe('a board without zones', () => {
     const waf = [...sim.nodes].find(({ kind }) => kind === 'waf')!;
     expect(sim.sell(waf.id).ok).toBe(true);
     expect(hasHood(sim)).toBe(false);
-    expect(hasHood(build({ cloudless: true }))).toBe(false);
   });
 
   it('draws one standby, which gets the changes and no calls', () => {

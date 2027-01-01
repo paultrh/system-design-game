@@ -49,14 +49,13 @@ export const act1: readonly Level[] = [
       explanation:
         'Anything the browser runs can be tampered with. The server is the first place you control, so authentication, validation and business rules live there.',
     },
-    cloudless: true,
     introduces: ['server', 'db'],
     unlocked: ['server', 'db'],
     cash: 300,
     errorBudget: 30,
     hints: [
       {
-        text: 'Pick the App server below, then a square near the Internet.',
+        text: 'This is a server: a machine that runs your code. Pick it, then a square near the Internet.',
         goal: { type: 'has', kind: 'server', count: 1 },
       },
       {
@@ -64,7 +63,7 @@ export const act1: readonly Level[] = [
         goal: { type: 'linked', from: 'internet', to: 'server' },
       },
       {
-        text: 'Readers will log in and comment. Place a Database next to the server.',
+        text: 'This is a database: it remembers accounts and comments. Place it next to the server.',
         goal: { type: 'has', kind: 'db', count: 1 },
       },
       {
@@ -72,8 +71,17 @@ export const act1: readonly Level[] = [
         goal: { type: 'linked', from: 'server', to: 'db' },
       },
       {
-        text: 'You are wired up. Press “Go live” to open the gates.',
+        text: 'You are wired up. Press the yellow button to open the gates.',
         goal: { type: 'waveStarted' },
+      },
+      {
+        text: 'Three times the readers are coming, and your server is too small. Select it, then press “Upgrade”.',
+        goal: {
+          type: 'upgraded',
+          kind: 'server',
+          press: 'Now make it bigger. It will take more readers at once.',
+        },
+        beforeWave: 3,
       },
     ],
     waves: [
@@ -97,13 +105,12 @@ export const act1: readonly Level[] = [
       },
       {
         name: 'A popular post',
-        forecast:
-          'More than twice the traffic. One small server will turn people away: try an upgrade.',
+        forecast: 'Three times the traffic. A small server cannot take it: upgrade yours.',
         duration: 30,
         spawns: [
-          { kind: 'page', rate: 7, shape: 'ramp' },
-          { kind: 'read', rate: 6, shape: 'ramp' },
-          { kind: 'write', rate: 1.5 },
+          { kind: 'page', rate: 9, shape: 'ramp' },
+          { kind: 'read', rate: 8, shape: 'ramp' },
+          { kind: 'write', rate: 2 },
         ],
         bonus: 0,
       },
@@ -121,7 +128,7 @@ export const act1: readonly Level[] = [
     lesson:
       'Scaling up means a bigger machine: simple, but costly and capped. Scaling out means more machines, and that needs something to share the work. A load balancer takes the single address, then hands each request to the least busy server. If one dies, it stops sending traffic there.',
     roles: {
-      lb: 'The one address of your blog from now on. It gives each visitor to the least busy server.',
+      lb: 'A machine with one job: it stands in front of your servers, and passes each visitor to the least busy one. Visitors only know its address.',
       server:
         'Runs your blog. All servers run the same code, so any of them can answer any visitor.',
       db: 'One for all servers. Whichever server answers, the comments are the same.',
@@ -136,7 +143,7 @@ export const act1: readonly Level[] = [
     debrief: [
       'Scaling out only works because your servers are stateless: any of them can answer any request. Sessions kept in a server’s memory would break that.',
       'The load balancer’s health checks saved you when a server died. One server is a single point of failure; two are a system.',
-      'And if the load balancer dies? An interviewer will ask. In reality it is several machines behind one address, and cloud providers run them for you. The game assumes the same.',
+      'And if the load balancer dies? An interviewer will ask. Two of them share one address, and one takes over from the other. From the next level on your provider does that for you, so one box on the board stands for the pair.',
       'All those servers still share one database. That is your next bottleneck.',
     ],
     estimate: {
@@ -158,8 +165,8 @@ export const act1: readonly Level[] = [
       explanation:
         '240% of work over two machines is 120% each. Redundancy only counts if the survivors can carry the load, so teams plan for N+1 capacity.',
     },
-    cloudless: true,
     introduces: ['lb'],
+    earns: 'lb',
     unlocked: ['server', 'db', 'lb'],
     given: ['db'],
     cash: 260,
@@ -173,7 +180,7 @@ export const act1: readonly Level[] = [
     },
     hints: [
       {
-        text: 'Place a Load balancer between the Internet and your server.',
+        text: 'This is a load balancer. It answers no visitor itself: it shares them between your servers. Place it between the Internet and your server.',
         goal: { type: 'has', kind: 'lb', count: 1 },
       },
       {
@@ -218,7 +225,7 @@ export const act1: readonly Level[] = [
       },
       {
         name: 'Hardware fails',
-        forecast: 'Same crowd, but a server will die halfway through. Keep some headroom.',
+        forecast: 'Same crowd, but a server will die, and later another one. Keep some headroom.',
         duration: 32,
         spawns: [
           { kind: 'page', rate: 14 },
@@ -279,7 +286,6 @@ export const act1: readonly Level[] = [
       explanation:
         'Misses went from 10% to 20% of all reads. The database only sees misses, so its load doubled. Small drops in hit rate hurt a lot.',
     },
-    cloudless: true,
     introduces: ['cache'],
     unlocked: ['server', 'db', 'lb', 'cache'],
     given: ['db', 'lb'],
@@ -300,7 +306,7 @@ export const act1: readonly Level[] = [
     },
     hints: [
       {
-        text: 'Place a Cache between the servers and the database.',
+        text: 'This is a cache: it keeps popular answers in memory. Place it between the servers and the database.',
         goal: { type: 'has', kind: 'cache', count: 1 },
       },
       {

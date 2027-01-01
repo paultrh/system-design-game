@@ -6,10 +6,14 @@ import type { Level } from '../../core/ops/level';
 import { ACTS, LEVELS } from '../../core/ops/levels';
 import { DIFFICULTIES } from '../../core/ops/types';
 import type { ComponentKind } from '../../core/ops/types';
+import { cloudMark, lockedCloud } from '../ui/cloud';
 import { icon } from '../ui/icons';
 import type { Save } from '../ui/storage';
 import { blueprint } from './blueprint';
-import { spoken, starRow } from './map';
+import { GRADES, targetsOf } from '../../core/ops/reward';
+import { gradeBadge } from '../ops/reward-card';
+import { money } from '../ui/format';
+import { gradeIn, spoken, starRow } from './map';
 import type { LevelState } from './progress';
 
 /** The chosen level: what it is about, what it adds, how it went. */
@@ -36,10 +40,19 @@ export function levelPanel(level: Level, state: LevelState, save: Save): Templat
       <ul class="tags" aria-label=${t('New in this level')}>
         ${novelties(level).map((name) => html`<li>${name}</li>`)}
       </ul>
+      ${
+        level.earns
+          ? html`<span class="panel__prize" data-testid="panel-prize">
+              ${state === 'done' ? cloudMark() : lockedCloud()}
+              ${t(state === 'done' ? 'Earned: {part}' : 'To earn: {part}', { part: COMPONENTS[level.earns].label })}
+            </span>`
+          : nothing
+      }
       ${difficulty(ACTS.indexOf(level.act) + 1)}
       <span>${t('{waves} waves', { waves: level.waves.length })}</span>
       ${state === 'done' ? html`<span>${spoken(state, stars, medal)}</span>` : nothing}
     </div>
+    ${state === 'done' ? bargain(level, save) : nothing}
     ${
       state === 'locked'
         ? html`<p class="panel__locked">
@@ -58,6 +71,22 @@ export function levelPanel(level: Level, state: LevelState, save: Save): Templat
           </a>`
     }
   `;
+}
+
+/** The best price so far, and the one to beat. */
+function bargain({ id }: Level, save: Save): TemplateResult | typeof nothing {
+  const targets = targetsOf(id, save.difficulty);
+  if (!targets) return nothing;
+  const best = save.costs[id];
+  const grade = gradeIn(save, id);
+  const isBest = best !== undefined && grade === GRADES.at(-1);
+  return html`<p class="panel__price" data-testid="panel-price">
+    ${best === undefined ? nothing : gradeBadge(grade)}
+    <span
+      >${best === undefined ? t('No grade yet.') : t('Your record: {money}', { money: money(best) })}
+      ${isBest ? nothing : t('S takes {money} or less.', { money: money(targets.S) })}</span
+    >
+  </p>`;
 }
 
 /** The parts that a level adds to the toolbox, and what is special about its board. */

@@ -1,10 +1,10 @@
 import { fail, OK } from '../shared/result';
 import type { Result } from '../shared/result';
 import { t } from '../shared/i18n';
-import { COMPONENTS } from './components';
+import { COMPONENTS, isZonal } from './components';
 import type { Region, Scenario } from './level';
-import { BOARD_COLS, BOARD_ROWS, TICKS_PER_SECOND, zoneOf } from './types';
-import type { ComponentKind, OpsNode } from './types';
+import { BOARD_COLS, BOARD_ROWS, rowsOf, TICKS_PER_SECOND, zoneOf, zonesOf } from './types';
+import type { ComponentKind, OpsNode, Zone, Zones } from './types';
 
 /**
  * Geography. A board may hold areas that stand for other parts of the world,
@@ -35,14 +35,25 @@ export const REGION_LEFT = 4;
 /** What may stand between the users and your region. */
 const AT_THE_EDGE: readonly ComponentKind[] = ['cdn', 'limiter', 'waf'];
 
-/** The rows between zone A and zone B. What runs in both of them stands here. */
+/** The rows in the middle, above the last zone. What runs in all of them stands here. */
 export const LANE = { top: 4, bottom: 5 } as const;
+
+/** Where to draw each zone: next to the lane, which takes its rows from one or two of them. */
+export const zonesBesideLane = (zones?: Zones): { zone: Zone; from: number; to: number }[] =>
+  zonesOf(zones).map((zone) => {
+    const { from, to } = rowsOf(zone, zones);
+    return from >= LANE.top
+      ? { zone, from: Math.max(from, LANE.bottom + 1), to }
+      : { zone, from, to: Math.min(to, LANE.top) };
+  });
 
 const inLane = ({ y }: Cell): boolean => y >= LANE.top && y <= LANE.bottom;
 
 /** Is it spread over the zones of a region? A CDN is in every city, and monitoring looks from outside. */
-export function spansZones(kind: ComponentKind): boolean {
-  return !COMPONENTS[kind].zonal && !['internet', 'cdn', 'monitor'].includes(kind);
+export function spansZones(kind: ComponentKind, { own = [] }: Pick<Scenario, 'own'> = {}): boolean {
+  return (
+    !isZonal({ kind, own: own.includes(kind) }) && !['internet', 'cdn', 'monitor'].includes(kind)
+  );
 }
 
 /**
@@ -50,7 +61,7 @@ export function spansZones(kind: ComponentKind): boolean {
  * place tells the rest: a machine is in one zone, and what runs in both has the lane between them.
  */
 export function canStand(
-  { zones, regions = [] }: Pick<Scenario, 'zones' | 'regions'>,
+  { zones, regions = [], own }: Pick<Scenario, 'zones' | 'regions' | 'own'>,
   kind: ComponentKind,
   at: Cell,
 ): Result {
@@ -59,7 +70,13 @@ export function canStand(
     return AT_THE_EDGE.includes(kind)
       ? OK
       : fail(t('This runs in a data center: place it inside your region.'));
-  if (kind === 'cdn' || spansZones(kind) === inLane(at)) return OK;
+  if (kind === 'cdn' || spansZones(kind, { own }) === inLane(at)) return OK;
+  if (zones === 3)
+    return fail(
+      inLane(at)
+        ? t('This runs on one machine: place it in zone A, B or C.')
+        : t('This runs in all three zones: place it in the green lane.'),
+    );
   return fail(
     inLane(at)
       ? t('This runs on one machine: place it in zone A or zone B.')
@@ -69,7 +86,7 @@ export function canStand(
 
 /** The nearest free square where it may stand. A machine stays in its zone. */
 export function nearestSpot(
-  scenario: Pick<Scenario, 'zones' | 'regions'>,
+  scenario: Pick<Scenario, 'zones' | 'regions' | 'own'>,
   kind: ComponentKind,
   from: Cell,
   isFree: (at: Cell) => boolean,
@@ -80,14 +97,30 @@ export function nearestSpot(
   }));
   return cells
     .filter((at) => at.x >= REGION_LEFT && canStand(scenario, kind, at).ok && isFree(at))
-    .filter((at) => spansZones(kind) || zoneOf(at.y) === zoneOf(from.y))
+    .filter(
+      (at) =>
+        spansZones(kind, scenario) ||
+        zoneOf(at.y, scenario.zones) === zoneOf(from.y, scenario.zones),
+    )
     .sort((a, b) => pathLength(from, a) - pathLength(from, b))[0];
 }
 
 /** Does this go on when one zone goes dark? A group with a single server has it in one of them. */
-export function inBothZones({ kind, x, instances }: OpsNode): boolean {
-  if (x < REGION_LEFT || !spansZones(kind)) return false;
+export function inEveryZone({ kind, x, instances, own }: OpsNode): boolean {
+  if (x < REGION_LEFT || own || !spansZones(kind)) return false;
   return !COMPONENTS[kind].instances || instances > 1;
+}
+
+/** The servers of a group are dealt out like cards, and the zone that it is drawn in gets the first. */
+export function serversIn(
+  { y, instances }: OpsNode,
+  zone: Zone,
+  open: readonly Zone[],
+  zones?: Zones,
+): number {
+  const home = Math.max(0, open.indexOf(zoneOf(y, zones)));
+  const turn = (open.indexOf(zone) - home + open.length) % open.length;
+  return Math.ceil((instances - turn) / open.length);
 }
 
 /** Where the users of a region come in. */
@@ -152,8 +185,11 @@ export function pathLength(a: Cell, b: Cell): number {
   return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy);
 }
 
+/** Parts that touch gain nothing over parts with a square between them, or the best board would be a heap. */
+const SHORTEST = 2;
+
 export function wireLength(regions: readonly Region[], a: Cell, b: Cell): number {
-  return pathLength(a, b) + pingBetween(regions, a, b) / MS_PER_CELL;
+  return Math.max(SHORTEST, pathLength(a, b)) + pingBetween(regions, a, b) / MS_PER_CELL;
 }
 
 /** Ticks that a message takes to go to the other end of a wire and back. */

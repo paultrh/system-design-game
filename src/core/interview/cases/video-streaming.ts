@@ -5,9 +5,9 @@ export const videoStreaming: Interview = {
   id: 'video-streaming',
   title: 'Design a video platform',
   company: 'As asked about YouTube and Netflix',
-  act: 6,
+  act: 5,
   concepts: ['Transcoding pipelines', 'Adaptive bitrate', 'Edge delivery', 'Cost of bandwidth'],
-  practice: ['upload-complete', 'pretty-pictures', 'prime-time'],
+  practice: ['upload-complete', 'pretty-pictures'],
   prompt:
     'Creators upload videos, and people around the world watch them, on phones, TVs and slow hotel Wi-Fi. Design the platform.',
   picks: 4,

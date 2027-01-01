@@ -1,5 +1,6 @@
 import type { Rng } from '../shared/rng';
-import type { Region, Spawn, Wave } from './level';
+import type { Region, Scenario, Spawn, Wave } from './level';
+import { TRAFFIC } from './traffic';
 import { TICKS_PER_SECOND } from './types';
 
 /** Decides who comes, when, and from where. */
@@ -53,4 +54,31 @@ export function spawnRate(spawn: Spawn, wave: Wave, seconds: number): number {
     case 'flat':
       return spawn.rate;
   }
+}
+
+/** The most that these bring together in one second, to one decimal. */
+/** What a level asks for at its busiest, all honest traffic together. */
+export const busiest = ({ waves }: Pick<Scenario, 'waves'>): number =>
+  Math.max(
+    ...waves.map((wave) =>
+      peakRate(
+        wave.spawns.filter(({ kind }) => !TRAFFIC[kind].threat),
+        wave,
+      ),
+    ),
+  );
+
+export function peakRate(spawns: readonly Spawn[], wave: Wave): number {
+  let peak = 0;
+  // Just before the end of each second, where a ramp is at its highest.
+  for (let second = 0; second < wave.duration; second += 0.5) {
+    const now = second + 0.499;
+    peak = Math.max(
+      peak,
+      spawns.reduce((sum, spawn) => sum + spawnRate(spawn, wave, now), 0),
+    );
+  }
+  // A ramp never quite gets there, so the figure that the level was written with is the honest one.
+  const written = spawns.map(({ rate }) => rate).find((rate) => Math.abs(rate - peak) < rate / 40);
+  return written ?? Math.round(peak * 10) / 10;
 }

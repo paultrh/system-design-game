@@ -10,6 +10,9 @@ const ORDER: readonly ComponentKind[] = [
   'cache',
   'feeds',
   'warehouse',
+  'document',
+  'graph',
+  'timeseries',
   'gateway',
   'server',
   'asg',
@@ -27,6 +30,7 @@ function worthBuying(sim: OpsSim, price: number): boolean {
 export function buySpares(sim: OpsSim): void {
   // The monkey sleeps in the first wave.
   if (sim.waveIndex === 0) return;
+  shareStores(sim);
   for (const wanted of [2, 3, 4]) {
     for (const kind of ORDER) {
       for (const node of [...sim.nodes].filter((n) => n.kind === kind)) {
@@ -37,6 +41,14 @@ export function buySpares(sim: OpsSim): void {
       }
     }
   }
+}
+
+/** A second group that the solution does not know of also needs each new store. */
+function shareStores(sim: OpsSim): void {
+  const groups = [...sim.nodes].filter(({ kind }) => kind === 'asg');
+  for (const group of groups)
+    for (const { id } of groups.flatMap((other) => sim.topology.targets(other.id)))
+      sim.link(group.id, id);
 }
 
 const callersOf = (sim: OpsSim, node: OpsNode): OpsNode[] =>
@@ -59,6 +71,8 @@ function improve(sim: OpsSim, node: OpsNode): void {
 function addTwin(sim: OpsSim, node: OpsNode, spare: ComponentKind): void {
   if (!worthBuying(sim, COMPONENTS[spare].price)) return;
   const callers = callersOf(sim, node).filter((n) => !(node.kind === 'db' && n.kind === 'shard'));
+  // Whoever sends to one part only would leave the first one for the spare.
+  if (callers.some(({ kind }) => COMPONENTS[kind].maxOut === 1)) return;
   const targets = sim.topology.targets(node.id);
   const cell = freeCell(sim, node, spare);
   if (!cell) return;

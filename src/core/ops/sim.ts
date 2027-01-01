@@ -4,6 +4,9 @@ import type { Result } from '../shared/result';
 import { Rng } from '../shared/rng';
 import { Arrivals } from './arrivals';
 import { Bugs } from './bugs';
+import type { Insight } from './advisor';
+import { costliest } from './post-mortem';
+import { offeredParts } from './offer';
 import {
   SCALING,
   SATURATED,
@@ -35,7 +38,7 @@ import { Diary, HOT_KEY } from './diary';
 import type { Fall } from './diary';
 import { FLOW_OF } from './flows';
 import { Incidents } from './incidents';
-import { newNode, rest } from './node';
+import { newNode, pairStartsIn, rest } from './node';
 import { noTotals, starsOf } from './outcome';
 import type { Stars, Totals } from './outcome';
 import { Topology, checkLinkKinds } from './routing';
@@ -101,6 +104,9 @@ export interface DeadEnd {
   op: Op;
   key: number;
 }
+
+/** Part of the error budget that a second try starts with at least. Less than a star takes, so it wins no medals. */
+export const SECOND_CHANCE = 0.35;
 
 /**
  * One campaign run. Pure and deterministic: given the same level, seed and
@@ -176,11 +182,12 @@ export class OpsSim {
       zoneOf: (node) => this.zoneOf(node),
       isReachable: (node) => this.isReachable(node),
       takeDown: (node, ticks) => this.takeDown(node, 'accident', ticks),
-      loseInstances: (group) => this.loseInstances(group),
+      loseInstances: (group, oneIn) => this.loseInstances(group, oneIn),
       deployBugs: (count) => this.bugs.deploy(count),
     });
     this.cash = level.cash;
     this.topology.byHand = level.byHand === true;
+    this.topology.zones = level.zones;
     this.errorBudget = level.errorBudget;
     this.sources = level.regions
       ? level.regions.map((region) => this.addSource(entryOf(region), region.name))
@@ -191,6 +198,8 @@ export class OpsSim {
       if (COMPONENTS[n.kind].instances) {
         this.setScaling(node.id, n.minimum ?? 1, n.scaleAt ?? SCALING.usual);
       }
+      node.ceiling = n.ceiling ?? node.ceiling;
+      node.safe = n.safe ?? node.safe;
       return node.id;
     });
     // What the board starts with is a gift.
@@ -220,12 +229,16 @@ export class OpsSim {
 
   /** The zones are buildings at home, so another region never shares their fate. */
   zoneOf(node: OpsNode): Zone | null {
-    return regionAt(this.regions, node) ? null : zoneOf(node.y);
+    return regionAt(this.regions, node) ? null : zoneOf(node.y, this.level.zones);
   }
 
   /** Can users reach this component, from anywhere? */
   isReachable(node: OpsNode): boolean {
-    return this.sources.some((source) => this.topology.reaches(source.id, node.id));
+    const twin = this.topology.twinOf(node);
+    return this.sources.some(
+      ({ id }) =>
+        this.topology.reaches(id, node.id) || (twin && this.topology.reaches(id, twin.id)),
+    );
   }
 
   get nodes(): IterableIterator<OpsNode> {
@@ -341,6 +354,7 @@ export class OpsSim {
     const target = this.topology.nodes.get(to);
     if (!source || !target || from === to) return fail(t('Pick two different components.'));
     if (this.topology.hasLink(from, to)) return fail(t('Already connected.'));
+    if (source.kind === target.kind) return this.canPair(source, target);
     const kinds = checkLinkKinds(source.kind, target.kind);
     if (!kinds.ok) return kinds;
     if (this.topology.reaches(to, from))
@@ -370,6 +384,32 @@ export class OpsSim {
     return OK;
   }
 
+  /** Two of your own machines, side by side. The provider has done this for its parts already. */
+  private canPair(a: OpsNode, b: OpsNode): Result {
+    const { managed } = COMPONENTS[a.kind];
+    if (!a.own || a.kind === 'cdn' || a.kind === 'asg') {
+      return fail(
+        managed && !a.own
+          ? t('Your provider runs several machines behind this already.')
+          : t(
+              'Two of these do not talk to each other. For a spare, give it the same links as the first.',
+            ),
+      );
+    }
+    const paired = [a, b].find((node) => this.topology.twinOf(node));
+    if (paired) {
+      return fail(
+        this.topology.twinOf(a) === b
+          ? t('Already connected.')
+          : t(
+              '{name} has a twin already. Here a part has one twin at most, while real systems often keep three copies.',
+              { name: paired.name },
+            ),
+      );
+    }
+    return OK;
+  }
+
   /** Is another database already used directly, without a router deciding who owns what? */
   private hasOtherPrimary(db: OpsNode): boolean {
     return [...this.topology.links.values()].some((link) => {
@@ -384,9 +424,11 @@ export class OpsSim {
     const allowed = this.canLink(from, to);
     if (!allowed.ok) return allowed;
     const source = this.topology.nodes.get(from)!;
-    if (COMPONENTS[source.kind].maxOut === 1) {
+    const isPair = source.kind === this.topology.nodes.get(to)!.kind;
+    if (COMPONENTS[source.kind].maxOut === 1 && !isPair) {
       for (const link of [...this.topology.links.values()]) {
-        if (link.from === from) this.topology.links.delete(link.id);
+        const next = this.topology.nodes.get(link.to);
+        if (link.from === from && next?.kind !== source.kind) this.topology.links.delete(link.id);
       }
     }
     const id = this.nextId++;
@@ -415,6 +457,40 @@ export class OpsSim {
     return OK;
   }
 
+  /** Can it have a second one beside it? Only what runs code: two databases would each hold half the truth. */
+  canTwin({ kind }: OpsNode): boolean {
+    return COMPONENTS[kind].role === 'compute' && offeredParts(this).includes(kind);
+  }
+
+  /** Another one as new, with the same links, in the nearest free square. */
+  twin(id: NodeId): Result & { id?: NodeId } {
+    const model = this.topology.nodes.get(id);
+    if (!model || !this.canTwin(model)) return fail(t('This cannot have a twin.'));
+    const spot = nearestSpot(
+      this.level,
+      model.kind,
+      model,
+      // Not in the next square if there is a choice: names and wires need room.
+      ({ x, y }) =>
+        [...this.nodes].every(
+          (other) => Math.max(Math.abs(other.x - x), Math.abs(other.y - y)) > 1,
+        ),
+    );
+    const near =
+      spot ?? nearestSpot(this.level, model.kind, model, ({ x, y }) => !this.nodeAt(x, y));
+    if (!near) return fail(t('There is no room left for it.'));
+    const links = [...this.topology.links.values()];
+    const placed = this.place(model.kind, near.x, near.y);
+    if (!placed.ok || placed.id === undefined) return placed;
+    for (const { from, to } of links) {
+      if (from === id) this.link(placed.id, to);
+      // A part with a single way on keeps the one it has.
+      else if (to === id && COMPONENTS[this.topology.nodes.get(from)!.kind].maxOut > 1)
+        this.link(from, placed.id);
+    }
+    return placed;
+  }
+
   /** Replaces a component by a better one, with the same links, and in the same place if it may stand there. */
   evolve(id: NodeId): Result {
     const node = this.topology.nodes.get(id);
@@ -422,14 +498,14 @@ export class OpsSim {
     if (!evolution) return fail(t('This cannot evolve.'));
     const { into, cost } = evolution;
     if (this.cash < cost) return fail(t('Evolving costs ${cost}.', { cost }));
-    // A group runs in both zones, so it leaves the zone of the server that it replaces.
+    // A group runs in every zone, so it leaves the zone of the server that it replaces.
     const stays = canStand(this.level, into, node).ok;
     const spot = stays
       ? node
       : nearestSpot(this.level, into, node, ({ x, y }) => !this.nodeAt(x, y));
     if (!spot) return fail(t('There is no room left between the zones.'));
     this.spend(cost);
-    node.activeZone = zoneOf(node.y);
+    node.activeZone = pairStartsIn(node.y, this.level.zones);
     node.x = spot.x;
     node.y = spot.y;
     const { instances, slots } = COMPONENTS[into];
@@ -439,6 +515,7 @@ export class OpsSim {
       node.minimum = node.instances;
     }
     node.kind = into;
+    node.own = this.level.own?.includes(into) === true;
     node.name = this.newName(into);
     return OK;
   }
@@ -526,6 +603,16 @@ export class OpsSim {
     return OK;
   }
 
+  /** The parts that the monkey unplugged in this wave. */
+  get struck(): readonly string[] {
+    return this.incidents.struck;
+  }
+
+  /** The error budget to play the lost wave again with. Too little of it, and not even the right design could win. */
+  get secondChance(): number {
+    return Math.max(this.saved?.errorBudget ?? 0, this.level.errorBudget * SECOND_CHANCE);
+  }
+
   /** After a defeat: back to the moment before this wave, with the same board and money. */
   rewind(): Result {
     if (this.phase !== 'lost' || !this.saved) return fail(t('Nothing to go back to.'));
@@ -535,7 +622,9 @@ export class OpsSim {
     this.incidents.endWave();
     this.waveTick = 0;
     this.events = [];
+    const { secondChance } = this;
     this.restore(this.saved);
+    this.errorBudget = secondChance;
     this.phase = 'build';
     return OK;
   }
@@ -639,16 +728,17 @@ export class OpsSim {
     }
   }
 
-  private loseInstances(group: OpsNode): void {
+  /** One server in so many is gone, with all that it was doing. */
+  private loseInstances(group: OpsNode, oneIn: number): void {
     if (group.instances === 1) {
       this.takeDown(group, 'accident', SCALE_UP_TICKS);
       return;
     }
     const held = this.requestsAt(group);
     held.forEach((request, i) => {
-      if (i % 2 === 0) this.failRequest(request, 'crash');
+      if (i % oneIn === 0) this.failRequest(request, 'crash');
     });
-    this.setInstances(group, Math.floor(group.instances / 2));
+    this.setInstances(group, Math.floor((group.instances * (oneIn - 1)) / oneIn));
   }
 
   private spawnRequest({ kind, hot, cold }: Spawn): void {
@@ -709,7 +799,8 @@ export class OpsSim {
       if (node.downTicks > 0) {
         if (--node.downTicks === 0) {
           node.strain = 0;
-          node.warmth = 0;
+          // The copy that took over was warm.
+          if (!COMPONENTS[node.kind].failover) node.warmth = 0;
           this.events.push({ type: 'recover', nodeId: node.id });
         }
         continue;
@@ -862,9 +953,22 @@ export class OpsSim {
     if (!threat) this.errorBudget += penalty * (1 - REFUSAL);
   }
 
+  /**
+   * One attack in 50 gets through a small firewall: always the fiftieth, and never three in a row by bad
+   * luck, so that a grade is earned by the design.
+   */
+  private stops(node: OpsNode, kind: TrafficKind): boolean {
+    const missed = 1 - blockRateOf(node, kind);
+    if (missed === 1) return false;
+    node.slipped = (node.slipped ?? 0) + missed;
+    if (node.slipped < 1) return true;
+    node.slipped -= 1;
+    return false;
+  }
+
   private finishProxy(node: OpsNode, request: Request): void {
     const spec = COMPONENTS[node.kind];
-    if (spec.blocks && this.rng.chance(blockRateOf(node, request.kind))) {
+    if (spec.blocks && this.stops(node, request.kind)) {
       this.requests.delete(request.id);
       this.releaseHeldSlots(request);
       this.totals.blocked++;
@@ -925,6 +1029,7 @@ export class OpsSim {
     for (const queue of this.nodes) {
       if (queue.jobs.length === 0) continue;
       for (const job of queue.jobs) job.age++;
+      if (queue.own && queue.downTicks > 0) continue;
       // Each kind of job is its own topic, so slow ones never block the others.
       for (const op of new Set(queue.jobs.map(({ route }) => queuedOp(route)))) {
         for (let consumer = this.freeConsumer(queue, op); consumer;) {
@@ -1118,7 +1223,7 @@ export class OpsSim {
       // At-least-once delivery: failed jobs go back to their queue.
       const queue = this.topology.nodes.get(request.stack[0] ?? -1);
       if (queue && COMPONENTS[queue.kind].role === 'queue') {
-        queue.jobs.push({ ...job, attempts: job.attempts + 1 });
+        this.topology.onDuty(queue).jobs.push({ ...job, attempts: job.attempts + 1 });
         return;
       }
     }
@@ -1193,6 +1298,33 @@ export class OpsSim {
     this.events.push({ type: 'crash', nodeId: node.id });
     this.failRequestsAt(node, 'crash');
     this.loseUnsent(node);
+    if (node.own) this.handOver(node);
+  }
+
+  /** Your own machine died. Its twin goes on, with all that it had. Alone, it takes its jobs with it. */
+  private handOver(node: OpsNode): void {
+    const jobs = node.jobs;
+    const heir = this.topology.onDuty(node);
+    if (heir !== node) {
+      node.jobs = [];
+      heir.jobs.push(...jobs);
+      this.announce(
+        t('{name} takes over from {other}.', { name: heir.name, other: node.name }),
+        'info',
+      );
+      return;
+    }
+    this.diary.orphan = { node, jobs: jobs.length };
+    if (jobs.length === 0) return;
+    node.jobs = [];
+    for (const { kind } of jobs) this.recordFailureOf(kind, node.id, 'lost');
+    this.announce(
+      t('{count} accepted jobs died with {name}. Nobody had a copy.', {
+        count: jobs.length,
+        name: node.name,
+      }),
+      'danger',
+    );
   }
 
   private recoveryTicks(node: OpsNode): number {
@@ -1243,6 +1375,19 @@ export class OpsSim {
     return this.totals.failures.unfinished - unfinished;
   }
 
+  /** The wave that cost most of the error budget, among those that were survived, and why. */
+  worstWave: { name: string; spent: number; cause: Insight | null } | null = null;
+
+  /** What the latest wave took from the error budget, as a share of all of it, and the main reason. */
+  lastWave: { share: number; cause: Insight | null } | null = null;
+
+  private noteCost({ name }: Wave): void {
+    const spent = (this.saved?.errorBudget ?? this.level.errorBudget) - this.errorBudget;
+    const [cause = null] = spent > 0 ? costliest(this) : [];
+    this.lastWave = { share: spent / this.level.errorBudget, cause };
+    if (spent > (this.worstWave?.spent ?? 0)) this.worstWave = { name, spent, cause };
+  }
+
   private endWave(wave: Wave): void {
     const unfinished = this.failUnfinishedJobs();
     // A system that cannot reach its own data does not work, however few people noticed.
@@ -1251,6 +1396,7 @@ export class OpsSim {
       this.finish(false);
       return;
     }
+    this.noteCost(wave);
     this.requests.clear();
     this.refreshing = [];
     this.bugs.clear();
@@ -1301,8 +1447,9 @@ export class OpsSim {
   }
 
   private addNode(kind: ComponentKind, x: number, y: number): OpsNode {
-    const node = newNode(this.nextId++, kind, this.newName(kind), { x, y });
+    const node = newNode(this.nextId++, kind, this.newName(kind), { x, y }, this.level.zones);
     node.safe = kind === 'db' && this.level.safe === true;
+    node.own = this.level.own?.includes(kind) === true;
     this.topology.nodes.set(node.id, node);
     return node;
   }

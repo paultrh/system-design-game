@@ -1,6 +1,10 @@
 import { SCALING } from './components';
 import { zoneOf } from './types';
-import type { ComponentKind, NodeId, OpsNode, Point } from './types';
+import type { ComponentKind, NodeId, OpsNode, Point, Zone, Zones } from './types';
+
+/** Two zones are enough for a pair, so it never uses a third one. */
+export const pairStartsIn = (y: number, zones?: Zones): Zone =>
+  zoneOf(y, zones) === 'A' ? 'A' : 'B';
 
 /** A part fresh out of the box: nothing in it, and nothing wrong with it. */
 export const newNode = (
@@ -8,6 +12,7 @@ export const newNode = (
   kind: ComponentKind,
   name: string,
   { x, y }: Point,
+  zones?: Zones,
 ): OpsNode => ({
   id,
   kind,
@@ -27,9 +32,10 @@ export const newNode = (
   warmth: 0,
   slow: 0,
   jobs: [],
+  own: false,
   ceiling: 0,
   standsIn: false,
-  activeZone: zoneOf(y),
+  activeZone: pairStartsIn(y, zones),
   safe: false,
   unsent: [],
   roundRobin: 0,

@@ -2,14 +2,14 @@ import { t } from '../../core/shared/i18n';
 import { html, nothing, svg } from 'lit';
 import type { SVGTemplateResult, TemplateResult } from 'lit';
 import type { Scenario } from '../../core/ops/level';
+import { isRentedIn } from '../../core/ops/flat';
 import type { Build, Drawn, Part } from '../../core/ops/solution';
-import { LANE, REGION_LEFT } from '../../core/ops/regions';
+import { LANE, REGION_LEFT, zonesBesideLane } from '../../core/ops/regions';
 import type { Point } from '../../core/ops/types';
-import { COMPONENTS } from '../../core/ops/components';
 import { cloudShape } from '../ui/cloud';
 import { ICONS } from '../ui/icons';
 import { componentColor } from '../ui/theme';
-import { TAPE_STRIP } from './board-renderer';
+import { laneName, TAPE_STRIP } from './board-renderer';
 import { wirePoints } from '../../core/ops/wires';
 
 /** Pixels per square, and the size of a part. */
@@ -58,9 +58,14 @@ export function boardPicture(
         isSplit
           ? svg`<path class="plan__zones" d="M${px(region)} ${px(top)}v${px(height)}" />
               <rect class="plan__lane" x=${px(region)} y=${px(LANE_TOP)} width=${px(left + width - region)} height=${px(LANE_HEIGHT)} />
-              <text class="plan__zone is-both" x=${px(left + width) - 8} y=${px(LANE_TOP) + 16}>${t('In both zones')}</text>
-              <text class="plan__zone" x=${px(region) + 8} y=${px(top) + 16}>${t('Zone A')}</text>
-              <text class="plan__zone" x=${px(region) + 8} y=${px(top + height) - 8}>${t('Zone B')}</text>`
+              <text class="plan__zone is-both" x=${px(left + width) - 8} y=${px(LANE_TOP) + 16}>${laneName(level.zones)}</text>
+              ${zonesBesideLane(level.zones).map(({ zone, from, to }) => {
+                const y =
+                  to <= LANE.top
+                    ? px(Math.max(top, from - 0.5)) + 16
+                    : px(Math.min(top + height, to - 0.5)) - 8;
+                return svg`<text class="plan__zone" x=${px(region) + 8} y=${y}>${t('Zone {zone}', { zone })}</text>`;
+              })}`
           : nothing
       }
       ${now.arrows.map((arrow) =>
@@ -70,7 +75,7 @@ export function boardPicture(
         ),
       )}
       ${now.tapes.map(strip)}
-      ${now.parts.map((part) => tile(part, old.get(part.id), !level.cloudless))}
+      ${now.parts.map((part) => tile(part, old.get(part.id), isRentedIn(level, part.kind)))}
     </svg>
   </div>`;
 }
@@ -85,7 +90,7 @@ function wire({ from, to }: Drawn, isNew: boolean): SVGTemplateResult {
   return svg`<path class="plan__wire ${isNew ? 'is-new' : ''}" d="M${points.join('L')}" />`;
 }
 
-function tile(part: Part, old: Part | undefined, clouds: boolean): SVGTemplateResult {
+function tile(part: Part, old: Part | undefined, cloud: boolean): SVGTemplateResult {
   const { kind, name, x, y, level, minimum } = part;
   const look = kind === 'internet' ? 'is-users' : old?.kind === kind ? '' : 'is-new';
   const grew = level > (old?.level ?? 1);
@@ -96,7 +101,7 @@ function tile(part: Part, old: Part | undefined, clouds: boolean): SVGTemplateRe
     <path transform="translate(-10.5 -10.5) scale(0.875)" d=${ICONS[kind]} stroke=${color} />
     <text class="plan__name" y=${half + 12}>${name}</text>
     ${
-      clouds && COMPONENTS[kind].managed
+      cloud
         ? svg`<g transform="translate(${-half - 7} ${-half - 8}) scale(0.7)">${cloudShape()}</g>`
         : nothing
     }

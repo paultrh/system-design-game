@@ -7,7 +7,7 @@ export const rateLimiter: Interview = {
   company: 'Small box, big consequences',
   act: 4,
   concepts: ['Token bucket', 'Shared counters', 'Race conditions', 'Failing open'],
-  practice: ['script-kiddies', 'hug-of-death'],
+  practice: ['script-kiddies', 'count-together', 'hug-of-death'],
   prompt:
     'A few clients send so many requests to our public API that everybody else suffers. Design something that limits how fast each client can call us.',
   picks: 4,

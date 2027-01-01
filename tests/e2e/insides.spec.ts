@@ -81,7 +81,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto('/#/codex');
     const buttons = page.getByTestId('how-it-is-done');
-    await expect(buttons).toHaveCount(19);
+    await expect(buttons).toHaveCount(22);
     for (const button of await buttons.all()) {
       await button.click();
       const drawing = page.locator('.inside__drawing');

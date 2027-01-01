@@ -1,6 +1,6 @@
 import { COMPONENTS } from '../src/core/ops/components';
 import { FLOW_INFO } from '../src/core/ops/flows';
-import { LEVELS } from '../src/core/ops/levels';
+import { earnedIn, LEVELS } from '../src/core/ops/levels';
 import { spansZones } from '../src/core/ops/regions';
 import { mayCall } from '../src/core/ops/routing';
 import type { ComponentKind } from '../src/core/ops/types';
@@ -27,15 +27,16 @@ function describe(kind: ComponentKind): string {
     COMPONENTS[kind];
   const calls = KINDS.filter((to) => mayCall(kind, to));
   const callers = KINDS.filter((from) => mayCall(from, kind));
-  const level = LEVELS.find(({ introduces }) => introduces.includes(kind));
+  const level = LEVELS.find(({ introduces, earns }) => introduces.includes(kind) || earns === kind);
   const facts = [
     helps && `For: ${FLOW_INFO[helps].label.toLowerCase()}`,
     calls.length > 0 && `Calls: ${list(calls)}`,
     callers.length > 0 && `Called by: ${list(callers)}`,
     calls.length + callers.length === 0 && 'Needs no links',
     zonal && 'Goes down with its availability zone, so a design needs one in each',
-    spansZones(kind) && 'Runs in both zones of a region',
+    spansZones(kind) && 'Runs in every zone of a region',
     managed && 'Your cloud provider looks after it',
+    managed && `In the campaign, for rent once you have won “${earnedIn(kind)?.title}”`,
     evolvesInto && `Can evolve into: \`${evolvesInto}\``,
     `In real life: ${realWorld}`,
     level && `Taught by the level “${level.title}”`,

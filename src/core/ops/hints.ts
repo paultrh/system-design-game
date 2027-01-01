@@ -13,15 +13,24 @@ function isMet(sim: OpsSim, goal: HintGoal): boolean {
       });
       return matches.length >= (goal.count ?? 1);
     }
+    case 'upgraded':
+      return [...sim.nodes].some((n) => n.kind === goal.kind && n.level > 1 && sim.isReachable(n));
     case 'waveStarted':
       return sim.phase !== 'build' || sim.waveIndex > 0;
   }
 }
 
+export interface CurrentHint {
+  hint: Hint;
+  index: number;
+  total: number;
+}
+
 /** First tutorial step that is not done yet. */
-export function currentHint(sim: OpsSim): { hint: Hint; index: number; total: number } | null {
+export function currentHint(sim: OpsSim): CurrentHint | null {
   const hints = sim.level.hints ?? [];
   const index = hints.findIndex((hint) => !isMet(sim, hint.goal));
   const hint = hints[index];
+  if (hint?.beforeWave && sim.waveIndex + 1 < hint.beforeWave) return null;
   return hint ? { hint, index, total: hints.length } : null;
 }

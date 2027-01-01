@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { boardOf } from '../../src/core/ops/board';
 import { LEVELS } from '../../src/core/ops/levels';
 import { OpsSim } from '../../src/core/ops/sim';
 import {
   GEOGRAPHIES,
   asScenario,
-  boardOf,
   exportStage,
   fitBoard,
   importStage,

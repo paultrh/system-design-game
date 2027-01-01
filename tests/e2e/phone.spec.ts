@@ -107,7 +107,7 @@ test('a first level can be played with one thumb', async ({ page }) => {
   await page.locator('[data-kind=server]').tap();
   await expect(page.locator('.part-info')).toContainText('Runs your blog');
   await tap(page, 5, 4);
-  await expect(hint).toContainText('2/5');
+  await expect(hint).toContainText('2/6');
 
   // The arrow follows the finger.
   const thumb = await finger(page);
@@ -115,7 +115,7 @@ test('a first level can be played with one thumb', async ({ page }) => {
   await thumb.move(await square(page, 3, 4));
   await thumb.move(await square(page, 5, 4));
   await thumb.up();
-  await expect(hint).toContainText('3/5');
+  await expect(hint).toContainText('3/6');
 
   // The part is still selected, and the button to go on is in sight.
   const start = page.getByLabel('Start the wave');
@@ -171,6 +171,9 @@ test('the campaign is played from the bottom of the screen', async ({ page }) =>
   await page.getByRole('button', { name: 'Back to the map' }).tap();
   await expect(page.locator('.campaign__settings')).toBeHidden();
   await expect(mode).toContainText('Chaos monkey');
+
+  await page.getByLabel(': Hello, World, ').tap();
+  await expect(page).toHaveURL(/#\/level\/hello-world$/);
 });
 
 for (const size of [viewport, SIDEWAYS]) {
@@ -195,6 +198,7 @@ for (const screen of [
   '',
   'campaign',
   'codex',
+  'rapid',
   'interview',
   'library',
   'library/uber',

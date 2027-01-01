@@ -1,10 +1,11 @@
 import { inSentence, t } from '../shared/i18n';
 import { OK, fail } from '../shared/result';
 import type { Result } from '../shared/result';
-import { COMPONENTS } from './components';
-import { isFilled, knowsAllShards } from './contents';
+import { COMPONENTS, isWorker, isZonal } from './components';
+import { WRITTEN_BY, holdsAll, isFilled, knowsAllShards } from './contents';
 import { jobsOf, queuedOp } from './traffic';
 import { zoneOf } from './types';
+import type { Zones } from './types';
 import type { ComponentKind, Link, NodeId, Op, OpsNode, Request } from './types';
 
 /** Which component may call which. */
@@ -17,9 +18,9 @@ const DEFAULT_RANK = 5;
 /** Share of a dependency's backlog that background work may fill. */
 const BACKPRESSURE = 0.5;
 /** Only a primary may do these. */
-const WRITES: readonly Op[] = ['put', 'item', 'record', 'tally'];
-/** Numbers live in one place: what the statistics miss while it is down, no other store can answer. */
-const IN_ONE_PLACE: readonly Op[] = ['tally', 'sum'];
+const WRITES: readonly Op[] = ['put', 'item', 'record', 'tally', 'save', 'append'];
+/** Data that lives in one place: what a store misses while it is down, no other one can answer. */
+const IN_ONE_PLACE: readonly Op[] = ['tally', 'sum', 'save', 'gather', 'append', 'range'];
 /** Reading what somebody else had to put there first. */
 const READS_OF_OTHERS: readonly Op[] = ['feed', 'sum', 'static', 'video', 'item'];
 /** What must be reachable behind a log before it can accept an event. */
@@ -49,6 +50,13 @@ export function checkLinkKinds(from: ComponentKind, to: ComponentKind): Result {
       }),
     );
   }
+  if (from === 'limiter' && (to === 'cache' || to === 'managedcache')) {
+    return fail(
+      t(
+        'Good idea: many teams share the counts of their limiters in a cache. Here, link the two limiters to each other.',
+      ),
+    );
+  }
   return fail(
     t('{caller} has no reason to call {called}.', {
       caller: COMPONENTS[from].label,
@@ -58,7 +66,7 @@ export function checkLinkKinds(from: ComponentKind, to: ComponentKind): Result {
 }
 
 /** A copy that can become the database. A search index is a copy too, but cannot. */
-function isStandby({ kind }: OpsNode): boolean {
+export function isStandby({ kind }: OpsNode): boolean {
   return COMPONENTS[kind].copy === true && COMPONENTS[kind].service.put !== undefined;
 }
 
@@ -71,22 +79,43 @@ export class Topology {
   readonly links = new Map<number, Link>();
   /** The zones cannot reach each other. */
   split = false;
+  zones: Zones | undefined;
   /** A copy waits for somebody to promote it. */
   byHand = false;
   private outgoing = new Map<NodeId, NodeId[]>();
+  /** Two of your own machines of one kind, linked: each has what the other has, and takes over from it. */
+  private readonly twins = new Map<NodeId, NodeId>();
   /** Stores that lack a part of their data, and routers that lack a database. Worked out when asked for. */
   private incomplete = new Map<NodeId, boolean>();
+  private readonly whole = new Map<string, boolean>();
 
   /** Must be called after any change to nodes or links. */
   rebuild(): void {
     this.incomplete.clear();
+    this.whole.clear();
     this.outgoing = new Map([...this.nodes.keys()].map((id) => [id, []]));
-    for (const link of this.links.values()) this.outgoing.get(link.from)?.push(link.to);
+    this.twins.clear();
+    for (const { from, to } of this.links.values()) {
+      if (this.nodes.get(from)?.kind === this.nodes.get(to)?.kind) {
+        this.twins.set(from, to).set(to, from);
+      } else this.outgoing.get(from)?.push(to);
+    }
   }
 
   targets(id: NodeId): OpsNode[] {
     const ids = this.outgoing.get(id) ?? [];
     return ids.map((target) => this.nodes.get(target)).filter((n) => n !== undefined);
+  }
+
+  /** The machine that this one is linked to as an equal. No request travels between them. */
+  twinOf({ id }: OpsNode): OpsNode | undefined {
+    return this.nodes.get(this.twins.get(id) ?? -1);
+  }
+
+  /** Who does the work of this part now: itself, or its twin while it is down. */
+  onDuty(node: OpsNode): OpsNode {
+    const twin = node.downTicks > 0 ? this.twinOf(node) : undefined;
+    return twin && twin.downTicks === 0 ? twin : node;
   }
 
   hasLink(from: NodeId, to: NodeId): boolean {
@@ -144,8 +173,8 @@ export class Topology {
   }
 
   private inReach(from: OpsNode, to: OpsNode): boolean {
-    const zonal = COMPONENTS[from.kind].zonal && COMPONENTS[to.kind].zonal;
-    return !this.split || !zonal || zoneOf(from.y) === zoneOf(to.y);
+    const zonal = isZonal(from) && isZonal(to);
+    return !this.split || !zonal || zoneOf(from.y, this.zones) === zoneOf(to.y, this.zones);
   }
 
   /** Up, and willing: a safe database refuses writes that no copy can confirm. */
@@ -187,6 +216,7 @@ export class Topology {
       return needs.every((need) => this.consumersOf(node, need).length > 0);
     }
     if (spec.role === 'proxy') return this.targets(node.id).some((next) => this.canServe(next, op));
+    if (WRITTEN_BY[op] && !this.hasAll(node, op)) return false;
     return spec.service[op] !== undefined;
   }
 
@@ -196,6 +226,17 @@ export class Topology {
     if (known === undefined) {
       known = node.kind === 'shard' ? !knowsAllShards(this, node) : !isFilled(this, node);
       this.incomplete.set(node.id, known);
+    }
+    return known;
+  }
+
+  /** Does everything that this step reads get here? It may be saved in another store. */
+  private hasAll(store: OpsNode, read: Op): boolean {
+    const key = `${store.id} ${read}`;
+    let known = this.whole.get(key);
+    if (known === undefined) {
+      known = holdsAll(this, store, read);
+      this.whole.set(key, known);
     }
     return known;
   }
@@ -215,7 +256,7 @@ export class Topology {
     if (op === 'transcode') {
       return consumer.kind === 'transcoder' && this.callable(consumer, 'blob');
     }
-    return consumer.kind === 'worker' && this.callable(consumer, op);
+    return isWorker(consumer.kind) && this.callable(consumer, op);
   }
 
   /**
@@ -286,7 +327,19 @@ export class Topology {
       return spare ?? 'down';
     }
 
-    const healthy = able.filter((target) => this.accepts(target, op) && this.inReach(node, target));
+    // Your own key-value stores split the keys, and each has a copy of the other half.
+    const owners =
+      able[0]!.own && able[0]!.kind === 'keyval'
+        ? [able[Math.floor(request.key * able.length)]!]
+        : able;
+    // The twin takes over the address too, so nobody has to know that there are two.
+    const working = new Set(owners.map((target) => this.onDuty(target)));
+    const healthy = [...working].filter(
+      (target) =>
+        this.accepts(target, op) &&
+        this.inReach(node, target) &&
+        (able.includes(target) || this.canServe(target, op)),
+    );
     if (healthy.length === 0) return 'down';
 
     const choices = preferred(healthy, op);

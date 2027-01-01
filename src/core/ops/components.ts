@@ -68,6 +68,15 @@ export interface ComponentSpec {
 }
 
 export const MAX_LEVEL = 3;
+
+/** Does it stand in one zone, and go dark with it? Your own CDN stands near the users, and not in your zones. */
+export const isZonal = ({ kind, own }: Pick<OpsNode, 'kind' | 'own'>): boolean =>
+  COMPONENTS[kind].zonal || (own && kind !== 'cdn');
+
+/** Takes jobs from a queue. */
+export const isWorker = (kind: ComponentKind): boolean =>
+  COMPONENTS[kind].service.work !== undefined;
+
 /** Load at which a component has nothing left to give. */
 export const SATURATED = 0.95;
 
@@ -86,7 +95,18 @@ const DATABASE_SERVICE = {
   record: 10,
   tally: 8,
   sum: 60,
+  // Eight tables for one product, and a query for each friend of a friend.
+  gather: 24,
+  save: 20,
+  hop: 44,
+  append: 8,
+  range: 50,
 } as const;
+
+const DATABASE_RANK = {
+  ...{ get: 3, put: 2, feed: 3, find: 3 },
+  ...{ gather: 3, save: 3, hop: 3, append: 3, range: 3 },
+};
 
 const COMPUTE_CALLS: readonly ComponentKind[] = [
   'cache',
@@ -105,8 +125,10 @@ const DATABASE_CALLERS: readonly ComponentKind[] = [
   'server',
   'asg',
   'cache',
+  'managedcache',
   'shard',
   'worker',
+  'functions',
   'gateway',
 ];
 const FRONT: readonly ComponentKind[] = ['lb', 'waf', 'limiter', 'cdn', 'internet'];
@@ -281,6 +303,32 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     calls: ['db', 'replica', 'shard'],
     drawnAfter: [['server'], ['asg']],
     rank: { get: 0 },
+    evolvesInto: 'managedcache',
+  },
+  managedcache: {
+    label: 'Managed cache',
+    short: 'RAM×2',
+    role: 'proxy',
+    helps: 'reads',
+    tagline: 'A cache and its copy, run by your provider.',
+    lesson:
+      'Two caches in two zones, sold as one. The copy follows the primary, so when the primary dies, the memory is still warm and the database hardly notices. The very last entries may be missing, which is fine for a cache: the truth is in the database.',
+    realWorld: 'Amazon ElastiCache with replicas, Google Cloud Memorystore',
+    price: 280,
+    slots: [20, 40, 80],
+    backlog: 30,
+    service: { get: 1 },
+    forward: 1,
+    zonal: false,
+    managed:
+      'No failover to do, and no machine to replace. But you choose the size, what to keep, and for how long.',
+    maxOut: 4,
+    hitRate: { get: 0.85 },
+    calls: ['db', 'replica', 'shard'],
+    calledBy: ['server', 'asg'],
+    drawnAfter: [['server'], ['asg']],
+    rank: { get: 0 },
+    failover: 30,
   },
   db: {
     label: 'Database',
@@ -299,7 +347,7 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     maxOut: 4,
     calls: ['replica', 'index'],
     drawnAfter: [['shard', 'cache', 'server', 'asg'], ['worker']],
-    rank: { get: 3, put: 2, feed: 3, find: 3 },
+    rank: DATABASE_RANK,
     primary: true,
     evolvesInto: 'manageddb',
   },
@@ -316,7 +364,7 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     slots: [5, 9, 15],
     backlog: 10,
     // Each write waits for the standby too.
-    service: { ...DATABASE_SERVICE, put: 14 },
+    service: { ...DATABASE_SERVICE, put: 14, save: 24, append: 12 },
     zonal: false,
     managed:
       'No failover, backup or patch to do at night. But you choose the size, the tables and the queries, and you pay for two machines.',
@@ -324,7 +372,7 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     calls: ['replica', 'index'],
     calledBy: DATABASE_CALLERS,
     drawnAfter: [['shard', 'cache', 'server', 'asg'], ['worker']],
-    rank: { get: 3, put: 2, feed: 3, find: 3 },
+    rank: DATABASE_RANK,
     primary: true,
     failover: 30,
   },
@@ -345,7 +393,7 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     maxOut: 0,
     calls: [],
     drawnAfter: [['db', 'manageddb']],
-    rank: { get: 1, put: 3, feed: 1, find: 1, sum: 4 },
+    rank: { get: 1, put: 3, feed: 1, find: 1, sum: 4, gather: 1, hop: 1, range: 1 },
     copy: true,
   },
   shard: {
@@ -366,7 +414,7 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     maxOut: 6,
     calls: ['db'],
     drawnAfter: [['server'], ['asg']],
-    rank: { get: 2, put: 1, feed: 2, find: 2, item: 2 },
+    rank: { get: 2, put: 1, feed: 2, find: 2, item: 2, gather: 2, save: 2, append: 2, range: 2 },
   },
   storage: {
     label: 'Object storage',
@@ -451,6 +499,29 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     maxOut: 4,
     calls: ['db', 'replica', 'shard', 'storage', 'feeds'],
     drawnAfter: [['queue', 'log']],
+    evolvesInto: 'functions',
+  },
+  functions: {
+    label: 'Functions',
+    short: 'FN',
+    role: 'compute',
+    helps: 'writes',
+    tagline: 'Workers that the provider starts when jobs arrive.',
+    lesson:
+      'You hand over the code, and the provider runs as many copies as the queue needs, in both zones. When nothing waits, almost nothing runs. New copies need a moment to start, and too many at once can drown the database behind them, so there is always a limit.',
+    realWorld: 'AWS Lambda, Google Cloud Functions, Azure Functions',
+    price: 190,
+    slots: [6, 6, 6],
+    backlog: 4,
+    service: { work: 5, fanout: 10 },
+    zonal: false,
+    managed:
+      'No machine to size, to patch or to replace. But a job may run twice, must end within a time limit, and waits a little when a copy has to start.',
+    maxOut: 5,
+    calls: ['db', 'replica', 'shard', 'storage', 'feeds', 'warehouse'],
+    calledBy: ['queue', 'log'],
+    drawnAfter: [['queue', 'log']],
+    instances: [4, 7, 10],
   },
   transcoder: {
     label: 'Transcoder',
@@ -542,14 +613,15 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     price: 140,
     slots: [8, 16, 32],
     backlog: 30,
-    service: { item: 2 },
+    // It swallows measurements too, but cannot say what happened between two moments.
+    service: { item: 2, append: 2 },
     zonal: false,
     managed:
       'No cluster to repair or to spread. But it finds things by their key only, and your code depends on this provider.',
     maxOut: 0,
     calls: [],
     drawnAfter: [['server'], ['asg']],
-    rank: { item: 1 },
+    rank: { item: 1, append: 1 },
   },
   warehouse: {
     label: 'Data warehouse',
@@ -570,6 +642,67 @@ export const COMPONENTS: Record<ComponentKind, ComponentSpec> = localised({
     calledBy: ['server', 'asg', 'worker'],
     drawnAfter: [['worker'], ['server'], ['asg']],
     rank: { tally: 0, sum: 0 },
+  },
+  document: {
+    label: 'Document store',
+    short: 'DOC',
+    role: 'store',
+    helps: 'reads',
+    tagline: 'Keeps each thing in one piece, whatever its fields.',
+    lesson:
+      'A SQL table has the same columns for every row. When no two things have the same fields, they end up spread over many tables, and each page has to join them again. A document store saves the whole thing as one document, and reads it back in one go. The price: what appears in many documents is copied in each, and when it changes, nobody updates them all for you.',
+    realWorld: 'MongoDB, Google Firestore, Couchbase',
+    price: 150,
+    slots: [12, 24, 48],
+    backlog: 24,
+    service: { gather: 4, save: 4 },
+    zonal: true,
+    maxOut: 0,
+    calls: [],
+    calledBy: ['server', 'asg'],
+    drawnAfter: [['server'], ['asg']],
+    rank: { gather: 0, save: 0 },
+  },
+  graph: {
+    label: 'Graph database',
+    short: 'GRPH',
+    role: 'store',
+    helps: 'reads',
+    tagline: 'Follows links from one thing to the next, without searching.',
+    lesson:
+      'In a SQL database, friends of friends means a search in the friendships table for each friend, then again for each of theirs. In a graph database, each person holds direct links to their friends, so one more step only costs the links it follows. Here the database streams its friendships to the graph, which lags a little behind. It is made for questions about links, and poor at adding up everybody.',
+    realWorld: 'Neo4j, Amazon Neptune, TAO at Facebook',
+    price: 170,
+    slots: [10, 20, 40],
+    backlog: 20,
+    service: { hop: 5 },
+    zonal: true,
+    maxOut: 0,
+    calls: [],
+    calledBy: ['db', 'manageddb', 'server', 'asg'],
+    drawnAfter: [['db'], ['server'], ['asg']],
+    rank: { hop: 0 },
+    copy: true,
+  },
+  timeseries: {
+    label: 'Time-series database',
+    short: 'TIME',
+    role: 'store',
+    helps: 'writes',
+    tagline: 'Swallows measurements, and keeps them in order of time.',
+    lesson:
+      'Measurements arrive all the time, are never changed, and are always read as “from this moment to that one”. So this store adds them at the end of a block of recent time, and compresses the older blocks. A chart opens a few blocks and skips the rest. Old data is averaged by the hour, then thrown away. It is of little use for anything that has to change.',
+    realWorld: 'TimescaleDB, InfluxDB, Prometheus',
+    price: 160,
+    slots: [12, 24, 48],
+    backlog: 40,
+    service: { append: 1, range: 5 },
+    zonal: true,
+    maxOut: 0,
+    calls: [],
+    calledBy: ['server', 'asg', 'worker', 'functions'],
+    drawnAfter: [['server'], ['asg']],
+    rank: { append: 0, range: 0 },
   },
   monitor: {
     label: 'Monitoring',

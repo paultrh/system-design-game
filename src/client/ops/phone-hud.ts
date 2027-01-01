@@ -1,12 +1,14 @@
 import { plain, t } from '../../core/shared/i18n';
 import { html, nothing } from 'lit';
+import { peakRate } from '../../core/ops/arrivals';
 import type { TemplateResult } from 'lit';
 import { TICKS_PER_SECOND } from '../../core/ops/types';
+import type { Targets } from '../../core/ops/reward';
 import type { OpsSim } from '../../core/ops/sim';
 import { canTurn, fillScreen } from '../ui/device';
 import { icon } from '../ui/icons';
 import type { IconName } from '../ui/icons';
-import { trafficMark } from './panels';
+import { incidentsOf, trafficMark } from './panels';
 import { meters, speedGauge } from './top-bar';
 
 /** What lies over the board on a phone. Only one at a time. */
@@ -20,6 +22,11 @@ interface HudState {
   canUndo: boolean;
   /** The advisor has something to say. */
   alerts: number;
+  /** The player may still say how full a part will be. */
+  mayCall: boolean;
+  /** What the board may cost for each grade. */
+  targets: Targets | undefined;
+  knowsGrades: boolean;
 }
 
 interface HudActions {
@@ -41,7 +48,7 @@ export function phoneHud(sim: OpsSim, state: HudState, actions: HudActions): Tem
   const { sheet, canUndo, alerts } = state;
   const toggle = (which: Sheet) => () => actions.open(sheet === which ? null : which);
   const waiting = sim.phase === 'build' || state.paused;
-  return html`<div class="hud__top">${meters(sim)}</div>
+  return html`<div class="hud__top">${meters(sim, state)}</div>
     <div class="hud__rail">
       ${round('gear', t('Settings'), toggle('settings'), { on: sheet === 'settings' })}
       ${round('wave', t('The wave and advice'), toggle('wave'), { on: sheet === 'wave', badge: alerts })}
@@ -63,7 +70,7 @@ export function phoneHud(sim: OpsSim, state: HudState, actions: HudActions): Tem
         ${icon(waiting ? 'play' : 'pause', 34)}
       </button>
     </div>
-    ${sheet ? nothing : wavePill(sim, toggle('wave'))}`;
+    ${sheet ? nothing : wavePill(sim, state.mayCall, toggle('wave'))}`;
 }
 
 function round(
@@ -83,13 +90,18 @@ function round(
 }
 
 /** What comes next, next to the users it comes from. While it runs, how far it is. */
-function wavePill(sim: OpsSim, open: () => void): TemplateResult | typeof nothing {
+function wavePill(
+  sim: OpsSim,
+  mayCall: boolean,
+  open: () => void,
+): TemplateResult | typeof nothing {
   const { wave, waveIndex, level, phase, waveTick } = sim;
   if (!wave) return nothing;
   const live = phase === 'wave';
+  const trouble = incidentsOf(wave).length;
   const progress = live ? Math.min(1, waveTick / TICKS_PER_SECOND / wave.duration) : 0;
   const peaks = [...Map.groupBy(wave.spawns, ({ kind }) => kind)].map(
-    ([kind, spawns]) => [kind, Math.max(...spawns.map(({ rate }) => rate))] as const,
+    ([kind, spawns]) => [kind, peakRate(spawns, wave)] as const,
   );
   return html`<button
     class="hud__wave ${live ? 'is-live' : ''}"
@@ -106,6 +118,8 @@ function wavePill(sim: OpsSim, open: () => void): TemplateResult | typeof nothin
           ? html`<span>?</span>`
           : peaks.map(([kind, rate]) => html`<span>${trafficMark(kind)}${plain(rate)}</span>`)
     }
+    ${!live && trouble > 0 ? html`<span class="is-trouble" title=${t('Trouble announced')}>${icon('zeroday', 15)}${trouble}</span>` : nothing}
+    ${mayCall ? html`<em class="tag">${t('Call it')}</em>` : nothing}
   </button>`;
 }
 

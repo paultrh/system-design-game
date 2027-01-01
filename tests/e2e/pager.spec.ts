@@ -30,11 +30,38 @@ test('carry the pager, hand it over, and look under the hood', async ({ page }) 
   await expect(hood).toHaveText('Under the hood');
 });
 
-test('the cloud appears once a level has explained it', async ({ page }) => {
+test('the load balancer is earned with a short explanation, then the provider runs it', async ({
+  page,
+}) => {
   await page.goto('/#/level/hug-of-death');
+  await expect(page.getByTestId('prize')).toContainText('Load balancer');
   await page.getByTestId('begin').click();
-  await expect(page.getByTestId('cloud-legend')).toHaveCount(0);
-  await page.goto('/#/level/lights-out');
+  const board = new Board(page);
+  await board.place('lb', 3, 4);
+  await expect(page.locator('.inspector').getByTestId('own-note')).toContainText(
+    'Your own machine',
+  );
+  await board.link([1, 4], [3, 4]);
+  await board.link([3, 4], [5, 4]);
+  for (const y of [2, 6, 7]) {
+    await board.place('server', 5, y);
+    await board.link([3, 4], [5, y]);
+    await board.link([5, y], [9, 4]);
+  }
+  for (let faster = 0; faster < 2; faster++) await page.keyboard.press('+');
+  for (let wave = 0; wave < 3; wave++) {
+    await expect(page.getByTestId('start-wave')).toBeVisible({ timeout: 30_000 });
+    await board.startWave();
+    await expect(page.getByTestId('start-wave')).toHaveCount(0);
+  }
+  const earned = page.getByTestId('earned');
+  await expect(earned.getByRole('listitem')).toHaveCount(4, { timeout: 30_000 });
+  await expect(earned).toContainText('list of healthy servers');
+  await earned.getByTestId('how-it-is-done').click();
+  await expect(page.getByTestId('inside')).toContainText('Round robin');
+
+  // From the next level on, the provider runs it.
+  await page.goto('/#/level/read-heavy');
   await page.getByTestId('begin').click();
   await expect(page.getByTestId('cloud-legend')).toBeVisible();
 });

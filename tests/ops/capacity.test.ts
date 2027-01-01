@@ -81,3 +81,10 @@ it('counts a group with all its servers, and knows when a part is the biggest', 
   expect(atFullSize(node('asg')).instances).toBe(10);
   expect(oneSizeUp(node('asg'))).toBeNull();
 });
+
+it('gives a copy of a part the same work as the part, so that sizes can be compared', () => {
+  // A sale writes a row and adds to a total, in the same database.
+  const sim = new OpsSim(levelById('dashboard')!);
+  const db = [...sim.nodes].find(({ kind }) => kind === 'db')!;
+  expect(mostPerSecond(sim, { ...db }, 'sale')).toBe(mostPerSecond(sim, db, 'sale'));
+});

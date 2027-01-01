@@ -2,6 +2,7 @@ import { inSentence, t } from '../shared/i18n';
 import { z } from 'zod';
 import { postMortem } from './post-mortem';
 import type { PostMortem } from './post-mortem';
+import { boardOf } from './board';
 import { SCALING, COMPONENTS, MAX_LEVEL, priceOf } from './components';
 import { idleParts } from './flows';
 import type { Region, Scenario } from './level';
@@ -71,7 +72,7 @@ const IncidentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('zoneOutage'),
     at: seconds,
-    zone: z.enum(['A', 'B', 'busiest', 'other']),
+    zone: z.enum(['A', 'B', 'C', 'busiest', 'other']),
     duration: seconds,
   }),
   z.object({ type: z.literal('crash'), at: seconds, target: part }),
@@ -128,10 +129,11 @@ export const StageSchema = z.object({
   unlocked: z.array(part).min(1),
   cash: z.number().min(0).max(1_000_000),
   errorBudget: z.number().min(1).max(100_000),
-  zones: z.boolean().optional(),
+  zones: z.union([z.boolean(), z.literal(3)]).optional(),
   copiesLag: z.boolean().optional(),
   safe: z.boolean().optional(),
   byHand: z.boolean().optional(),
+  own: z.array(part).optional(),
   retries: z.number().int().min(0).max(5).optional(),
   ceilings: z.boolean().optional(),
   monkey: z.boolean().optional(),
@@ -146,6 +148,8 @@ export const StageSchema = z.object({
           level: z.number().int().min(1).max(MAX_LEVEL).optional(),
           minimum: z.number().int().min(1).max(20).optional(),
           scaleAt: z.number().min(SCALING.lowest).max(SCALING.highest).optional(),
+          ceiling: z.number().int().min(0).max(1000).optional(),
+          safe: z.boolean().optional(),
         }),
       )
       .max(LIMITS.nodes),
@@ -300,35 +304,6 @@ const cell = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
 
 export function asScenario(stage: Stage): Scenario {
   return { ...stage, introduces: [] };
-}
-
-/** The board of a simulation, as the starting board of a stage. */
-export function boardOf(sim: OpsSim): Stage['prebuilt'] {
-  const sources = sim.sources.map(({ id }) => id);
-  const nodes = [...sim.nodes].filter(({ id }) => !sources.includes(id));
-  const indexOf = (id: number) => {
-    const source = sources.indexOf(id);
-    return source === -1 ? nodes.findIndex((node) => node.id === id) : -1 - source;
-  };
-  return {
-    nodes: nodes.map(({ kind, x, y, level, minimum, scaleAt }) => ({
-      kind,
-      x,
-      y,
-      ...(level > 1 && { level }),
-      ...(minimum > 1 && { minimum }),
-      ...(scaleAt !== SCALING.usual && { scaleAt }),
-    })),
-    links: [...sim.topology.links.values()].map((l) => [indexOf(l.from), indexOf(l.to)]),
-    ...(sim.tapes.size > 0 && {
-      tapes: [...sim.tapes.values()].map(({ x, y, from, to }) => ({
-        x,
-        y,
-        from: from.map(indexOf),
-        to: to.map(indexOf),
-      })),
-    }),
-  };
 }
 
 /** What it costs to buy all of this. */

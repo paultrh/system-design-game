@@ -10,6 +10,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1440, height: 860 },
+    // It would download the whole game again for each test. Only `offline.spec.ts` lets it.
+    serviceWorkers: 'block',
     // Replay a failure with: npx playwright show-trace test-results/<name>/trace.zip
     trace: 'retain-on-failure',
   },

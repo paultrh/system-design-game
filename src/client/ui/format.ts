@@ -6,7 +6,7 @@ export function money(value: number): string {
   const abs = Math.abs(value);
   const amount =
     abs >= 1_000_000
-      ? `${decimal(abs / 1_000_000, 2)}M`
+      ? `${decimal(abs / 1_000_000, abs % 1_000_000 === 0 ? 0 : 2)}M`
       : abs >= 100_000
         ? `${Math.round(abs / 1000)}k`
         : decimal(Math.floor(abs));

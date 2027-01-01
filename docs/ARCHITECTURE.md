@@ -6,6 +6,7 @@ src/core     the rules: pure, deterministic TypeScript, no I/O
   interview/ interview questions, load tests built from answers, scoring
   shared/    seeded random numbers, result type, translations
 src/client   the browser: Lit for panels, Canvas 2D for the board
+src/service-worker.js   keeps the game on the device, to play offline
 ```
 
 There is no server: the build is a folder of plain files. `client` may import `core`, never the reverse.
@@ -33,8 +34,12 @@ is drawn for it.
 
 With two regions or more, `shoresOf` also gives the users near home a place, `NEAR_PING` away.
 
-With `zones`, the home region starts at column `REGION_LEFT`. `canStand` keeps machines inside it, and `inBothZones` says what
-survives the loss of one.
+With `zones`, the home region starts at column `REGION_LEFT`. `canStand` keeps machines inside it, and `inEveryZone` says what
+survives the loss of one. `zones` is `true` for two of them, or `3`: `zonesOf`, `zoneOf` and `rowsOf` in `types.ts` say which rows each one
+has. A pair that the provider runs always uses A and B.
+
+A part in `own` is a single machine that the player runs. `levels/index.ts` fills it for the campaign, from the `earns` of the levels
+before: nothing else has to be written in a level. `Topology.twinOf` finds the linked part of the same kind, which `sim.ts` lets take over.
 
 “Under the hood” draws the same simulation, machine by machine: `flat.ts` says which machines a part stands for, and where they go.
 In a lane, they go to their zones. Elsewhere, those of a part that the provider runs stand together around its square.
@@ -144,7 +149,21 @@ arrow keys, and puts what is on it into words, in a line that only screen reader
 a key as well, except tape, which is only for the eye. `tests/e2e/accessibility.spec.ts` checks every page.
 
 **Updates.** Files have new names in each version, and the old ones disappear. `ui/update.ts` loads the page again when a file of
-an old page is gone.
+an old page is gone. This happens only when the player opens another screen, and only without the copy on the device described below.
+
+**Offline.** The game is a web app that can be installed. After the first visit, `service-worker.js` downloads all of it, about 1.2 MB,
+with both translations. `scripts/service-worker.ts` is the Vite plugin that lists the files of a build, with their hashes, and writes `sw.js`.
+No address in it is absolute, so it works in any folder, as on GitHub Pages.
+
+- Each version has its own cache. It is filled at once, or not at all: the browser refuses a file whose hash is wrong, such as an old one that
+  the host still serves during a deployment.
+- The page comes from the network, so an update shows the next time that the game is opened or reloaded. The saved page is for when there is no
+  network, or when it takes more than three seconds.
+- The files in `assets` come from the caches, because their names change with their content.
+- The old cache goes when every page of the old version is closed. So a level that is being played is never reloaded, and never lacks a file.
+- The other sites of a GitHub account share the same caches. Ours start with the address of the game, and the others are left alone.
+
+The development server has no service worker. The browser tests block it, except `offline.spec.ts`, which serves the build as GitHub Pages does.
 
 **Phones.** A stage is made to be played with the phone on its side. `ops/phone-hud.ts` then replaces the top bar and the panels: the
 board fills the screen between two rails, the parts under the left thumb and the big button under the right one. A touched part shows what

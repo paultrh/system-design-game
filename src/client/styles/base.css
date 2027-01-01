@@ -109,6 +109,7 @@ button {
   background: var(--panel);
   font-weight: 700;
   line-height: 1.2;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   transition:
@@ -230,6 +231,35 @@ button {
   width: 18px;
   height: 14px;
   vertical-align: -1px;
+}
+
+/* Not yet: an empty cloud, for a part that you still run yourself. */
+.cloud-mark.is-locked .cloud {
+  fill: var(--panel);
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+.prize {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 2px dashed var(--cloud);
+  border-radius: var(--radius-small);
+}
+.prize.is-won {
+  align-items: flex-start;
+  border-style: solid;
+}
+
+.prize ol {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  padding-left: 20px;
+  list-style: decimal;
 }
 
 .cloud-note {
@@ -427,6 +457,10 @@ button {
 .brief h2 {
   margin-bottom: 6px;
   font-size: 18px;
+}
+
+.brief .second-try {
+  margin-block: 14px;
 }
 
 .brief footer {

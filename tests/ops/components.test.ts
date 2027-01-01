@@ -55,8 +55,10 @@ describe.each(PARTS)('component %s', (kind) => {
   });
 
   it('is introduced by one level', () => {
-    const teachers = LEVELS.filter((level) => level.introduces.includes(kind));
-    expect(teachers, `Add ${kind} to the \`introduces\` of exactly one level.`).toHaveLength(1);
+    const teachers = LEVELS.filter(({ introduces }) => introduces.includes(kind));
+    const prizes = LEVELS.filter(({ earns }) => earns === kind);
+    const hint = `Add ${kind} to the \`introduces\` or the \`earns\` of one level.`;
+    expect(teachers.length || prizes.length, hint).toBe(1);
   });
 });
 

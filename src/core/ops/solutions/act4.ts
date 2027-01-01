@@ -39,6 +39,28 @@ export const act4: Readonly<Record<string, Solution>> = {
       [['upgrade', 'rl']],
     ],
   },
+  'count-together': {
+    answer:
+      'Twenty times, unless they share one list. So the two limiters are linked: they count together, and when one falls, the other knows who has already been in.',
+    why: [
+      'A second limiter stands next to the first, linked to it and to the firewall.',
+      'Nothing to add. One limiter dies in the middle of the flood, and the other goes on counting.',
+      'A bigger flood, so both limiters grow: whichever one is left has to stop it alone.',
+    ],
+    prebuilt: ['rl', 'waf', 'lb', 'a', 'd'],
+    waves: [
+      [
+        ['place', 'limiter', 4, 5, 'rl2'],
+        ['link', 'rl', 'rl2'],
+        ['link', 'rl2', 'waf'],
+      ],
+      [],
+      [
+        ['upgrade', 'rl'],
+        ['upgrade', 'rl2'],
+      ],
+    ],
+  },
   'side-door': {
     answer:
       'The same ones as an attack from anywhere else. Asia has its own CDN for files, but everything that the CDN passes on goes to the one rate limiter, then to the one firewall.',

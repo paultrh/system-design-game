@@ -6,6 +6,7 @@ import { COMPONENTS } from '../../src/core/ops/components';
 import { OpsSim } from '../../src/core/ops/sim';
 import { namesOn, takeSteps } from '../../src/core/ops/solution';
 import { SOLUTIONS } from '../../src/core/ops/solutions';
+import { PARTS } from '../../src/core/ops/stage';
 import { TICKS_PER_SECOND } from '../../src/core/ops/types';
 
 /** The board of the level as its solution has it before this wave, with this wave alone to play. */
@@ -130,7 +131,7 @@ describe('under the hood', () => {
   });
 
   it('invents nothing on a board without zones, and before the cloud has been explained', () => {
-    const level = { ...levelById('pager')!, cash: Infinity, zones: false, cloudless: true };
+    const level = { ...levelById('pager')!, cash: Infinity, zones: false, own: PARTS };
     const sim = new OpsSim(level, 1);
     expect(unfold(sim).map(({ name }) => name)).toEqual([...sim.nodes].map(({ name }) => name));
   });

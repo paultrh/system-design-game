@@ -4,6 +4,7 @@ import type { TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { interviewById } from '../core/interview';
+import { onTheRoad } from '../core/interview/campaign';
 import { levelById } from '../core/ops/levels';
 import './campaign-screen';
 import './codex-screen';
@@ -78,17 +79,13 @@ export class NinesApp extends LightElement {
           .systemId=${argument ?? ''}
           .mode=${mode ?? ''}
         ></library-screen>`;
+      case 'rapid':
+        this.load(() => import('./drill/drill-screen'));
+        return html`<drill-screen></drill-screen>`;
       case 'codex':
         return html`<codex-screen></codex-screen>`;
-      case 'interview': {
-        const interview = interviewById(argument ?? '');
-        return interview
-          ? html`${keyed(
-              interview.id,
-              html`<interview-screen .interview=${interview}></interview-screen>`,
-            )}`
-          : html`<interview-list></interview-list>`;
-      }
+      case 'interview':
+        return this.renderInterview(argument, mode);
       case 'level': {
         const level = levelById(argument ?? '');
         if (level) {
@@ -98,5 +95,15 @@ export class NinesApp extends LightElement {
       }
     }
     return html`<home-screen></home-screen>`;
+  }
+
+  private renderInterview(id = '', mode = ''): TemplateResult {
+    const interview = interviewById(id);
+    if (!interview) return html`<interview-list></interview-list>`;
+    const asked = mode === 'campaign' ? onTheRoad(interview) : interview;
+    return html`${keyed(
+      id + mode,
+      html`<interview-screen .interview=${asked}></interview-screen>`,
+    )}`;
   }
 }

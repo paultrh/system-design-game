@@ -11,6 +11,7 @@ export const ALL = Object.keys(COMPONENTS) as ComponentKind[];
 export function sandbox(wave: Partial<Wave>, overrides: Partial<Level> = {}, seed = 1): OpsSim {
   const level = {
     ...LEVELS[0]!,
+    own: [],
     unlocked: ALL,
     cash: 100_000,
     errorBudget: 10_000,

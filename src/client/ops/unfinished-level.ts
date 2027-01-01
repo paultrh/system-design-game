@@ -40,3 +40,7 @@ export function unfinishedLevel(level: string, difficulty: Difficulty): string |
     return null;
   }
 }
+
+/** The wave it goes on with, the first one being 1. */
+export const waveOf = (game: string): number =>
+  (JSON.parse(game) as { waveIndex: number }).waveIndex + 1;

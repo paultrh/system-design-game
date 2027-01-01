@@ -9,6 +9,7 @@ const PAGES = [
   'library',
   'library/uber',
   'codex',
+  'rapid',
   'builder',
   'level/hug-of-death',
 ];

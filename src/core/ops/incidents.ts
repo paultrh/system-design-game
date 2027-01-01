@@ -1,9 +1,10 @@
 import { t } from '../shared/i18n';
 import type { Rng } from '../shared/rng';
-import { COMPONENTS } from './components';
+import { COMPONENTS, isZonal } from './components';
 import type { Incident, Scenario } from './level';
+import { serversIn } from './regions';
 import type { Topology } from './routing';
-import { TICKS_PER_SECOND } from './types';
+import { TICKS_PER_SECOND, zonesOf } from './types';
 import type { ComponentKind, OpsNode, Zone } from './types';
 
 /** What incidents need from the simulation that they strike. */
@@ -17,13 +18,14 @@ interface World {
   announce(text: string, tone: 'info' | 'danger'): void;
   /** For as long as a repair takes, unless told otherwise. */
   takeDown(node: OpsNode, ticks?: number): void;
-  loseInstances(group: OpsNode): void;
+  loseInstances(group: OpsNode, oneIn: number): void;
   deployBugs(count: number): void;
 }
 
-/** A database stays a target when the provider runs it. */
+/** A database or a cache stays a target when the provider runs it. */
 const isTarget = (kind: ComponentKind, target: ComponentKind): boolean =>
-  kind === target || (target === 'db' && COMPONENTS[kind].primary === true);
+  kind === target ||
+  (COMPONENTS[target].evolvesInto === kind && COMPONENTS[kind].failover !== undefined);
 
 /** What goes wrong without being anybody's fault: planned by the level, or by the monkey. */
 export class Incidents {
@@ -35,10 +37,13 @@ export class Incidents {
   /** When the monkey strikes in this wave. */
   private strikes: number[] = [];
   lastStruck: Zone = 'A';
+  /** The parts that the monkey unplugged in this wave. */
+  readonly struck: string[] = [];
 
   constructor(private readonly world: World) {}
 
   startWave(index: number): void {
+    this.struck.length = 0;
     this.strikes = this.world.level.monkey ? this.planStrikes(index) : [];
   }
 
@@ -112,33 +117,45 @@ export class Incidents {
     world.totals.outages++;
     world.announce(t('Zone {zone} lost power!', { zone }), 'danger');
     for (const node of world.topology.nodes.values()) {
-      const { instances, zonal, failover } = COMPONENTS[node.kind];
+      const { instances, failover } = COMPONENTS[node.kind];
       if (instances) this.cutGroup(node, zone);
       else if (failover && node.activeZone === zone) world.takeDown(node, ticks);
-      else if (zonal && world.zoneOf(node) === zone) world.takeDown(node, ticks);
+      else if (isZonal(node) && world.zoneOf(node) === zone) world.takeDown(node, ticks);
     }
   }
 
-  /** A group is spread over both zones, unless it has a single instance: that one stands where it is drawn. */
   private cutGroup(group: OpsNode, zone: Zone): void {
-    const here = this.world.zoneOf(group);
-    if (here === null || group.downTicks > 0) return;
-    if (group.instances > 1 || here === zone) this.world.loseInstances(group);
+    const { zones } = this.world.level;
+    if (this.world.zoneOf(group) === null || group.downTicks > 0) return;
+    const all = zonesOf(zones);
+    if (serversIn(group, zone, all, zones) > 0) this.world.loseInstances(group, all.length);
   }
 
-  /** A group runs in both zones, so it does not tip the scale. */
+  /** A group runs in every zone, so it does not tip the scale. */
   private struckZone(zone: Zone | 'busiest' | 'other'): Zone {
     const { topology, rng } = this.world;
-    if (zone === 'other') return this.lastStruck === 'A' ? 'B' : 'A';
-    if (zone !== 'busiest') return zone;
+    const zones = zonesOf(this.world.level.zones);
+    if (zone === 'other') return zones[(zones.indexOf(this.lastStruck) + 1) % zones.length]!;
+    // A stage may plan for a third zone that it no longer has.
+    if (zone !== 'busiest' && zones.includes(zone)) return zone;
     const running = [...topology.nodes.values()].filter((node) => {
-      const { zonal, instances } = COMPONENTS[node.kind];
-      return zonal && !instances && node.downTicks === 0 && this.world.isReachable(node);
+      return isZonal(node) && node.downTicks === 0 && this.world.isReachable(node);
     });
-    const inA = running.filter((node) => this.world.zoneOf(node) === 'A').length;
-    const inB = running.length - inA;
-    if (inA === inB) return rng.chance(0.5) ? 'A' : 'B';
-    return inA > inB ? 'A' : 'B';
+    // A copy can do the work of its database.
+    const jobOf = ({ kind }: OpsNode) => (kind === 'replica' ? 'db' : kind);
+    const isAlone = (node: OpsNode) =>
+      !running.some(
+        (other) =>
+          jobOf(other) === jobOf(node) && this.world.zoneOf(other) !== this.world.zoneOf(node),
+      );
+    // First whatever has nobody to take over, or a crowd in one zone would protect it in the other.
+    const pain = (one: Zone) => {
+      const parts = running.filter((node) => this.world.zoneOf(node) === one);
+      return parts.filter(isAlone).length * running.length + parts.length;
+    };
+    const most = Math.max(...zones.map(pain));
+    const busiest = zones.filter((one) => pain(one) === most);
+    return busiest.length === 1 ? busiest[0]! : rng.pick(busiest)!;
   }
 
   // ------------------------------------------------------------- the monkey
@@ -158,9 +175,10 @@ export class Incidents {
     const { world } = this;
     const victim = world.rng.pick(this.victims((node) => this.canHaveSpare(node)));
     if (!victim) return;
+    this.struck.push(victim.name);
     if (COMPONENTS[victim.kind].instances) {
       world.announce(t('The monkey unplugged half of {name}.', { name: victim.name }), 'danger');
-      world.loseInstances(victim);
+      world.loseInstances(victim, 2);
       return;
     }
     world.announce(t('The monkey unplugged {name}!', { name: victim.name }), 'danger');
@@ -168,8 +186,10 @@ export class Incidents {
   }
 
   /** The monkey is cruel but fair: it only breaks what this level lets players double. */
-  private canHaveSpare({ kind }: OpsNode): boolean {
-    const { unlocked } = this.world.level;
+  private canHaveSpare({ kind, own }: OpsNode): boolean {
+    const { unlocked, earns } = this.world.level;
+    // Nobody has heard of twins yet when they earn the balancer, and a CDN has none.
+    if (own) return kind === earns && !['cdn', 'lb'].includes(kind) && unlocked.includes(kind);
     if (kind === 'db') return unlocked.includes('replica');
     if (kind === 'server') return unlocked.includes('server') && unlocked.includes('lb');
     if (COMPONENTS[kind].instances || COMPONENTS[kind].failover) return true;

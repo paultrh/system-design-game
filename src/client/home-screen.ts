@@ -1,4 +1,4 @@
-import { LANGUAGES, currentLanguage, t } from '../core/shared/i18n';
+import { LANGUAGES, currentLanguage, decimal, t } from '../core/shared/i18n';
 import type { Language } from '../core/shared/i18n';
 import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
@@ -8,10 +8,11 @@ import { LEVELS } from '../core/ops/levels';
 import { LIBRARY } from '../core/ops/library';
 import { DEMO_LEVEL } from './demo-level';
 import { icon } from './ui/icons';
+import { canInstall, install } from './ui/install';
 import { chooseLanguage } from './ui/language';
 import { LightElement } from './ui/light-element';
 import './ui/live-board';
-import { loadSave } from './ui/storage';
+import { dayName, loadSave } from './ui/storage';
 
 /**
  * Where to find the code of this copy, and its licence.
@@ -23,8 +24,23 @@ const SYSTEMS = LIBRARY.flatMap(({ systems }) => systems).length;
 
 @customElement('home-screen')
 export class HomeScreen extends LightElement {
+  private readonly onInstallOffer = (): void => this.requestUpdate();
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener('beforeinstallprompt', this.onInstallOffer);
+    window.addEventListener('appinstalled', this.onInstallOffer);
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.removeEventListener('beforeinstallprompt', this.onInstallOffer);
+    window.removeEventListener('appinstalled', this.onInstallOffer);
+  }
+
   protected override render(): TemplateResult {
-    const won = Object.values(loadSave().stars).filter((stars) => stars > 0).length;
+    const { drill, stars } = loadSave();
+    const won = Object.values(stars).filter((stars) => stars > 0).length;
     return html`<main class="home">
       <section class="home__intro">
         <h1 class="wordmark">${t('System Design Game')}</h1>
@@ -67,9 +83,21 @@ export class HomeScreen extends LightElement {
             >
             <em>${t('From an idea to a playable outage')}</em>
           </a>
+          <a class="mode mode--drill" href="#/rapid" data-testid="rapid">
+            <i>${icon('cache', 24)}</i>
+            <strong>${t('Rapid fire')}</strong>
+            <span
+              >${t('SQL, key-value, graph or time series? Sort needs into stores against the clock.')}</span
+            >
+            <em
+              >${this.renderToday()}
+              ${drill > 0 ? t('Your record: {score}', { score: decimal(drill) }) : nothing}</em
+            >
+          </a>
         </nav>
         <footer class="home__links">
           <a href="#/codex">${icon('book', 16)} ${t('Codex')}</a>
+          ${canInstall() ? this.renderInstall() : nothing}
           ${
             SOURCE_URL
               ? html`<a href=${SOURCE_URL} rel="noreferrer">${t('Source code')}</a>`
@@ -91,5 +119,22 @@ export class HomeScreen extends LightElement {
       </section>
       <live-board class="home__demo" aria-hidden="true" .level=${DEMO_LEVEL}></live-board>
     </main>`;
+  }
+
+  /** What brings somebody back tomorrow. */
+  private renderToday(): string {
+    const { daily } = loadSave();
+    if (daily?.day === dayName()) return t('Today’s ten: done.');
+    return daily?.day === dayName(1)
+      ? t('Today’s ten are waiting. Your streak in days: {count}.', { count: daily.streak })
+      : t('Today’s ten are waiting.');
+  }
+
+  private renderInstall(): TemplateResult {
+    const accept = (): void => {
+      install();
+      this.requestUpdate();
+    };
+    return html`<button @click=${accept}>${icon('save', 16)} ${t('Install the game')}</button>`;
   }
 }

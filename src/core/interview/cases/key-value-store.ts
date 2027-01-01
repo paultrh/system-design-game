@@ -5,9 +5,9 @@ export const keyValueStore: Interview = {
   id: 'key-value-store',
   title: 'Design a key-value store',
   company: 'As in the Dynamo paper',
-  act: 7,
+  act: 8,
   concepts: ['Consistent hashing', 'Quorums', 'CAP in practice', 'Repairing copies'],
-  practice: ['shard-happens', 'lights-out'],
+  practice: ['right-drawer', 'shard-happens', 'lights-out'],
   prompt:
     'Design a store with two operations: save a value under a key, and get it back. It must hold more than one machine can, and survive losing machines.',
   picks: 4,

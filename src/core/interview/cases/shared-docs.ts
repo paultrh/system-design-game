@@ -5,7 +5,7 @@ export const sharedDocs: Interview = {
   id: 'shared-docs',
   title: 'Design a shared text editor',
   company: 'As asked about Google Docs',
-  act: 7,
+  act: 8,
   concepts: ['Merging edits', 'Live connections', 'Event log and snapshots', 'Working offline'],
   practice: ['typing', 'shard-happens'],
   prompt:

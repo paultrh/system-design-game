@@ -359,6 +359,85 @@ const COMPANIES: Readonly<Record<string, () => Drawing>> = {
         ...[-10, 6].flatMap((u) => [disc(u, -25, 8, C.steel), disc(u, -25, 3, C.white)]),
       ),
     ),
+  // An attic full of things, and an owl on the roof.
+  'no-two-alike': () =>
+    all(
+      block([0.1, 0.4], [2.6, 2.3], [0, 28], C.wood),
+      onLeft(0.1, 2.7, 25, windows([44, 18], [3, 1], C.yellow)),
+      onLeft(2, 2.7, 0, door(C.teal, 12, 17)),
+      onRight(2.7, 2.7, 25, windows([54, 18], [4, 1], C.cream)),
+      gable([0, 0.3], [2.8, 2.5], [28, 30], C.teal, C.wood),
+      upright(
+        [1.4, 1.5, 56],
+        [26, 32],
+        shape('M-10 -2v-18q0 -9 10 -9t10 9v18q-10 5 -20 0z', C.bark),
+        shape('M-10 -20l-1 -10 8 4zM10 -20l1 -10 -8 4z', C.bark),
+        ...[-4.5, 4.5].flatMap((u) => [disc(u, -19, 4.2, C.yellow), disc(u, -19, 1.6, INK)]),
+        shape('M-2 -15h4l-2 4z', C.orange),
+      ),
+    ),
+  // A school, and who knows whom.
+  'people-you-know': () =>
+    all(
+      block([0, 0.8], [2.8, 1.9], [0, 34], C.brick),
+      onLeft(0, 2.7, 31, windows([67, 26], [5, 2], C.cream)),
+      onRight(2.8, 2.7, 31, windows([45, 26], [3, 2], C.cream)),
+      block([-0.1, 0.7], [3, 2.1], [34, 5], C.stone),
+      upright(
+        [1.4, 1.7, 40],
+        [56, 48],
+        stroke('M-18 -12L0 -34L18 -14L-2 -8L-18 -12M0 -34L-2 -8', INK, 2.6),
+        disc(-18, -12, 6.5, C.sky),
+        disc(0, -36, 7.5, C.yellow),
+        disc(18, -14, 6.5, C.pink),
+        disc(-2, -7, 5.5, C.leaf),
+      ),
+    ),
+  // Two turbines, and the hut that listens to them.
+  'every-second': () =>
+    all(
+      field(0, 0.3, 2.8, 2.5, C.leaf),
+      ...(
+        [
+          [0.7, 0.9, 74],
+          [2.2, 1.3, 60],
+        ] as const
+      ).map(([x, y, h]) =>
+        upright(
+          [x, y, 0],
+          [48, h + 26],
+          shape(`M-3 0L-1.4 ${-h}h2.8L3 0z`, C.white),
+          shape(`M0 ${-h}l-3.500 -24 6 1zM0 ${-h}l22 9 -4 4.500zM0 ${-h}l-19 14 -1 -6z`, C.white),
+          disc(0, -h, 3.6, C.steel),
+        ),
+      ),
+      block([0.5, 1.8], [1.3, 0.9], [0, 20], C.cream),
+      onLeft(0.5, 2.7, 17, stroke('M4 11l5 -6 5 4 5 -8 7 7', C.red, 2)),
+      gable([0.4, 1.7], [1.5, 1.1], [20, 11], C.blue, C.cream),
+    ),
+  // A running track, and four drawers where five would fit.
+  'one-drawer-each': () =>
+    all(
+      tube([1.45, 1.5], 1.35, [0, 5], C.orange, { top: C.orange }),
+      tube([1.45, 1.5], 0.95, [5, 0.1], C.leaf, { top: C.leaf }),
+      block([0.9, 0.9], [1.1, 1.1], [5, 64], C.slate),
+      onLeft(
+        0.9,
+        2,
+        66,
+        ...[C.blue, C.orange, C.green, C.purple].map((color, i) =>
+          rect(3, 3 + i * 14, 21, 11, color),
+        ),
+      ),
+      onRight(2, 2, 66, windows([26, 54], [2, 4], C.sky)),
+      upright(
+        [1.45, 1.45, 69],
+        [30, 34],
+        rect(-4, -31, 8, 31, C.red),
+        disc(0, -16, 10.5, C.white),
+        stroke('M0 -22v6l4 3', INK, 2.2),
+      ),
+    ),
   // One tower, cut in three.
   'shard-happens': () =>
     all(

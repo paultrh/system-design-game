@@ -1,0 +1,375 @@
+/* Rapid fire: a need above, the drawers below. It fits on a phone without scrolling. */
+.drill {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  max-width: 920px;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: 12px 20px 20px;
+}
+.drill__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drill__bar h1 {
+  flex: 1;
+  font-size: 24px;
+}
+.drill__score {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.drill__score strong {
+  min-width: 4ch;
+  font-size: 26px;
+  text-align: right;
+}
+.drill__multiplier {
+  padding: 3px 9px 1px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 800;
+}
+.drill__multiplier.is-on {
+  border-color: var(--ink);
+  background: var(--accent);
+  color: var(--ink);
+}
+.drill__lives {
+  display: flex;
+  gap: 5px;
+}
+.drill__lives i {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+}
+.drill__lives .is-left {
+  border-color: var(--ink);
+  background: var(--danger);
+}
+
+.drill__start,
+.drill__end {
+  display: grid;
+  gap: 16px;
+  place-content: center;
+  justify-items: center;
+  max-width: 560px;
+  margin-inline: auto;
+  text-align: center;
+}
+.drill__start h2 {
+  font-size: 40px;
+  line-height: 1.05;
+}
+.drill__start p {
+  font-size: 18px;
+}
+.drill__record {
+  font-weight: 700;
+}
+.drill__total {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.drill__play {
+  display: grid;
+  grid-template-rows: minmax(250px, 420px) auto;
+  align-content: center;
+  gap: 18px;
+  padding-top: 8px;
+}
+.need {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 18px;
+  overflow: hidden;
+  padding: 30px 32px 24px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: var(--panel);
+  text-align: center;
+}
+.need h2 {
+  max-width: 24ch;
+  margin-inline: auto;
+  font-size: clamp(24px, 4vw, 38px);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.need.is-right {
+  border-color: var(--ok);
+}
+.need.is-wrong {
+  border-color: var(--danger);
+}
+.need__time {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 10px;
+  background: var(--paper-deep);
+}
+.need__time i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.need__time .is-short {
+  background: var(--danger);
+}
+/* The room is there from the start, so that nothing jumps. */
+.need__why {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 12px;
+  min-height: 104px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+.need__why p {
+  max-width: 48ch;
+}
+
+.drawers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.drawer {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 3px;
+  padding: 14px 8px 11px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.drawer:hover:enabled {
+  background: #fff6d6;
+}
+.drawer:active:enabled {
+  translate: 0 2px;
+}
+.drawer span:not(.chip) {
+  color: var(--muted);
+  font-size: 14px;
+}
+.drawer kbd {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.drawer.is-right {
+  border-color: var(--ok);
+  background: #d9f2e8;
+}
+.drawer.is-wrong {
+  border-color: var(--danger);
+  background: #fbe0e3;
+}
+.drawer.is-out {
+  opacity: 0.45;
+}
+
+.missed {
+  margin-top: 8px;
+  text-align: left;
+}
+.missed ul {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+.missed li {
+  display: flex;
+  gap: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .need.is-wrong {
+    animation: shake 0.3s;
+  }
+}
+@keyframes shake {
+  25% {
+    translate: -7px;
+  }
+  75% {
+    translate: 7px;
+  }
+}
+
+@media (max-width: 640px) {
+  .drill {
+    padding: 8px 12px 12px;
+  }
+  .drill__play {
+    gap: 12px;
+  }
+  .need {
+    padding: 24px 16px 14px;
+  }
+  .drawers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .drawer {
+    padding: 8px 6px 6px;
+  }
+  .drawers:not([data-count='4']) .drawer .chip,
+  .drawer kbd {
+    display: none;
+  }
+}
+
+/* A phone on its side: the need on the left, the drawers under the right thumb. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .drill {
+    max-width: none;
+    padding: 6px 12px 8px;
+  }
+  .drill__play {
+    grid-template-rows: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .drawers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: stretch;
+  }
+  .drawer {
+    align-content: center;
+    padding: 5px 6px 3px;
+  }
+  .drawer .chip,
+  .drawer kbd {
+    display: none;
+  }
+  .need {
+    gap: 8px;
+    padding: 18px 16px 8px;
+  }
+  .need h2 {
+    font-size: 21px;
+  }
+  .need__why {
+    min-height: 92px;
+    font-size: 15px;
+  }
+}
+
+/* On a phone nothing scrolls while the clock runs. */
+@media (max-width: 640px), (max-height: 520px) {
+  .drill:has(.drill__play) {
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+  }
+  .drill:has(.drill__play) h1 {
+    font-size: 18px;
+    white-space: nowrap;
+  }
+  .drill__play {
+    grid-template-rows: minmax(0, 420px) auto;
+    min-height: 0;
+  }
+  .drill__score {
+    gap: 9px;
+  }
+  .drill__score strong {
+    font-size: 21px;
+  }
+}
+@media (max-width: 640px) and (max-height: 740px) {
+  .drawer .chip {
+    display: none;
+  }
+  .need {
+    gap: 10px;
+  }
+  .need h2 {
+    font-size: 21px;
+  }
+  .need__why {
+    min-height: 128px;
+    font-size: 15px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .drill__play {
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+  }
+  .drawers {
+    grid-auto-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .drawers[data-count='8'] {
+    gap: 6px;
+  }
+  .drawers[data-count='8'] span {
+    display: none;
+  }
+}
+
+.drawer .tag {
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  padding: 1px 6px 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.missed a {
+  white-space: nowrap;
+}
+.daily {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1.5px solid var(--line);
+}
+.daily__marks {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.daily__marks i {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--danger);
+}
+.daily__marks .is-right {
+  background: var(--ok-bright);
+}
+/* A finger needs more than a line of text. */
+@media (pointer: coarse) {
+  .drill a[href^='#/level'] {
+    display: inline-block;
+    padding-block: 11px;
+  }
+}

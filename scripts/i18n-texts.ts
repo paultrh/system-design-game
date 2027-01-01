@@ -1,11 +1,14 @@
 import { globSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
+import { CARDS, GOOD_AT } from '../src/core/drill/cards';
 import { INTERVIEWS } from '../src/core/interview';
 import { COMPONENTS } from '../src/core/ops/components';
 import { DIFFICULTY } from '../src/core/ops/difficulty';
 import { FLOW_INFO } from '../src/core/ops/flows';
 import { INSIDES } from '../src/core/ops/insides';
 import { LEVELS } from '../src/core/ops/levels';
+import { BANDS } from '../src/core/ops/call';
+import { STAGES } from '../src/core/ops/reward';
 import { SOLUTIONS } from '../src/core/ops/solutions';
 import { LIBRARY } from '../src/core/ops/library';
 import { TRAFFIC } from '../src/core/ops/traffic';
@@ -61,7 +64,17 @@ export function englishTexts(): Record<string, string[]> {
   return {
     game: once([
       ...textsInCode(),
-      ...textsIn([COMPONENTS, INSIDES, TRAFFIC, FLOW_INFO, DIFFICULTY]),
+      ...textsIn([
+        COMPONENTS,
+        INSIDES,
+        TRAFFIC,
+        FLOW_INFO,
+        DIFFICULTY,
+        STAGES,
+        GOOD_AT,
+        CARDS,
+        BANDS,
+      ]),
     ]),
     campaign: once(textsIn([LEVELS, SOLUTIONS])),
     library: once(textsIn(LIBRARY)),

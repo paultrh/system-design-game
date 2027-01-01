@@ -5,7 +5,7 @@ export const webCrawler: Interview = {
   id: 'web-crawler',
   title: 'Design a web crawler',
   company: 'As asked about Google',
-  act: 6,
+  act: 7,
   concepts: ['Work queues', 'Politeness', 'Seen it before?', 'Endless traps'],
   practice: ['black-friday', 'shard-happens'],
   prompt:
@@ -239,7 +239,10 @@ export const webCrawler: Interview = {
           { kind: 'write', rate: 16 },
           { kind: 'read', rate: 7 },
         ],
-        incidents: [{ at: 20, type: 'zoneOutage', zone: 'A', duration: 10 }],
+        incidents: [
+          { at: 20, type: 'crash', target: 'server' },
+          { at: 26, type: 'crash', target: 'server' },
+        ],
         bonus: 0,
       },
     ],

@@ -199,6 +199,14 @@ const dataCentre = () =>
       each([0.55, 1.45], (y) => tube([x, y], 0.27, [24, 5], C.steel, { top: C.slate })),
     ),
   );
+/** Data of four kinds, each in a tank of its own. */
+const silos = () =>
+  all(
+    tube([0.55, 0.55], 0.42, [0, 34], C.blue, { rings: 2, top: C.sky }),
+    tube([1.5, 0.6], 0.42, [0, 26], C.orange, { rings: 1, top: C.cream }),
+    tube([0.6, 1.5], 0.42, [0, 24], C.leaf, { rings: 1, top: C.cream }),
+    tube([1.5, 1.5], 0.42, [0, 32], C.purple, { rings: 2, top: C.cream }),
+  );
 
 /** Skyscrapers. No two alike. */
 const steps = (color: string, glass: string) =>
@@ -355,6 +363,23 @@ export const DISTRICTS: readonly District[] = [
       observatory(),
       pond(),
       flats(42, C.white, 3, C.sky),
+      grove(),
+    ],
+  },
+  {
+    ground: '#c3bfe0',
+    street: '#aca7d0',
+    density: 0.6,
+    border: 'street',
+    buildings: [
+      dataCentre(),
+      all(rack(0.2, 0.3, 40), rack(1.05, 0.3, 28), rack(0.2, 1.15, 28), rack(1.05, 1.15, 40)),
+      grove(),
+      silos(),
+      flats(46, C.white, 3, C.purple),
+      pylon(),
+      vault(),
+      round(48, C.steel, 4, C.leaf),
       grove(),
     ],
   },

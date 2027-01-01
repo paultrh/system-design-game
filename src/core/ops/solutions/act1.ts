@@ -56,7 +56,7 @@ export const act1: Readonly<Record<string, Solution>> = {
     why: [
       'Servers ask the cache first. The cache is linked to the database, so it can look up what it does not have yet.',
       'With the cache in place, the servers are the next to fill up. A third one joins, with the same links.',
-      'More readers need more places on the servers. A bigger one costs less than another machine. The database can stay small, because the cache does most of its work.',
+      'More readers need more places on the servers. A bigger one needs no new links. The database can stay small, because the cache does most of its work.',
     ],
     prebuilt: ['lb', 's1', 's2', 'd'],
     waves: [

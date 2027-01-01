@@ -14,14 +14,16 @@ export const casesPanel = ({ act, cases }: Act, { interviews }: Save): TemplateR
     ${
       act === EXPERT_ACT
         ? t('They use everything you have learnt. About 15 minutes each.')
-        : t('Best taken after the levels of this act. About 15 minutes each.')
+        : t(
+            'Best taken after the levels of this act. They only ask about what you have covered so far. About 15 minutes each.',
+          )
     }
   </p>
   <ul class="case-links">
     ${cases.map(({ id, title, company }) => {
       const best = interviews[id];
       return html`<li>
-        <a href="#/interview/${id}" class=${isPassed(best) ? 'is-done' : ''}>
+        <a href="#/interview/${id}/campaign" class=${isPassed(best) ? 'is-done' : ''}>
           ${icon(isPassed(best) ? 'check' : 'play', 16)}
           <span>
             <strong>${title}</strong>

@@ -13,16 +13,18 @@ test('a newcomer can follow the hints and win the first level', async ({ page })
 
   const board = new Board(page);
   const hint = page.getByTestId('hint');
-  await expect(hint).toContainText('1/5');
+  await expect(hint).toContainText('1/6');
+  // The first time that a part appears, a hand points at it and the game says what it is.
+  await expect(page.getByTestId('coach')).toContainText('a machine that runs your code');
   await board.place('server', 4, 4);
-  await expect(hint).toContainText('2/5');
+  await expect(hint).toContainText('2/6');
   await board.link([1, 4], [4, 4]);
-  await expect(hint).toContainText('3/5');
+  await expect(hint).toContainText('3/6');
   await board.place('db', 7, 4);
-  await expect(hint).toContainText('4/5');
+  await expect(hint).toContainText('4/6');
   // Drawn backwards on purpose: the game understands anyway.
   await board.link([7, 4], [4, 4]);
-  await expect(hint).toContainText('5/5');
+  await expect(hint).toContainText('5/6');
 
   await page.getByTestId('speed').fill('2');
   for (let wave = 1; wave <= 3; wave++) {
@@ -31,8 +33,27 @@ test('a newcomer can follow the hints and win the first level', async ({ page })
       await expect(page.getByText(`Next, wave ${wave + 1} of 3`)).toBeVisible({ timeout: 30_000 });
     }
     if (wave === 2) {
+      await expect(hint).toContainText('6/6');
+      // A hand shows where to press: the server, then its button.
+      const spot = page.locator('.coach__spot');
+      const covers = async (box: { x: number; y: number }) => {
+        await expect
+          .poll(async () => {
+            const lit = (await spot.boundingBox())!;
+            const [dx, dy] = [box.x - lit.x, box.y - lit.y];
+            return dx > 0 && dy > 0 && dx < lit.width && dy < lit.height;
+          })
+          .toBe(true);
+      };
+      await covers(await board.pixel(4, 4));
       await board.click(4, 4);
-      await page.keyboard.press('u');
+      await expect(hint).toContainText('make it bigger');
+      const button = page.getByRole('button', { name: /^Upgrade/ });
+      const { x, y, width, height } = (await button.boundingBox())!;
+      await covers({ x: x + width / 2, y: y + height / 2 });
+      await button.click();
+      await expect(page.getByTestId('coach')).toHaveCount(0);
+      await expect(hint).toHaveCount(0);
     }
   }
   await expect(page.getByText('Still standing')).toBeVisible({ timeout: 30_000 });
@@ -85,7 +106,7 @@ test('dragging a part moves it, and its connections follow', async ({ page }) =>
   const hint = page.getByTestId('hint');
   await board.place('server', 4, 4);
   await board.link([1, 4], [4, 4]);
-  await expect(hint).toContainText('3/5');
+  await expect(hint).toContainText('3/6');
   await expect(page.getByLabel('Sell')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('Sell')).toBeHidden();
@@ -93,7 +114,7 @@ test('dragging a part moves it, and its connections follow', async ({ page }) =>
   await board.place('db', 9, 6);
   // The dot is found at the new place only.
   await board.link([6, 6], [9, 6]);
-  await expect(hint).toContainText('5/5');
+  await expect(hint).toContainText('5/6');
 });
 
 /** The feet of the founder are on the disc of a stop. */
@@ -119,7 +140,8 @@ async function withWins(page: Page, count: number): Promise<void> {
   await page.goto('/#/campaign');
 }
 
-const stopOf = (page: Page, title: string) => page.getByRole('button', { name: `: ${title}, ` });
+/** A link that starts the level, or a button as long as the level is locked. */
+const stopOf = (page: Page, title: string) => page.getByLabel(`: ${title}, `);
 
 test('levels open one after the other, or all at once, from the keyboard', async ({ page }) => {
   await page.goto('/#/campaign');
@@ -134,17 +156,17 @@ test('levels open one after the other, or all at once, from the keyboard', async
   await expect(panel).toContainText('Pretty Pictures');
   await expect(panel).toContainText('first');
   await expect(page.getByTestId('play')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(stop).toBeFocused();
 
   await page.getByRole('button', { name: 'Open every level' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.stop.is-open')).toHaveCount(LEVELS.length - 1);
+  await page.locator('.stop.is-next a').focus();
+  await expect(panel).toContainText('Hello, World');
   await stop.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('play')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(stop).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('play')).toBeFocused();
+  await expect(panel).toContainText('Pretty Pictures');
+  await expect(page.getByTestId('play')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('dialog').getByRole('heading', { name: 'Pretty Pictures' }),
@@ -157,7 +179,7 @@ test('the map opens where the player is, and says how each level went', async ({
   const here = stopOf(page, next.title);
   await expect(here).toBeInViewport({ ratio: 1 });
   await expect(here).toHaveAttribute('aria-current', 'step');
-  await expect(here).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.stop.is-chosen')).toContainText(next.title);
   await expect(page.locator('[aria-current=step]')).toHaveCount(1);
   await expect(page.locator('.founder .scene')).toBeVisible();
   await standsOn(page, next.title);
@@ -165,7 +187,7 @@ test('the map opens where the player is, and says how each level went', async ({
   const won = stopOf(page, LEVELS[7]!.title);
   await expect(won).toHaveAccessibleName(/2 of 3 stars/);
   await expect(won.locator('.is-earned')).toHaveCount(2);
-  await won.click();
+  await won.hover();
   const panel = page.locator('.campaign__panel');
   await expect(panel).toContainText(LEVELS[7]!.company);
   await expect(panel).toContainText(LEVELS[7]!.concept);
@@ -176,14 +198,31 @@ test('the map opens where the player is, and says how each level went', async ({
   await expect(panel).toContainText(next.title);
 });
 
+test('a click on a level of the map starts it, and a locked one says why not', async ({ page }) => {
+  await withWins(page, 2);
+  const locked = LEVELS[3]!;
+  await stopOf(page, locked.title).click();
+  await expect(page.locator('.campaign__panel')).toContainText('Finish level 3 first');
+  await expect(page).toHaveURL(/#\/campaign$/);
+  // The founder stands on the next level, and must not be in the way.
+  for (const { id, title } of [LEVELS[2]!, LEVELS[0]!]) {
+    await stopOf(page, title).click();
+    await expect(page).toHaveURL(new RegExp(`#/level/${id}$`));
+    await expect(page.getByRole('dialog').getByRole('heading', { name: title })).toBeVisible();
+    await page.goto('/#/campaign');
+  }
+});
+
 test('the interview cases of an act stand by the road', async ({ page }) => {
   await page.goto('/#/campaign');
-  await page.getByRole('button', { name: /Interviews, Act II: Garage$/ }).click();
+  await page.getByRole('button', { name: /Interviews, Act III: First office$/ }).click();
   await page
     .locator('.campaign__panel')
     .getByRole('link', { name: /URL shortener/ })
     .click();
   await expect(page.getByRole('heading', { name: /URL shortener/ })).toBeVisible();
+  // Here, it only asks about what this act has covered.
+  await expect(page).toHaveURL(/url-shortener\/campaign$/);
 });
 
 test('whoever survives every level stands at the end of the road', async ({ page }) => {
@@ -241,6 +280,30 @@ test('a server evolves into a group, in place and with its links', async ({ page
   await expect(inspector.getByText('Served')).toBeVisible();
 });
 
+test('a group dropped on a server takes its place, and its links', async ({ page }) => {
+  await page.goto('/#/level/surge-pricing');
+  await page.getByTestId('begin').click();
+  const board = new Board(page);
+  await board.place('asg', 8, 4);
+  await expect(page.getByLabel('Selected component')).toContainText('Autoscaling group');
+  await expect(page.getByText('Every kind of traffic has a path.')).toBeVisible();
+  // Any other part finds the square taken.
+  await board.place('server', 8, 4);
+  await expect(page.getByText('This spot is taken.')).toBeVisible();
+});
+
+test('a server gets a twin in one click, and one undo takes it back', async ({ page }) => {
+  await page.goto('/#/level/read-heavy');
+  await page.getByTestId('begin').click();
+  const board = new Board(page);
+  await board.click(7, 3);
+  await page.getByTestId('twin').click();
+  // A server more, for 100 dollars, and everything still has a path.
+  await expect(page.getByText('$810')).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect(page.getByText('$710')).toBeVisible();
+});
+
 test('progress can be exported, then imported in another browser', async ({ page, browser }) => {
   await page.goto('/');
   await page.evaluate(() =>
@@ -259,6 +322,24 @@ test('progress can be exported, then imported in another browser', async ({ page
   await expect(other.getByText('Progress imported.')).toBeVisible();
   await expect(stars).toContainText('3 /');
   await other.close();
+});
+
+test('what an upgrade adds shows while its button is pointed at', async ({ page }) => {
+  await page.goto('/#/level/surge-pricing');
+  await page.getByTestId('begin').click();
+  const board = new Board(page);
+  await board.click(8, 4);
+  const upgrade = page.locator('[data-coach=upgrade]');
+  const gain = page.locator('.inspector .gain').first();
+  await expect(upgrade).toBeVisible();
+  await expect(gain).toBeHidden();
+  const before = await upgrade.boundingBox();
+  await upgrade.hover();
+  await expect(gain).toBeVisible();
+  await expect(upgrade).toHaveCSS('border-color', 'rgb(26, 156, 116)');
+  expect(await upgrade.boundingBox()).toEqual(before);
+  await page.locator('.inspector h2').hover();
+  await expect(gain).toBeHidden();
 });
 
 test('time can be slowed down and sped up', async ({ page }) => {
@@ -361,9 +442,12 @@ for (const [screen, width, height] of [
     await page.getByTestId('begin').click();
     if (height < 400) await page.getByTestId('wave-pill').click();
     const card = page.locator('.forecast');
-    const box = await card.boundingBox();
     const rows = card.locator('[data-traffic]');
     expect(await rows.count()).toBeGreaterThan(1);
+    // On its side, a phone shows the call first: the card must not scroll while it is measured.
+    await rows.last().hover();
+    await page.mouse.move(0, 0);
+    const box = await card.boundingBox();
     for (const row of await rows.all()) {
       await row.hover();
       expect(await card.boundingBox()).toEqual(box);

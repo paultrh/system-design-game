@@ -1,4 +1,6 @@
+import { postMortem } from '../ops/post-mortem';
 import { decimal, inSentence, listOf, t } from '../shared/i18n';
+import { boardOf } from '../ops/board';
 import type { Scenario } from '../ops/level';
 import type { OpsSim } from '../ops/sim';
 import { COMPONENTS } from '../ops/components';
@@ -54,6 +56,8 @@ export interface Scorecard {
   total: number;
   outOf: number;
   verdict: string;
+  /** The area without any point that keeps a good total from a pass. */
+  blank?: string;
   review: Review[];
 }
 
@@ -67,13 +71,19 @@ export function rateEstimate(
   return factor <= CLOSE ? 'strong' : factor <= FAR ? 'fair' : 'weak';
 }
 
+/** The part that you would run yourself, for one that the provider sells in its place. */
+const builtAs = (rented: ComponentKind) =>
+  (['db', 'cache', 'worker'] as const).filter((kind) => COMPONENTS[kind].evolvesInto === rented);
+
 export function reportOf(sim: OpsSim): RunReport {
   const components: RunReport['components'] = {};
   const dropped: RunReport['dropped'] = {};
   const zones = new Map<ComponentKind, Set<string>>();
   for (const node of sim.nodes) {
     if (node.kind === 'internet') continue;
-    components[node.kind] = (components[node.kind] ?? 0) + 1;
+    // Whoever rents a cache has a cache.
+    for (const kind of [node.kind, ...builtAs(node.kind)])
+      components[kind] = (components[kind] ?? 0) + 1;
     dropped[node.kind] = (dropped[node.kind] ?? 0) + node.stats.dropped;
     if (!COMPONENTS[node.kind].zonal) continue;
     // A database and its replica back each other up.
@@ -99,6 +109,12 @@ export function reportOf(sim: OpsSim): RunReport {
 
 /** Parts that wait on a saturated store look guilty too, so stores are judged first. */
 function bottleneckOf(sim: OpsSim): ComponentKind | null {
+  // After a defeat, only the phase that ended the test counts.
+  const { cause } = sim.phase === 'lost' ? postMortem(sim) : { cause: null };
+  // Bugs and the like are nobody's lack of room.
+  if (cause && cause.nodeId === undefined) return null;
+  const broken = [...sim.nodes].find(({ id }) => id === cause?.nodeId);
+  if (broken && broken.kind !== 'internet') return broken.kind;
   const worst = (measure: (node: OpsNode) => number, least: number) =>
     [...sim.nodes].filter((n) => measure(n) > least).sort((a, b) => measure(b) - measure(a))[0];
   const saturated = (n: OpsNode) =>
@@ -164,20 +180,16 @@ export function followUpsFor(
   return [...promise, ...own, ...mixed].slice(0, FOLLOW_UPS);
 }
 
-/** Same board, one more wave and some money to fix what broke. */
+/** Same board, and some money to fix what broke. The test goes on from there: a fix is proven by what stopped it. */
 export function rematch(sim: OpsSim): Scenario {
-  const nodes = [...sim.nodes].filter((n) => n.kind !== 'internet');
-  const index = new Map(nodes.map((n, i) => [n.id, i]));
-  index.set(sim.internet.id, -1);
   const { waves } = sim.level;
   return {
     ...sim.level,
     cash: Math.max(0, Math.round(sim.cash)) + REPAIR_CASH,
-    prebuilt: {
-      nodes: nodes.map(({ kind, x, y, level }) => ({ kind, x, y, level })),
-      links: [...sim.topology.links.values()].map((l) => [index.get(l.from)!, index.get(l.to)!]),
-    },
-    waves: [{ ...waves.at(-1)!, hidden: undefined }],
+    prebuilt: boardOf(sim),
+    waves: waves
+      .slice(Math.min(sim.waveIndex, waves.length - 1))
+      .map((wave) => ({ ...wave, hidden: undefined })),
   };
 }
 
@@ -217,6 +229,7 @@ export function score(
     total,
     outOf,
     verdict: verdictFor(total / outOf, scores, first.survived),
+    blank: total / outOf >= 0.6 ? scores.find((s) => s.points === 0)?.area : undefined,
     review: reviewOf(interview, answers, first),
   };
 }
@@ -331,7 +344,16 @@ function scoreResilience(first: RunReport, rerun: RunReport | null): Score {
       ...(spread
         ? [t('Nothing depends on a single zone.')]
         : [t('One zone only: {names}.', { names: names.join(', ') })]),
-      ...(rerun ? [rerun.survived ? t('Your fix held.') : t('The fix did not hold.')] : []),
+      ...(last.survived ? [] : [t('The design went down, so nothing else counts here.')]),
+      ...(rerun
+        ? [
+            !rerun.survived
+              ? t('The fix did not hold.')
+              : first.survived
+                ? t('It held again.')
+                : t('Your fix held. The missing point is for the first design, which went down.'),
+          ]
+        : []),
     ],
   };
 }

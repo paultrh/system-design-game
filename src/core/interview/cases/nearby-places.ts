@@ -338,11 +338,21 @@ export const nearbyPlaces: Interview = {
         'One index per part of the world, close to its users',
         'Good for speed, and a natural next step. Paris in the evening is still too much for one copy.',
       ),
-      weak(
-        'shard',
-        'Split it over 50 machines by place id, so that each one holds less',
-        'Each search must now ask all 50, because neighbours have unrelated ids. You made it slower.',
-      ),
+      {
+        ...weak(
+          'shard',
+          'Split it over 50 machines by place id, so that each one holds less',
+          'Each search must now ask all 50, because neighbours have unrelated ids. You made it slower.',
+        ),
+        later: {
+          needs: 'shard',
+          until: weak(
+            'database',
+            'Let the database answer the searches that the index has no time for',
+            'It would read every place in town for each search. The part that is too slow would get the overflow.',
+          ),
+        },
+      },
     ]),
   ],
   references: [

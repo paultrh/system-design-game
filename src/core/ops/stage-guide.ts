@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LANGUAGES, currentLanguage } from '../shared/i18n';
 import { COMPONENTS } from './components';
-import { entryOf, LANE, REGION_LEFT, spansZones } from './regions';
+import { entryOf, LANE, REGION_LEFT, spansZones, zonesBesideLane } from './regions';
 import { PARTS, STAGE_HEADER, StageSchema, TRAFFIC_KINDS, stageFrom } from './stage';
 import { LEVELS } from './levels';
 import { TRAFFIC } from './traffic';
@@ -14,6 +14,7 @@ import type { ComponentKind, Op } from './types';
  */
 export function stageGuide(): string {
   const entry = entryOf({ name: '', share: 1, ping: 0 });
+  const [a, b, c] = zonesBesideLane(3).map(({ from, to }) => `${from} to ${to - 1}`);
   return `# How to write a stage
 
 A stage is an exercise for a system design game: a tower defense where the towers are servers and the
@@ -39,7 +40,10 @@ Requests flow from left to right. \`prebuilt\` is what stands there at the start
 that works today and will not survive tomorrow. \`links\` are pairs [from, to] of positions in \`nodes\`, and -1 is
 the internet. Links go one way, towards the part that is asked. Leave \`tapes\` out.
 With \`zones\`, your region starts at x ${REGION_LEFT}: zone A is rows 0 to ${LANE.top - 1}, and zone B rows ${LANE.bottom + 1} to ${BOARD_ROWS - 1}.
-Rows ${LANE.top} and ${LANE.bottom}, between them, are for what runs in both zones, and for nothing else: ${PARTS.filter(spansZones).join(', ')}.
+With \`zones\` set to 3 instead of true, zone A is rows ${a}, zone B rows ${b}, and zone C rows ${c}.
+Rows ${LANE.top} and ${LANE.bottom}, between them, are for what runs in every zone, and for nothing else: ${PARTS.filter((kind) => spansZones(kind)).join(', ')}.
+Parts in \`own\` are single machines that the player runs: they stand in one zone, and die with it. Two of the same
+kind, linked, are twins: one takes over from the other. Leave \`own\` out, and the provider runs them.
 Only cdn, limiter and waf may stand further left, next to the users.
 With \`regions\`, the first one is home and has no \`area\`, and the shares add up to 1.
 
@@ -86,7 +90,7 @@ function describePart(kind: ComponentKind): string {
     calls.length > 0 && `Links to ${calls.join(', ')}.`,
     COMPONENTS.internet.calls.includes(kind) && 'The internet links to it.',
     zonal && 'Dies with its zone.',
-    spansZones(kind) && 'Runs in both zones.',
+    spansZones(kind) && 'Runs in every zone.',
   ]
     .filter(Boolean)
     .join(' ');

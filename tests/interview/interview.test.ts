@@ -331,6 +331,32 @@ describe('scoring', () => {
     expect(again.topology.links.size).toBe(sim.topology.links.size);
   });
 
+  it('hands the settings back as well', () => {
+    const sim = new OpsSim({
+      ...test(DESIGNS.singleZone).level,
+      ceilings: true,
+      copiesLag: true,
+      prebuilt: {
+        nodes: [
+          { kind: 'asg', x: 4, y: 2, minimum: 3, scaleAt: 0.5 },
+          { kind: 'limiter', x: 2, y: 2, ceiling: 60 },
+          { kind: 'db', x: 8, y: 2, safe: true },
+        ],
+        links: [[-1, 1]],
+      },
+    });
+    const settings = (s: OpsSim) =>
+      [...s.nodes].map(({ kind, minimum, scaleAt, ceiling, safe }) => [
+        kind,
+        minimum,
+        scaleAt,
+        ceiling,
+        safe,
+      ]);
+    expect(settings(sim)).toContainEqual(['asg', 3, 0.5, 0, false]);
+    expect(settings(new OpsSim(rematch(sim)))).toEqual(settings(sim));
+  });
+
   it('does not give the answer away by its position', () => {
     const { options } = urlShortener.decisions[0]!;
     const first = new Set(

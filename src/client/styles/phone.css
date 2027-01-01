@@ -173,13 +173,14 @@
 
 .hud__wave {
   position: absolute;
-  bottom: 6px;
+  /* Low and small: on some boards, users live right above it. */
+  bottom: 3px;
   left: 6px;
   display: flex;
   align-items: center;
   gap: 4px 10px;
-  min-height: 40px;
-  padding: 3px 14px 2px;
+  min-height: 28px;
+  padding: 2px 12px 0;
   border: 2px solid var(--ink);
   border-radius: 20px;
   background: linear-gradient(to right, #ffe9a6 var(--done), transparent var(--done)) var(--panel);
@@ -197,6 +198,9 @@
   min-height: 25px;
   padding: 2px 10px 0;
   border-width: 1.5px;
+}
+.hud__wave .is-trouble {
+  color: var(--danger);
 }
 .hud__wave span {
   display: flex;
@@ -217,6 +221,16 @@
 }
 .ops--phone .guide:not(.guide--pager) {
   pointer-events: none;
+}
+/* Over the empty rows at the top: under the shop, it would cover the users that it speaks of. */
+.ops--phone .coach__words {
+  --wide: min(440px, 100vw - 180px);
+  top: 40px;
+  left: calc(var(--rail) + var(--notch-left) + 12px);
+  padding: 7px 14px 5px;
+  font-size: 15px;
+  line-height: 1.25;
+  transform: none;
 }
 .ops--phone .toast {
   top: 38px;
@@ -373,6 +387,9 @@
   background: var(--accent);
   text-align: center;
 }
+.turn .btn--quiet {
+  color: var(--ink);
+}
 .turn__phone {
   animation: turn-phone 2.4s ease-in-out infinite;
 }
@@ -413,10 +430,12 @@
   }
   .inside__body {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
+    align-items: start;
     gap: 14px;
   }
   .inside__drawing {
+    position: sticky;
+    top: 12px;
     max-height: calc(100dvh - 130px);
   }
   .inside dl {

@@ -1,5 +1,6 @@
-import { inSentence, listOf, t } from '../shared/i18n';
-import { COMPONENTS, SATURATED, slotsOf, upgradeCost } from './components';
+import { inSentence, listOf, percentage, t } from '../shared/i18n';
+import { OVERFULL, atFullSize, expectedLoads } from './capacity';
+import { COMPONENTS, SATURATED, isZonal, slotsOf, upgradeCost } from './components';
 import { sideDoors, unusedParts } from './flaws';
 import { FLOW_OF } from './flows';
 import { offeredParts } from './offer';
@@ -36,10 +37,23 @@ const MISSING: Partial<Record<Op, string>> = {
   hold: t('Live connections need a gateway, or an app server, behind the internet.'),
   feed: t('Servers need a database, or a timeline store that queue workers keep up to date.'),
   find: t('Servers need a link to a database, or to a search index fed by one.'),
-  item: t('Servers need a link to a key-value store, or to a database, to save carts.'),
+  item: t(
+    'Servers need a link to a key-value store, or to a database, to find items by their key.',
+  ),
   record: t('Servers need a link to a database to store sales.'),
   tally: t('Something must count each sale: a database, or a data warehouse.'),
   sum: t('Servers need a link to a database or a data warehouse to draw reports.'),
+  gather: t(
+    'Servers need a link to the store where products are saved: a database, or a document store.',
+  ),
+  save: t('Servers need a link to a database, or to a document store, to save products.'),
+  hop: t('Servers need a link to a database, or to a graph database fed by one.'),
+  append: t(
+    'Servers need a link to a database, or to a time-series database, to store measurements.',
+  ),
+  range: t(
+    'A chart needs all the measurements between two moments. A database or a time-series database can find them, if every measurement is saved there. A simple key-value store finds one key at a time.',
+  ),
   transcode: t(
     'Link servers to a queue, the queue to a transcoder, and the transcoder to object storage.',
   ),
@@ -59,6 +73,12 @@ const FILLED_BY: Partial<Record<ComponentKind, string>> = {
   keyval: t(
     'Some servers save carts in another store, so customers would find theirs empty. Link the same servers to both stores, or keep one.',
   ),
+  document: t(
+    'Some servers save products in another store, so their pages would be missing here. Link all of them to this one.',
+  ),
+  timeseries: t(
+    'Some servers save measurements in another store, so charts would have holes. Link all of them to this one.',
+  ),
   shard: t(
     'A database is in use that this router does not know, so it would look for data in the wrong place. Link the router to every database.',
   ),
@@ -70,7 +90,19 @@ const SLOW_QUERIES = {
   ),
   sum: t('Each report reads every row. Let a data warehouse answer them, and feed it every sale.'),
   item: t(
-    'Carts fill this database, and each is a single item with a key. Let a key-value store keep them, and leave the orders here.',
+    'Small items, each found by its key, fill this database. Let a key-value store keep them, and leave here what needs a real database.',
+  ),
+  gather: t(
+    'Each product is put together from many tables. Let a document store keep products in one piece, and leave the orders here.',
+  ),
+  hop: t(
+    'It follows friendships row by row, and starts again for each friend. Link it to a graph database, and the servers to the graph.',
+  ),
+  append: t(
+    'Measurements never stop, and each one updates the indexes of a big table. Let a time-series database take them.',
+  ),
+  range: t(
+    'Each chart collects measurements from all over a big table. Let a time-series database keep them in order of time, and answer the charts.',
   ),
   feed: t('Each timeline is gathered from scratch. Let queue workers fill a timeline store.'),
 };
@@ -79,6 +111,7 @@ export function advise(sim: OpsSim): Insight[] {
   const waiting = sim.phase === 'build' ? shutOut(sim) : [];
   if (waiting.length > 0) return [...waiting, ...(sim.level.unwarned ? [] : forecastRisks(sim))];
   const insights: Insight[] = [
+    ...halfPairs(sim),
     ...missingPaths(sim),
     ...incompleteStores(sim),
     ...unusedParts(sim),
@@ -135,6 +168,24 @@ function shutOut({ sources, topology }: OpsSim): Insight[] {
     }));
 }
 
+/** Two of a kind that are linked look like a chain, but no request travels from one to the other. */
+function halfPairs({ nodes, topology }: OpsSim): Insight[] {
+  return [...nodes].flatMap((node) => {
+    const twin = topology.twinOf(node);
+    if (!twin || topology.targets(node.id).length > 0) return [];
+    return {
+      id: `pair-${node.id}`,
+      severity: 'critical' as const,
+      nodeId: node.id,
+      title: t('{name} leads nowhere', { name: node.name }),
+      advice: t(
+        'Two of the same kind that are linked stand in for each other: when one dies, the other takes over. No request travels between them, so link {name} to what comes next as well.',
+        { name: node.name },
+      ),
+    };
+  });
+}
+
 /** Traffic announced for this wave that the current design cannot answer. */
 export function missingPaths(sim: OpsSim): Insight[] {
   const insights = new Map<Op, Insight>();
@@ -147,9 +198,11 @@ export function missingPaths(sim: OpsSim): Insight[] {
       severity: 'critical',
       nodeId: gap.node.id,
       title: t(
-        sim.regions.length > 0 && gap.node.kind === 'internet'
-          ? '{name} has no way in for: {traffic}'
-          : 'Nothing can handle: {traffic}',
+        gap.node.kind !== 'internet'
+          ? '{name} has no way to the data for: {traffic}'
+          : sim.regions.length > 0
+            ? '{name} has no way in for: {traffic}'
+            : 'Nothing can handle: {traffic}',
         { name: gap.node.name, traffic: inSentence(TRAFFIC[kind].label) },
       ),
       advice:
@@ -217,12 +270,12 @@ function darkZone(sim: OpsSim, nodes: readonly OpsNode[]): Insight[] {
           name: orphaned.name,
         }),
         advice: t(
-          'Servers in the other zone cannot help without data. Link the database to a replica over there.',
+          'Servers in another zone cannot help without data. Link the database to a replica over there.',
         ),
       }
     : {
         title: t('Zone {zone} is dark', { zone }),
-        advice: t('Whatever runs in the other zone has to carry the load until power is back.'),
+        advice: t('Whatever runs elsewhere has to carry the load until power is back.'),
       };
   return [{ id: 'outage', severity: 'critical', ...what }];
 }
@@ -257,10 +310,10 @@ export function outsideTrouble(sim: OpsSim): Insight[] {
       id: 'split',
       severity: 'critical',
       title: t('The zones cannot reach each other'),
-      advice: t('A copy in the other zone cannot confirm writes. One in the same zone still can.'),
+      advice: t('A copy in another zone cannot confirm writes. One in the same zone still can.'),
     });
   }
-  if (sim.totals.failures.lost > 0) {
+  if (sim.level.copiesLag && sim.totals.failures.lost > 0) {
     insights.push({
       id: 'lost-writes',
       severity: 'critical',
@@ -286,7 +339,7 @@ function partInTrouble(sim: OpsSim, node: OpsNode): Insight[] {
       ),
     });
   }
-  const inDarkZone = COMPONENTS[node.kind].zonal && sim.outage?.zone === sim.zoneOf(node);
+  const inDarkZone = isZonal(node) && sim.outage?.zone === sim.zoneOf(node);
   if (node.downTicks > 0 && !inDarkZone) {
     insights.push(fallen(sim, node));
   }
@@ -337,12 +390,32 @@ export function openConnections(): Insight {
   };
 }
 
+/** Traffic that some other store answers much faster than a database. */
+const SLOW_KINDS: Partial<Record<TrafficKind, keyof typeof SLOW_QUERIES>> = {
+  ...{ report: 'sum', cart: 'item', session: 'item', search: 'find', feed: 'feed' },
+  ...{ product: 'gather', listing: 'gather', suggest: 'hop', trend: 'range', metric: 'append' },
+};
+
+/** Does anybody still ask this store for it? Another one may have taken over. */
+function isAsked({ nodes, topology }: OpsSim, store: OpsNode, op: Op): boolean {
+  // A cache in between passes the question on.
+  const leadsThere = (from: OpsNode): boolean =>
+    topology
+      .candidates(from, op)
+      .some((to) => to === store || (COMPONENTS[to.kind].role === 'proxy' && leadsThere(to)));
+  return [...nodes].some((node) => COMPONENTS[node.kind].role === 'compute' && leadsThere(node));
+}
+
 /** The query that weighs most on a database, among those being asked. */
-function slowQuery(count: (kind: TrafficKind) => number): keyof typeof SLOW_QUERIES | null {
-  if (count('report') > 0) return 'sum';
-  if (count('cart') > 0) return 'item';
-  if (count('search') > count('feed')) return 'find';
-  return count('feed') > 0 ? 'feed' : null;
+function slowQuery(
+  sim: OpsSim,
+  store: OpsNode,
+  count: (kind: TrafficKind) => number,
+): keyof typeof SLOW_QUERIES | null {
+  const [heaviest] = (Object.entries(SLOW_KINDS) as [TrafficKind, keyof typeof SLOW_QUERIES][])
+    .filter(([kind, op]) => count(kind) > 0 && isAsked(sim, store, op))
+    .sort(([a], [b]) => count(b) - count(a));
+  return heaviest?.[1] ?? null;
 }
 
 export function bugsAtLarge(sim: OpsSim): Insight[] {
@@ -361,9 +434,13 @@ export function bugsAtLarge(sim: OpsSim): Insight[] {
           : t('{count} bugs in production', { count: bugs.size }),
       advice: isWatched
         ? t('Click the bug three times to roll back, before it spreads.')
-        : t(
-            'Click the bug three times to roll back, before it spreads. Clicking does not keep up for long: monitoring near the servers does it for you.',
-          ),
+        : [...topology.nodes.values()].some(({ kind }) => kind === 'monitor')
+          ? t(
+              'Click the bug three times to roll back, before it spreads. Your monitoring does not reach this part: move it closer.',
+            )
+          : t(
+              'Click the bug three times to roll back, before it spreads. Clicking does not keep up for long: monitoring near the servers does it for you.',
+            ),
     },
   ];
 }
@@ -405,21 +482,31 @@ export function fallen(sim: OpsSim, node: OpsNode, worn = node.stats.dropped > 0
       ? t('{name} crashed under the load', { name: node.name })
       : t('{name} is down', { name: node.name }),
     advice:
-      alone && unlocked.includes('lb')
-        ? t('It was the only server. Put a load balancer in front and add a second one.')
-        : worn && group
-          ? t(
-              'The rush was faster than the group could grow. Upgrade it, or select it before the wave to keep more servers ready.',
-            )
-          : worn
+      node.own && !sim.topology.twinOf(node)
+        ? t(
+            'It is your own machine, and nobody takes over from it. Place a second one, and link the two.',
+          )
+        : alone && unlocked.includes('lb')
+          ? t('It was the only server. Put a load balancer in front and add a second one.')
+          : worn && group
             ? t(
-                'It refused requests until it fell over. Upgrade it, or share its work with a second one.',
+                'The rush was faster than the group could grow. Upgrade it, or select it before the wave to keep more servers ready.',
               )
-            : unlocked.includes('monitor')
-              ? t('A second one would keep serving. Monitoring nearby shortens recovery.')
-              : t('A second one would keep serving.'),
+            : worn
+              ? t(
+                  'It refused requests until it fell over. Upgrade it, or share its work with a second one.',
+                )
+              : unlocked.includes('monitor')
+                ? t('{twin} Monitoring nearby shortens recovery.', { twin: twinAdvice(sim, node) })
+                : twinAdvice(sim, node),
   };
 }
+
+/** What a second one would do, or what more of them would. */
+const twinAdvice = ({ nodes }: OpsSim, { kind }: OpsNode): string =>
+  [...nodes].filter((node) => node.kind === kind).length > 1
+    ? t('The others had to carry its share. Keep enough of them to do without one.')
+    : t('A second one would keep serving.');
 
 /** Load from which one shard may be called hot. */
 const HOT = 0.75;
@@ -432,15 +519,19 @@ function hotShard(sim: OpsSim, node: OpsNode): Insight | null {
   return hotRecord(node);
 }
 
-export function hotRecord(node: OpsNode): Insight {
+export function hotRecord(node: OpsNode, hasCache = false): Insight {
   return {
     id: `hot-${node.id}`,
     severity: 'critical',
     nodeId: node.id,
     title: t('{name} is full, while the other shards have little to do', { name: node.name }),
-    advice: t(
-      'Everybody wants the same record, and a record lives on one shard. More shards will not divide it. Copies will: put a cache between the servers and the shards.',
-    ),
+    advice: hasCache
+      ? t(
+          'Everybody wants the same record, and your cache did not hold them back. A cache that restarts is empty, and one that is full lets everything pass. Keep two of them.',
+        )
+      : t(
+          'Everybody wants the same record, and a record lives on one shard. More shards will not divide it. Copies will: put a cache between the servers and the shards.',
+        ),
   };
 }
 
@@ -496,9 +587,9 @@ export function saturatedStore(
   /** How much of each kind of traffic made it so. */
   count: (kind: TrafficKind) => number,
 ): Insight {
-  const slow = slowQuery(count);
+  const slow = slowQuery(sim, node, count);
   const advice =
-    (node.kind === 'db' || node.kind === 'replica') && slow
+    (COMPONENTS[node.kind].primary || node.kind === 'replica') && slow
       ? SLOW_QUERIES[slow]
       : node.kind === 'storage'
         ? t('Put a CDN in front so most files never reach it, or upgrade it.')
@@ -512,6 +603,23 @@ export function saturatedStore(
   };
 }
 
+function moreGuard(sim: OpsSim): string {
+  const limiters = [...sim.nodes].filter(({ kind }) => kind === 'limiter');
+  if (limiters.length === 0)
+    return t('Put a rate limiter near the internet so junk is refused early.');
+  const hasFallen = sim.wave?.incidents?.some(
+    (incident) =>
+      incident.type === 'crash' &&
+      incident.target === 'limiter' &&
+      incident.at * TICKS_PER_SECOND <= sim.waveTick,
+  );
+  return hasFallen && limiters.length === 1
+    ? t('Your only rate limiter died, and the bots came in. Give it a second one for company.')
+    : t(
+        'Your rate limiter lets a few of them through, and a few of very many is still a crowd. Upgrade it.',
+      );
+}
+
 export function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
   const floods = [...sim.requests.values()].filter((r) => r.kind === 'flood').length;
   if (floods > sim.requests.size / 3) {
@@ -522,11 +630,7 @@ export function saturatedServer(sim: OpsSim, node: OpsNode): Insight {
       severity: 'critical',
       nodeId: node.id,
       title: t('Servers are busy answering bots'),
-      advice: [...sim.nodes].some(({ kind }) => kind === 'limiter')
-        ? t(
-            'Your rate limiter was down, or let too many through. Upgrade it, or give it a second one for company.',
-          )
-        : t('Put a rate limiter near the internet so junk is refused early.'),
+      advice: moreGuard(sim),
     };
   }
   return {
@@ -554,6 +658,19 @@ function copiesFiles(sim: OpsSim, { id }: OpsNode): boolean {
 
 export function moreServers(sim: OpsSim, node: OpsNode): string {
   if (COMPONENTS[node.kind].instances) {
+    // All of them were ready from the start, or all together are too few: keeping more ready is no help.
+    const isTooSmall = (expectedLoads(sim).get(node.id) ?? 0) > 1;
+    if (node.minimum >= atFullSize(node).instances || isTooSmall) {
+      return canGrow(node)
+        ? t('Even all its servers together are too few. Upgrade it, so that it may start more.')
+        : offeredParts(sim).includes(node.kind)
+          ? t(
+              'Even all its servers together are too few. Add a second group, or give them less to wait for.',
+            )
+          : t(
+              'Even all its servers together are too few. Give them less to wait for: a faster store behind them, or shorter wires.',
+            );
+    }
     if (canGrow(node)) {
       return t(
         'It is scaling up, but slowly. Upgrade it, or select it before the wave to keep more servers ready.',
@@ -567,6 +684,9 @@ export function moreServers(sim: OpsSim, node: OpsNode): string {
           'It is the biggest on sale. Select it before the wave to keep more servers ready, or give them less to wait for.',
         );
   }
+  const canShare = offeredParts(sim).includes('lb') || [...sim.nodes].some((n) => n.kind === 'lb');
+  if (canGrow(node) && !canShare)
+    return t('Upgrade it: a bigger server takes more visitors at once.');
   return canGrow(node)
     ? t('Add servers behind a load balancer, or upgrade this one.')
     : t('It is the biggest on sale. Add servers behind a load balancer.');
@@ -593,6 +713,7 @@ function designReview(sim: OpsSim): Insight[] {
 function forecastRisks(sim: OpsSim): Insight[] {
   const insights: Insight[] = farFiles(sim, () => true);
   const nodes = [...sim.nodes];
+  insights.push(...tooSmall(sim, nodes), ...tooFewLeft(sim, nodes));
   const count = (kind: OpsNode['kind']) => nodes.filter((n) => n.kind === kind).length;
   const incidents = sim.wave?.incidents ?? [];
   const spawns = sim.wave?.spawns ?? [];
@@ -619,10 +740,93 @@ function forecastRisks(sim: OpsSim): Insight[] {
       id: 'spof-db',
       severity: 'warning',
       title: t('Your data lives in one zone'),
-      advice: t('Link the database to a replica in the other zone.'),
+      advice: t('Link the database to a replica in another zone.'),
     });
   }
   return insights;
+}
+
+/** Enough on paper, but a crowd never comes evenly. */
+const JUST_FULL = 0.9;
+
+/** An accident is announced. Would the servers that are left carry everybody? */
+function tooFewLeft(sim: OpsSim, nodes: readonly OpsNode[]): Insight[] {
+  const servers = nodes.filter(({ kind }) => kind === 'server');
+  const loads = expectedLoads(sim);
+  const slotsIn = (some: readonly OpsNode[]) => some.reduce((sum, node) => sum + slotsOf(node), 0);
+  const work = servers.reduce((sum, node) => sum + (loads.get(node.id) ?? 0) * slotsOf(node), 0);
+  const [biggest] = [...servers].sort((a, b) => slotsOf(b) - slotsOf(a));
+  for (const incident of sim.wave?.incidents ?? []) {
+    const dark = incident.type === 'zoneOutage' ? incident.zone : null;
+    const dies = incident.type === 'crash' && incident.target === 'server';
+    if (work === 0 || (dark === null && !dies)) continue;
+    const left = servers.filter((node) =>
+      dark === null ? node !== biggest : sim.zoneOf(node) !== dark,
+    );
+    const load = left.length === 0 ? Infinity : work / slotsIn(left);
+    if (load <= JUST_FULL) continue;
+    if (load <= OVERFULL)
+      return [
+        {
+          id: 'just-enough-left',
+          severity: 'tip',
+          title: t('It may just hold, with nothing to spare'),
+          advice: t(
+            'After the accident, the servers that are left would be {load} full. That can be enough to survive, and too little for the star.',
+            { load: percentage(load) },
+          ),
+        },
+      ];
+    return [
+      {
+        id: 'too-few-left',
+        severity: 'warning',
+        title:
+          dark === null
+            ? t('What if a server dies?')
+            : t('What if zone {zone} goes dark?', { zone: dark }),
+        advice:
+          left.length === 0
+            ? t('No server would be left to answer. Put one more where it is safe.')
+            : t('The others would be {load} full. Add a server, or bigger ones.', {
+                load: percentage(load),
+              }),
+      },
+    ];
+  }
+  return [];
+}
+
+/** A little too full is not lost yet: some of the crowd waits in line until the peak is over. */
+const MAY_HOLD = 1.3;
+
+/** The part that the coming wave would fill first. One at a time: the next one shows when this one is solved. */
+function tooSmall(sim: OpsSim, nodes: readonly OpsNode[]): Insight[] {
+  const loads = expectedLoads(sim);
+  const loadOf = ({ id }: OpsNode) => loads.get(id) ?? 0;
+  const [fullest] = [...nodes].sort((a, b) => loadOf(b) - loadOf(a));
+  if (!fullest || loadOf(fullest) <= OVERFULL) return [];
+  const spawns = sim.wave?.spawns ?? [];
+  const rateOf = (kind: TrafficKind) =>
+    spawns.filter((spawn) => spawn.kind === kind).reduce((sum, { rate }) => sum + rate, 0);
+  const isStore = COMPONENTS[fullest.kind].role === 'store';
+  return [
+    {
+      id: `small-${fullest.id}`,
+      severity: 'warning',
+      nodeId: fullest.id,
+      title: t('{name} will be {load} full', {
+        name: fullest.name,
+        load: percentage(loadOf(fullest)),
+      }),
+      advice: [
+        loadOf(fullest) <= MAY_HOLD && t('It may just hold: for a short time, requests can wait.'),
+        isStore ? saturatedStore(sim, fullest, rateOf).advice : moreServers(sim, fullest),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    },
+  ];
 }
 
 export type Health = 'down' | 'saturated' | 'busy' | 'ok' | 'idle';

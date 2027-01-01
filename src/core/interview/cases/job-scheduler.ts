@@ -5,7 +5,7 @@ export const jobScheduler: Interview = {
   id: 'job-scheduler',
   title: 'Design a job scheduler',
   company: 'Cron, for the whole company',
-  act: 6,
+  act: 7,
   concepts: ['Finding due work', 'Leases', 'At least once', 'The midnight peak'],
   practice: ['black-friday', 'surge-pricing'],
   prompt:
@@ -236,7 +236,7 @@ export const jobScheduler: Interview = {
           { kind: 'write', rate: 25, from: 4, to: 30, shape: 'spike' },
           { kind: 'read', rate: 8 },
         ],
-        incidents: [{ at: 26, type: 'zoneOutage', zone: 'A', duration: 10 }],
+        incidents: [{ at: 26, type: 'badDeploy', bugs: 4 }],
         bonus: 0,
       },
     ],

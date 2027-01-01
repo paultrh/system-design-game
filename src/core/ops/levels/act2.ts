@@ -12,7 +12,7 @@ export const act2: readonly Level[] = [
     story:
       'Moggybank promises its customers the bank never closes. The data center has other plans: your region has two availability zones, A and B, and today both will lose power, one after the other.',
     lesson:
-      'A cloud region is a part of the world, such as Ireland. It has several availability zones: separate buildings, each with its own power, close enough to copy data in a millisecond or two. Your users are outside, on the internet: a power cut in a zone does not touch them.\n\nServers, caches and databases are machines. Each stands in one zone, and dies with it. A load balancer runs in both, so it stands in the lane between them. A CDN is outside the region, near the users.\n\nPut servers in both zones. For data, link the database to a replica in the other zone: it shares reads, and is promoted if the primary goes dark: its label changes to “now primary”, and it takes the writes. It only works if your servers are linked to it.',
+      'A cloud region is a part of the world, such as Ireland. It has several availability zones: separate buildings, each with its own power, close enough to copy data in a millisecond or two. Your users are outside, on the internet: a power cut in a zone does not touch them.\n\nServers, caches and databases are machines. Each stands in one zone, and dies with it. Your provider now runs the load balancer, on machines in both, so it stands in the lane between them.\n\nPut servers in both zones. For data, link the database to a replica in the other zone: it shares reads, and is promoted if the primary goes dark: its label changes to “now primary”, and it takes the writes. It only works if your servers are linked to it.',
     roles: {
       lb: 'Sends customers to the servers that still have power. The provider runs it in both buildings.',
       server:
@@ -43,8 +43,8 @@ export const act2: readonly Level[] = [
     },
     debrief: [
       'The primary stayed in zone A all along, and the replica in zone B was promoted while it was down. Our primary takes its job back when the power returns. Most real systems do not: the new primary stays, and the old one comes back as its replica. Here the game did the promotion for you. Later, you will carry the pager yourself.',
-      'You ran active-active servers and a primary with a hot standby: the baseline for anything people depend on.',
-      'Replication usually lags by a few milliseconds. A failover can lose the last writes unless you wait for the replica to confirm, which makes every write slower. That is the latency against consistency trade-off (the “ELSE” in PACELC). CAP is about the harder case: when the zones cannot reach each other, you refuse writes or risk two diverging copies.',
+      'Your servers worked in both zones at once, which engineers call “active-active”. Your database had a copy, ready to take over: a “hot standby”. Anything that people depend on starts with these two.',
+      'The copy is usually a few milliseconds late. When it takes over, the last writes can be lost, unless each write waits until the copy has it too. That is safer, and slower. You will meet this choice again: in interviews, it is called “latency or consistency”.',
       'Untested failover does not work. Netflix built Chaos Monkey to kill its own servers in daylight, when engineers are awake.',
     ],
     estimate: {
@@ -84,7 +84,7 @@ export const act2: readonly Level[] = [
     },
     hints: [
       {
-        text: 'Place a Read replica in zone B, the lower half, and connect the database to it.',
+        text: 'This is a replica: a live copy of the database. Place it in zone B, the lower half, and connect the database to it.',
         goal: { type: 'linked', from: 'db', to: 'replica' },
       },
       {
@@ -143,9 +143,9 @@ export const act2: readonly Level[] = [
     lesson:
       'Everybody sees the same images, so your servers should not spend their time on sending them. Put a CDN at the front door: it keeps copies in cities near your users, and passes on what it cannot answer.\n\nHere each CDN serves the region it stands in, so Asia needs one of its own, placed inside the Asia area.\n\nNew photos need a home too. That is object storage: link your servers to it, so they can save uploads there, and link each CDN to it, so files no longer come from a server.',
     roles: {
-      cdn: 'Keeps copies of popular photos close to the people who look at them.',
+      cdn: 'Keeps copies of popular photos close to the people who look at them. For now, each one is a machine that you rented in that part of the world.',
       storage:
-        'The safe home of every photo. Servers save uploads here, and a CDN fetches from here what it does not have yet.',
+        'The safe home of every photo, for now on a file server of your own. Servers save uploads here, and a CDN fetches from here what it does not have yet.',
       lb: 'Shares everything that is not a file between your servers.',
       server:
         'Checks who uploads what, and runs the app. It should not spend its day copying images.',
@@ -161,7 +161,8 @@ export const act2: readonly Level[] = [
     clue: 'A photo is opened a thousand times, also by people an ocean away. Where do you keep it?',
     debrief: [
       'The CDN took nine requests in ten before they reached you. For image-heavy sites it is often the largest saving on the bill.',
-      'Nothing makes light faster: a trip from Virginia to Singapore and back takes about 200 ms. You can only avoid the trip, by keeping a copy nearby. A real CDN does this in hundreds of cities, and sends each user to the closest one.',
+      'Nothing makes light faster: a trip from Virginia to Singapore and back takes about 200 ms. You can only avoid the trip, by keeping a copy nearby. You have just built a CDN with two cities. The one that your provider runs from now on has hundreds, and sends each user to the closest one.',
+      'Here every request goes through the CDN, which forwards what it cannot answer. Many sites give their images an address of their own instead: then only files go through the CDN, and the rest goes straight to the load balancer.',
       'Moving files off the server disk also made your servers stateless again, so you can add and remove them freely.',
       'To update a cached file, teams rename it instead: app.3f9a.js can be cached forever, because new content gets a new name.',
     ],
@@ -185,6 +186,7 @@ export const act2: readonly Level[] = [
         'It is private, differs per user and must be fresh. Cache at the edge what is public, shared and slow to change.',
     },
     introduces: ['cdn', 'storage'],
+    earns: 'cdn',
     unlocked: ['server', 'db', 'lb', 'cache', 'cdn', 'storage'],
     given: ['db', 'lb'],
     cash: 420,
@@ -206,15 +208,15 @@ export const act2: readonly Level[] = [
     },
     hints: [
       {
-        text: 'Place a CDN near each Internet entry, one of them inside the Asia area, and connect the entries to them.',
+        text: 'This is a CDN: it keeps copies of files close to the people who open them. Place one near each Internet entry, one of them inside the Asia area, and connect the entries to them.',
         goal: { type: 'linked', from: 'internet', to: 'cdn', count: 2 },
       },
       {
-        text: 'Give the photos a home: place Object storage, and connect both CDNs to it.',
+        text: 'This is object storage: a safe home for files. Place it, and connect both CDNs to it.',
         goal: { type: 'linked', from: 'cdn', to: 'storage', count: 2 },
       },
       {
-        text: 'Connect both CDNs to the load balancer too, for all that is not a file.',
+        text: 'A CDN also forwards what it cannot keep, such as likes and uploads. Connect both CDNs to the load balancer.',
         goal: { type: 'linked', from: 'cdn', to: 'lb', count: 2 },
       },
       {

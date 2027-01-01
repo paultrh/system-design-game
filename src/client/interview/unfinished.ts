@@ -28,9 +28,12 @@ export const isKept = (stage: string): stage is Unfinished['stage'] =>
   (STAGES as readonly string[]).includes(stage);
 
 /** Only the latest interview is kept. */
-export function keepUnfinished({ id }: Interview, unfinished: Unfinished): void {
+/** On the campaign road, the questions are not quite the same. */
+const nameOf = ({ id, covered }: Interview) => (covered ? `${id}/campaign` : id);
+
+export function keepUnfinished(interview: Interview, unfinished: Unfinished): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ id, unfinished }));
+    localStorage.setItem(KEY, JSON.stringify({ id: nameOf(interview), unfinished }));
   } catch {
     // Blocked or full storage: the interview goes on without it.
   }
@@ -50,7 +53,7 @@ export function unfinishedOf(interview: Interview): Unfinished | null {
     const { id, unfinished: found } = KeptSchema.parse(
       JSON.parse(localStorage.getItem(KEY) ?? 'null'),
     );
-    if (id !== interview.id || found.position >= lengthOf(interview, found.stage)) {
+    if (id !== nameOf(interview) || found.position >= lengthOf(interview, found.stage)) {
       return null;
     }
     // Steps are kept as text, which another language or a new version of the game may have changed.

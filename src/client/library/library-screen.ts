@@ -119,6 +119,13 @@ export class LibraryScreen extends LightElement {
           ></live-board>`,
         )}
       </div>
+      ${
+        this.flat
+          ? html`<p class="system__zones" data-testid="why-three-zones">
+              ${t('Why three zones? One of them may go dark, and the others must carry everybody. With two zones, each needs room for all the traffic, so you pay for twice what you use. With three, any two are enough, and you pay for one and a half times. And when copies have to vote, two of three are still a majority. A simple pair needs only two of the zones.')}
+            </p>`
+          : nothing
+      }
       <section class="system__ideas" aria-label=${t('Ideas')}>
         ${ideas.map((idea) => this.renderIdea(idea))}
       </section>

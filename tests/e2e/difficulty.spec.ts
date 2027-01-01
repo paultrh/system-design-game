@@ -4,7 +4,9 @@ import { Board } from './driver';
 test('the difficulty is chosen once, and changes the levels', async ({ page }) => {
   await page.goto('/#/level/hug-of-death');
   await page.getByTestId('begin').click();
-  await expect(page.getByTestId('cash')).toHaveText('∞');
+  // Endless money is not worth a line, but the price of the board always is.
+  await expect(page.getByTestId('cash')).toHaveCount(0);
+  await expect(page.getByTestId('cost')).toContainText('$250');
 
   await page.goto('/#/campaign');
   await page.getByText('Chaos monkey', { exact: true }).click();

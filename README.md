@@ -12,8 +12,10 @@ or fail. A bad design breaks for the same reasons as in production.
 
 ## What is inside
 
-- **Campaign.** 24 outages, each with one new idea to survive: from load balancing and caching to attacks, sharding, hot keys,
-  safe failover and load shedding. Stuck? Every level has a tested solution, to read or to watch.
+- **Campaign.** 29 outages, each with one new idea to survive. Build a CDN, a pair of databases or a queue by hand, and
+  your cloud provider runs it for you from then on: from load balancing and caching to attacks, choosing between SQL,
+  document, graph and time-series databases, sharding, hot keys, safe failover and load shedding. Stuck? Every level has
+  a tested solution, to read or to watch.
 - **Interview.** 23 classic questions, such as a URL shortener, a news feed or payments. Clarify, estimate, design,
   survive a load test, defend your choices, and read your scorecard.
 - **Library.** 12 famous systems, such as YouTube, Uber or Stripe, running in front of you, with links to the papers and
@@ -25,6 +27,9 @@ or fail. A bad design breaks for the same reasons as in production.
 ![The solution of a level: what to add before each wave, and why](docs/images/solution.png)
 
 In English, French and Spanish. There is no account and no server: your progress stays in your browser.
+
+After the first visit it also works without a network. To install it like an app, use “Install the game” on the home page or the menu of your
+browser. On an iPhone, it is Share, then “Add to Home Screen”.
 
 It plays on a phone held on its side, like any tower defense, or with the keyboard alone: arrows choose a square, Enter selects or places, C connects.
 

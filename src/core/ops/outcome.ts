@@ -69,3 +69,7 @@ function meets({ totals, topology, sources, availability }: OpsSim, challenge: C
       return availability >= challenge.value;
   }
 }
+
+/** Rounds down, or a board would read 70% while the star for 70% is missed. Zero is only for those who lost. */
+export const shownBudget = (share: number): number =>
+  share <= 0 ? 0 : Math.max(0.01, Math.floor(share * 100 + 1e-9) / 100);

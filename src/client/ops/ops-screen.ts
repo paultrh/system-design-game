@@ -1,10 +1,14 @@
-import { t } from '../../core/shared/i18n';
+import { decimal, percentage, t } from '../../core/shared/i18n';
 import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { advise } from '../../core/ops/advisor';
+import { canBeCalled, isRight, wasOvertaken, partToCall, peakOf } from '../../core/ops/call';
+import type { Call } from '../../core/ops/call';
+import { expectedLoads } from '../../core/ops/capacity';
 import { DIFFICULTY, atDifficulty } from '../../core/ops/difficulty';
 import { currentHint } from '../../core/ops/hints';
+import type { CurrentHint } from '../../core/ops/hints';
 import { History } from '../../core/ops/history';
 import { LEVELS } from '../../core/ops/levels';
 import type { Lesson, Level, Scenario } from '../../core/ops/level';
@@ -19,6 +23,7 @@ import type {
   TrafficKind,
   ComponentKind,
   NodeId,
+  OpsNode,
 } from '../../core/ops/types';
 import type { Result } from '../../core/shared/result';
 import { money } from '../ui/format';
@@ -34,6 +39,9 @@ import {
 } from '../ui/device';
 import { sound } from '../ui/sound';
 import { loadSave, recordWin, SPEED_RANGE, updateSave } from '../ui/storage';
+import { busiest } from '../../core/ops/arrivals';
+import { GRADES, gradeOf, hasSpareServer, targetsOf, valueOf } from '../../core/ops/reward';
+import type { Targets } from '../../core/ops/reward';
 import '../ui/dialog';
 import { hasHood } from '../../core/ops/flat';
 import { insideView } from './inside-view';
@@ -41,14 +49,18 @@ import { BoardRenderer } from './board-renderer';
 import type { BoardView } from './board-renderer';
 import { BoardCursor } from './board-cursor';
 import { BoardInput } from './board-input';
+import { coachMark, spotOn } from './coach';
+import type { Spot } from './coach';
 import { briefing, debrief } from './dialogs';
-import type { DebriefActions } from './dialogs';
+import type { DebriefActions, Journey } from './dialogs';
+import type { Reward } from './reward-card';
 import { offeredParts } from '../../core/ops/offer';
 import { PALETTE_KEYS } from './palette';
 import {
   advisorPanel,
   forecastPanel,
   inspectorPanel,
+  lastWavePanel,
   legend,
   palette,
   partInfo,
@@ -58,13 +70,17 @@ import type { InspectorActions, Tracing } from './panels';
 import { phoneHud, settingsSheet, turnPhone } from './phone-hud';
 import type { Sheet } from './phone-hud';
 import { solutionView } from './solution-view';
-import { forgetLevel, keepLevel, unfinishedLevel } from './unfinished-level';
+import { forgetLevel, keepLevel, unfinishedLevel, waveOf } from './unfinished-level';
 import { topBar } from './top-bar';
+import { waveCall } from './wave-call';
+import type { Calling } from './wave-call';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 /** Panels refresh less often than the board: numbers stay readable. */
 const PANEL_REFRESH_MS = 120;
 const TOAST_MS = 3200;
+/** Two messages this close to each other are about the same thing. */
+const JOINED_MS = 300;
 /** How often a bug is clicked while the solution plays, in ticks. */
 const SQUASH_INTERVAL = 8;
 /** How often the solution looks at its pager, in ticks. */
@@ -91,6 +107,19 @@ interface Toast {
   tone: 'info' | 'danger';
   until: number;
 }
+
+interface Target {
+  key: string;
+  text: string;
+  element: Element | null;
+  /** Set when it is a part on the board, which the element draws. */
+  part?: OpsNode;
+}
+
+/** A call stands for as long as the load on paper moves by less than this. */
+const SAME_SUM = 0.01;
+
+const onPaper = (sim: OpsSim, id: NodeId): number => expectedLoads(sim).get(id) ?? 0;
 
 @customElement('ops-screen')
 export class OpsScreen extends LightElement {
@@ -185,6 +214,7 @@ export class OpsScreen extends LightElement {
 
   protected override updated(): void {
     if (!this.input.isMoving && this.history.note()) this.keep();
+    this.bringIntoView();
     const subject = this.view.placing ?? this.view.selectedNode;
     if (subject === this.subject) return;
     this.subject = subject;
@@ -248,6 +278,8 @@ export class OpsScreen extends LightElement {
   }
 
   private setUp(): void {
+    this.reward = null;
+    this.calls = {};
     // Interviews and stages keep the money that they were written with.
     const level = this.campaignLevel ? atDifficulty(this.level, this.difficulty) : this.level;
     this.sim = new OpsSim(level, 1 + Math.floor(Math.random() * 1_000_000));
@@ -264,6 +296,13 @@ export class OpsScreen extends LightElement {
   }
 
   // -------------------------------------------------------------- game loop
+
+  private drawBoard(): void {
+    const { renderer } = this;
+    if (!renderer) return;
+    renderer.crowded = !this.design && isPhoneOnItsSide();
+    renderer.draw(this.sim, this.view, this.accumulator / TICK_MS);
+  }
 
   private readonly onFrame = (now: number): void => {
     // After a hidden tab or a long stall, resume instead of fast-forwarding.
@@ -287,9 +326,10 @@ export class OpsScreen extends LightElement {
     // Without anything left to take apart, the simple view is back, and stays.
     if (this.flat && !this.canUnfold) this.flat = false;
     this.view.flat = this.flat && !this.input.isBuilding;
-    this.renderer?.draw(this.sim, this.view, this.accumulator / TICK_MS);
+    this.drawBoard();
     if (now - this.lastPanelRefresh > PANEL_REFRESH_MS) {
       this.lastPanelRefresh = now;
+      this.view.forecast = this.forecast;
       if (this.toast && now > this.toast.until) this.toast = null;
       this.requestUpdate();
     }
@@ -333,6 +373,7 @@ export class OpsScreen extends LightElement {
   private onWaveEnd(index: number): void {
     const { waves } = this.sim.level;
     const wave = waves[index];
+    const verdict = this.judgeCall(index);
     if (!wave || index === waves.length - 1) return;
     sound.play('start');
     this.buildForShow();
@@ -340,20 +381,45 @@ export class OpsScreen extends LightElement {
     this.keep();
     const isPaid = this.sim.cash !== Infinity && wave.bonus > 0;
     const { name, bonus } = wave;
+    const news = isPaid
+      ? t('“{name}” survived. Investors wire you {money}.', { name, money: money(bonus) })
+      : t('“{name}” survived.', { name });
+    const late = this.sim.totals.slow - this.lateBefore;
+    const waiting =
+      late > 0
+        ? t('Files that came too late: {count}. They cost error budget too.', {
+            count: decimal(late),
+          })
+        : '';
+    const breached = this.sim.totals.breaches - this.breachesBefore;
+    const intruders =
+      breached > 0
+        ? t(
+            'Attackers got in, times: {count}. Each one costs far more error budget than a failed request.',
+            {
+              count: decimal(breached),
+            },
+          )
+        : '';
+    const failed = this.sim.totals.failed - this.failedBefore;
+    const failures =
+      failed > 0 ? t('Requests that failed: {count}.', { count: decimal(failed) }) : '';
+    const { struck } = this.sim;
+    const monkey =
+      struck.length > 0 ? t('The monkey unplugged {names}.', { names: struck.join(', ') }) : '';
     this.notify(
-      isPaid
-        ? t('“{name}” survived. Investors wire you {money}.', { name, money: money(bonus) })
-        : t('“{name}” survived.', { name }),
+      [news, monkey, failures, intruders, waiting, verdict].filter(Boolean).join(' '),
       'info',
     );
   }
 
   private onFinished(won: boolean): void {
     sound.play(won ? 'win' : 'lose');
+    this.lastVerdict = this.judgeCall(this.sim.waveIndex);
     this.view.placing = null;
     if (this.lesson) {
       if (won && this.campaignLevel && !this.show) {
-        recordWin(this.lesson.id, this.sim.stars().count, this.difficulty);
+        this.reward = this.collect(this.campaignLevel);
       }
       if (won && !this.show) forgetLevel();
       this.dialog = 'debrief';
@@ -362,9 +428,127 @@ export class OpsScreen extends LightElement {
     }
   }
 
+  /** What the player foresaw, wave by wave. The first call for a wave counts: after a defeat, the answer is known. */
+  private calls: Partial<Record<number, Call>> = {};
+
+  private get calling(): Calling {
+    const { sim } = this;
+    const mayCall = this.campaignLevel && !this.show && sim.level.unwarned;
+    const now = this.calls[sim.waveIndex];
+    // Since then, the part may have been sold, or the board changed: then the sum is another one.
+    const asked = now && sim.topology.nodes.get(now.nodeId);
+    const isSame = () =>
+      asked &&
+      canBeCalled(sim, asked) &&
+      Math.abs(onPaper(sim, asked.id) - (now.onPaper ?? 0)) < SAME_SUM;
+    const isOpen = asked && (sim.phase !== 'build' || now.outcome || isSame());
+    const call = isOpen ? now : undefined;
+    const called = call && !call.outcome && sim.topology.nodes.get(call.nodeId);
+    // After a change, the question is still about the part that the player was asked about.
+    const again = asked && canBeCalled(sim, asked) ? asked : partToCall(sim);
+    const part = mayCall && sim.phase === 'build' && !call?.outcome ? called || again : null;
+    return {
+      part,
+      call,
+      choose: (band) => {
+        if (part)
+          this.calls[sim.waveIndex] = { nodeId: part.id, band, onPaper: onPaper(sim, part.id) };
+        sound.play('link');
+        this.requestUpdate();
+      },
+    };
+  }
+
+  /** The wave is over: did the player see it coming? Returns what to say about it. */
+  private judgeCall(index: number): string {
+    const call = this.calls[index];
+    if (!call || call.outcome) return '';
+    const load = peakOf(this.sim, call);
+    call.outcome = { load, isRight: isRight(call, load) };
+    if (call.outcome.isRight) sound.play('win');
+    const about = {
+      name: this.sim.topology.nodes.get(call.nodeId)?.name ?? '',
+      load: percentage(load),
+      paper: percentage(call.onPaper ?? load),
+    };
+    if (wasOvertaken(call, load))
+      return t(
+        'Your sum was right: {name} was {paper} full on paper. Then more came on top, such as a failure, a bug or work that piled up: {load} at its worst.',
+        about,
+      );
+    return call.outcome.isRight
+      ? t('You called it: {name} was {paper} full on paper, and {load} at its worst.', about)
+      : t('Not this time: {name} was {paper} full on paper, and {load} at its worst.', about);
+  }
+
+  /** Files that were late before this wave. */
+  private lateBefore = 0;
+  private breachesBefore = 0;
+  private failedBefore = 0;
+
+  /** About the call of the last wave, which has no toast of its own. */
+  private lastVerdict = '';
+
+  /** What the last win was worth. */
+  private reward: Reward | null = null;
+
+  /** Saves a win, and says what the company gained from it. */
+  private collect({ id }: Level): Reward | null {
+    const { sim, difficulty, targets } = this;
+    const { count: stars, healthy } = sim.stars();
+    const cost = sim.totals.peakCost;
+    const worth = () =>
+      valueOf(
+        LEVELS.map((level) => level.id),
+        loadSave(),
+      );
+    const before = worth();
+    const made = Object.values(this.calls).filter((call) => call?.outcome !== undefined);
+    const calls = {
+      made: made.length,
+      right: made.filter((call) => call?.outcome?.isRight).length,
+      last: this.lastVerdict,
+    };
+    // A price from another mode says nothing about this one.
+    const record = this.difficulty === 'normal' ? loadSave().costs[id] : undefined;
+    const grade = targets && healthy ? gradeOf(cost, targets, hasSpareServer(sim)) : null;
+    recordWin(id, {
+      stars,
+      difficulty,
+      calls: calls.right,
+      thrift: grade ? { grade: GRADES.indexOf(grade), cost } : undefined,
+    });
+    return targets ? { cost, targets, grade, record, calls, before, after: worth() } : null;
+  }
+
+  /** After the last level: how far the player has come. */
+  private journey(last: Level): Journey {
+    const { stars, grades } = loadSave();
+    return {
+      then: Math.round(busiest(LEVELS[0]!)),
+      now: Math.round(busiest(last)),
+      levels: { won: LEVELS.filter(({ id }) => stars[id]).length, all: LEVELS.length },
+      best: LEVELS.filter(({ id }) => GRADES[grades[id] ?? 0] === 'S').length,
+    };
+  }
+
+  /** What the board may cost for each grade. */
+  /** The first win explains grades. Before it, a letter next to the price says nothing. */
+  private readonly knowsGrades = Object.keys(loadSave().stars).length > 0;
+
+  private get targets(): Targets | undefined {
+    return this.campaignLevel && targetsOf(this.campaignLevel.id, this.difficulty);
+  }
+
   // ---------------------------------------------------------------- actions
 
   private notify(text: string, tone: Toast['tone']): void {
+    const age = TOAST_MS - ((this.toast?.until ?? 0) - performance.now());
+    // A power cut, and then the copy that takes over because of it: the second must not hide the first.
+    if (this.toast?.tone === 'danger' && tone === 'info' && age < JOINED_MS) {
+      text = `${this.toast.text} ${text}`;
+      tone = 'danger';
+    }
     this.toast = { text, tone, until: performance.now() + TOAST_MS };
   }
 
@@ -382,12 +566,18 @@ export class OpsScreen extends LightElement {
   }
 
   private startWave(): void {
+    const call = this.calls[this.sim.waveIndex];
+    // The board as it is now, not as it was when the player made the call.
+    if (call && !call.outcome) call.onPaper = onPaper(this.sim, call.nodeId);
     const result = this.sim.startWave();
     if (!result.ok) {
       this.notify(result.reason, 'danger');
       sound.play('denied');
       return;
     }
+    this.lateBefore = this.sim.totals.slow;
+    this.breachesBefore = this.sim.totals.breaches;
+    this.failedBefore = this.sim.totals.failed;
     this.paused = false;
     this.input.moving = null;
     sound.play('start');
@@ -556,7 +746,7 @@ export class OpsScreen extends LightElement {
             ></canvas>
           </div>
           <p class="sr-only" role="status" data-testid="spoken">${this.cursor.spoken}</p>
-          ${onItsSide ? nothing : legend(sim)}
+          ${onItsSide ? nothing : legend(sim, this.view.forecast !== null, this.view.flat)}
           ${sim.waitingForYou && !this.show ? this.renderPager() : this.renderGuide()}
           ${this.renderSelection()} ${onItsSide ? this.renderHud() : this.renderTools()}
           ${
@@ -578,7 +768,7 @@ export class OpsScreen extends LightElement {
           },
         })}
       </div>
-      ${this.isAskedToTurn ? turnPhone(this.stayUpright) : nothing}
+      ${this.renderCoach()} ${this.isAskedToTurn ? turnPhone(this.stayUpright) : nothing}
       <nines-dialog .content=${this.renderDialog()} .onDismiss=${this.dismissDialog}></nines-dialog>
       <nines-dialog
         .content=${this.explained && insideView(this.explained, this.closeInside)}
@@ -627,14 +817,23 @@ export class OpsScreen extends LightElement {
             </aside>`
       }
       <aside class="ops__side" aria-label=${t('Details and advice')}>
-        ${this.renderShow()} ${this.renderPart()} ${this.design?.side ?? this.renderAdvice()}
+        ${this.renderShow()} ${this.renderPart()} ${waveCall(this.sim, this.calling)}
+        ${this.renderLastWave()} ${this.design?.side ?? this.renderAdvice()}
       </aside>
     </div>`;
   }
 
   /** On a phone, the big button is always there. */
   private renderForecast(hasButton = true): TemplateResult {
-    return forecastPanel(this.sim, this.tracing, hasButton ? () => this.startWave() : null);
+    const isAdvised = this.lesson && DIFFICULTY[this.difficulty].help;
+    return forecastPanel(
+      this.sim,
+      this.tracing,
+      hasButton ? () => this.startWave() : null,
+      isAdvised && isPhoneUpright() && this.sim.phase === 'build'
+        ? advise(this.sim).find(({ severity }) => severity !== 'tip')?.title
+        : undefined,
+    );
   }
 
   /** The part in hand, or the one that is selected. */
@@ -656,6 +855,7 @@ export class OpsScreen extends LightElement {
       setSafe: (safe) => this.attempt(sim.setSafe(id, safe), 'place'),
       sell: () => this.input.removeSelected(),
       move: () => this.input.toggleMove(),
+      twin: () => this.attempt(sim.twin(id), 'place'),
       explain: () => (this.explained = this.sim.topology.nodes.get(id)?.kind ?? null),
       close: () => {
         this.input.clearSelection();
@@ -664,9 +864,21 @@ export class OpsScreen extends LightElement {
     };
   }
 
+  /** Is somebody at hand who explains what is wrong? */
+  private get isAdvised(): boolean {
+    return Boolean(this.lesson) && DIFFICULTY[this.difficulty].help && !this.show;
+  }
+
+  /** The first acts say how full each part will be. Later, working that out is part of the exercise. */
+  private get forecast(): BoardView['forecast'] {
+    const { sim } = this;
+    return this.isAdvised && sim.phase === 'build' && !sim.level.unwarned
+      ? expectedLoads(sim)
+      : null;
+  }
+
   private renderHud(): TemplateResult {
-    const { sim, paused, speed, sheet, lesson } = this;
-    const advised = lesson && DIFFICULTY[this.difficulty].help && !this.show;
+    const { sim, paused, speed, sheet, isAdvised, calling } = this;
     return phoneHud(
       sim,
       {
@@ -674,7 +886,10 @@ export class OpsScreen extends LightElement {
         speed,
         sheet,
         canUndo: this.history.canUndo && !this.show,
-        alerts: advised ? Math.min(3, advise(sim).length) : 0,
+        alerts: isAdvised ? Math.min(3, advise(sim).length) : 0,
+        mayCall: calling.part !== null && !calling.call,
+        targets: this.targets,
+        knowsGrades: this.knowsGrades,
       },
       {
         playOrPause: () => {
@@ -711,7 +926,8 @@ export class OpsScreen extends LightElement {
       return html`<aside class="card card--right">${this.renderSettings()}</aside>`;
     if (sheet === 'wave')
       return html`<aside class="card card--right card--wide">
-        ${this.renderShow()} ${this.renderForecast(false)} ${this.renderAdvice()}
+        ${this.renderShow()} ${waveCall(this.sim, this.calling)} ${this.renderForecast(false)}
+        ${this.renderAdvice()}
       </aside>`;
     return nothing;
   }
@@ -721,7 +937,14 @@ export class OpsScreen extends LightElement {
     const { title, company } = sim.level;
     const flat = this.canUnfold ? this.flat : null;
     return settingsSheet(
-      { title, company, speed, muted, flat, legend: legend(sim) },
+      {
+        title,
+        company,
+        speed,
+        muted,
+        flat,
+        legend: legend(sim, this.view.forecast !== null, this.view.flat),
+      },
       {
         setSpeed: (value) => this.setSpeed(value),
         toggleSound: () => (this.muted = sound.toggle()),
@@ -737,7 +960,7 @@ export class OpsScreen extends LightElement {
     const { paused, muted, speed, difficulty } = this;
     return topBar(
       this.sim,
-      { paused, muted, speed, difficulty },
+      { paused, muted, speed, difficulty, targets: this.targets, knowsGrades: this.knowsGrades },
       {
         leave: () => this.leave(),
         playOrPause: () => this.playOrPause(),
@@ -765,6 +988,10 @@ export class OpsScreen extends LightElement {
         ${icon('trash', 16)} ${t('Remove')}
       </button>
     </div>`;
+  }
+
+  private renderLastWave(): TemplateResult | typeof nothing {
+    return lastWavePanel(this.sim, Boolean(this.lesson && DIFFICULTY[this.difficulty].help));
   }
 
   private renderAdvice(): TemplateResult {
@@ -826,6 +1053,71 @@ export class OpsScreen extends LightElement {
         : t('Connection selected. Shift-click adds more.');
   }
 
+  /** The step of the tutorial that is shown. */
+  private get step(): CurrentHint | null {
+    return this.dialog || this.show ? null : currentHint(this.sim);
+  }
+
+  /**
+   * What the hand of the tutorial points at: a part that is new in this level, in the shop, or a part
+   * to upgrade, then its button.
+   */
+  private get target(): Target | null {
+    const { step, sim, input, view } = this;
+    if (!step || sim.phase !== 'build' || this.paused || this.isAskedToTurn) return null;
+    if (input.isBuilding || input.isMoving || view.dragging || view.taping) return null;
+    const { goal, text } = step.hint;
+    const find = (selector: string) => this.querySelector(selector);
+    const wanted =
+      goal.type === 'has' ? [goal.kind] : goal.type === 'linked' ? [goal.from, goal.to] : [];
+    const onBoard = new Set([...sim.nodes].map(({ kind }) => kind));
+    const unseen = wanted.find(
+      (kind) => !onBoard.has(kind) && this.lesson?.introduces.includes(kind),
+    );
+    if (unseen) return { key: unseen, text, element: find(`.palette [data-kind=${unseen}]`) };
+    if (goal.type !== 'upgraded') return null;
+    const part = [...sim.nodes].find((n) => n.kind === goal.kind && sim.isReachable(n));
+    if (!part) return null;
+    if (view.selectedNode === part.id)
+      return { key: 'button', text: goal.press, element: find('[data-coach=upgrade]') };
+    return { key: `part ${part.id}`, text, element: find('canvas'), part };
+  }
+
+  /** Where the hand is, on the screen. */
+  private get spot(): Spot | null {
+    const { target, renderer } = this;
+    if (!target?.element || !renderer) return null;
+    const { element, part, text } = target;
+    const box = element.getBoundingClientRect();
+    if (!part) return spotOn(box, element, text);
+    const { x, y, width, height } = renderer.boxOf(part);
+    return spotOn(new DOMRect(box.x + x, box.y + y, width, height), element, text);
+  }
+
+  /** On a small screen, each new target is scrolled into view, once. */
+  private lastTarget = '';
+  private bringIntoView(): void {
+    const { target } = this;
+    if (this.lastTarget === (target?.key ?? '')) return;
+    this.lastTarget = target?.key ?? '';
+    if (!target) return;
+    const scroller = this.querySelector('.ops__scroll');
+    if (target.part && scroller && this.renderer) {
+      const { x, width } = this.renderer.boxOf(target.part);
+      scroller.scrollLeft = x + width / 2 - scroller.clientWidth / 2;
+      return;
+    }
+    // A panel that has just been drawn goes back to its top first.
+    requestAnimationFrame(() =>
+      this.target?.element?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+    );
+  }
+
+  private renderCoach(): TemplateResult | typeof nothing {
+    const { spot, step } = this;
+    return spot && step ? coachMark(spot, step) : nothing;
+  }
+
   private renderGuide(): TemplateResult | typeof nothing {
     if (this.input.isTaping)
       return html`<div class="guide">
@@ -838,7 +1130,8 @@ export class OpsScreen extends LightElement {
         ${t('Go to another part and press Enter. If they are connected already, that cuts the connection.')}
       </div>`;
     if (this.paused) return html`<div class="guide">${t('Paused. You can still build.')}</div>`;
-    const step = this.dialog || this.show ? null : currentHint(this.sim);
+    const step = this.step;
+    if (step && this.spot) return nothing;
     if (!step && this.view.cursor)
       return html`<div class="guide guide--keys" data-testid="keys">
         ${t('Arrows choose a square. Enter selects or places. C connects.')}
@@ -891,11 +1184,11 @@ export class OpsScreen extends LightElement {
           },
         },
         this.dismissDialog,
-        this.unfinished ? this.resume : null,
+        this.unfinished ? { wave: waveOf(this.unfinished), resume: this.resume } : null,
       );
     const { campaignLevel } = this;
     const next = campaignLevel && LEVELS[LEVELS.indexOf(campaignLevel) + 1];
-    return debrief(lesson, this.sim, this.answered, {
+    return debrief(lesson, this.sim, this.answered, this.show ? null : this.reward, {
       retry: () => {
         this.reset();
         this.dialog = null;
@@ -910,8 +1203,10 @@ export class OpsScreen extends LightElement {
       harder: this.show ? null : this.harder,
       solution: this.solution ? () => this.openSolution() : null,
       isShow: this.show !== null,
-      next: next ? () => (location.hash = `#/level/${next.id}`) : null,
+      explain: (kind) => (this.explained = kind),
+      next: next ? { level: next, start: () => (location.hash = `#/level/${next.id}`) } : null,
       endOfAct: campaignLevel !== undefined && next?.act !== lesson.act,
+      journey: campaignLevel && !next ? this.journey(campaignLevel) : null,
       menu: () => this.leave(),
       menuLabel: campaignLevel ? t('Campaign map') : t('Leave'),
       answer: (option) => {

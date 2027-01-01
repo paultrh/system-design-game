@@ -3,13 +3,13 @@ import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
+import { boardOf } from '../../core/ops/board';
 import type { Lesson, Scenario } from '../../core/ops/level';
 import { LEVELS, levelById } from '../../core/ops/levels';
 import {
   MAX_STAGE_BYTES,
   PARTS,
   asScenario,
-  boardOf,
   exportStage,
   fitBoard,
   importStage,

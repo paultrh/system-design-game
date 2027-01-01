@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { atDifficulty } from '../../src/core/ops/difficulty';
+import type { Level } from '../../src/core/ops/level';
 import { LEVELS } from '../../src/core/ops/levels';
 import { OpsSim } from '../../src/core/ops/sim';
 import { play } from './playthrough';
@@ -29,10 +30,19 @@ describe.each(LEVELS.map((level) => [level.id, level] as const))('%s', (id, leve
 });
 
 it('lifts the limit on money at the normal difficulty, and nothing else', () => {
-  for (const level of LEVELS) {
+  for (const level of LEVELS)
     expect(atDifficulty(level, 'normal')).toEqual({ ...level, cash: Infinity });
-    expect(atDifficulty(level, 'hard')).toEqual({ ...level, hints: undefined });
-  }
+});
+
+it('makes money short on Hard, and changes nothing about the traffic', () => {
+  const income = ({ cash, waves }: Level) => waves.reduce((sum, { bonus }) => sum + bonus, cash);
+  const shares = LEVELS.map((level) => {
+    const hard = atDifficulty(level, 'hard');
+    expect(hard.waves.map(({ spawns }) => spawns)).toEqual(level.waves.map(({ spawns }) => spawns));
+    return income(hard) / income(level);
+  });
+  expect(Math.max(...shares)).toBeLessThanOrEqual(1);
+  expect(shares.filter((share) => share < 0.95).length).toBeGreaterThan(LEVELS.length * 0.7);
 });
 
 /** Being rich may save the day, but the stars still ask for the lesson. */

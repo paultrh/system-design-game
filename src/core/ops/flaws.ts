@@ -10,7 +10,7 @@ const all = (sim: OpsSim, kind: ComponentKind) => [...sim.nodes].filter((n) => n
 const runsCode = ({ kind }: OpsNode) => COMPONENTS[kind].runsCode === true;
 
 /** Stores that servers must be linked to, or nobody reads them. */
-const READ_BY_SERVERS: readonly ComponentKind[] = ['feeds', 'index', 'warehouse'];
+const READ_BY_SERVERS: readonly ComponentKind[] = ['feeds', 'index', 'warehouse', 'graph'];
 
 /** Parts that are linked, but not enough to be of any use. Requests go around them without a word. */
 export function unusedParts(sim: OpsSim): Insight[] {
@@ -23,10 +23,19 @@ export function unusedParts(sim: OpsSim): Insight[] {
 }
 
 function whyUnused(
-  { topology }: OpsSim,
-  { id, kind, name }: OpsNode,
+  { topology, level }: OpsSim,
+  node: OpsNode,
   servers: readonly OpsNode[],
 ): Pick<Insight, 'title' | 'advice'> | null {
+  const { id, kind, name } = node;
+  if (kind === 'index' && !topology.primaryOf(node)) {
+    return {
+      title: t('{name} is empty', { name }),
+      advice: t(
+        'A search index is a copy, and nothing fills this one. Link the database to it, so that each change gets there.',
+      ),
+    };
+  }
   const next = topology.targets(id);
   if (COMPONENTS[kind].role === 'queue' && !next.some((n) => topology.targets(n.id).length > 0)) {
     return {
@@ -39,9 +48,13 @@ function whyUnused(
   if (kind === 'cache' && next.length === 0) {
     return {
       title: t('{name} has no way to the data', { name }),
-      advice: t(
-        'So nobody asks it. Here the cache itself fetches what it does not have yet: link it to the database, or to the shard router if there is one.',
-      ),
+      advice: level.unlocked.includes('shard')
+        ? t(
+            'So nobody asks it. Here the cache itself fetches what it does not have yet: link it to the database, or to the shard router if there is one.',
+          )
+        : t(
+            'So nobody asks it. Here the cache itself fetches what it does not have yet: link it to the database.',
+          ),
     };
   }
   const isRead = servers.some((server) => topology.hasLink(server.id, id));

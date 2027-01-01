@@ -20,6 +20,7 @@
     "coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "balance": "tsx scripts/balance.ts",
+    "lean": "tsx scripts/lean.ts",
     "i18n": "tsx scripts/i18n.ts",
     "diagram": "tsx scripts/draw.ts",
     "docs": "tsx scripts/docs.ts",

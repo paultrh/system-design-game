@@ -14,6 +14,11 @@ test('a famous system can be read, played, and rebuilt', async ({ page }) => {
   ).toBeVisible();
 
   await page.goto('/#/library/uber');
+  const why = page.getByTestId('why-three-zones');
+  await expect(why).toBeHidden();
+  await page.getByTestId('under-the-hood').click();
+  await expect(why).toContainText('Why three zones?');
   await page.getByRole('button', { name: 'Change it in the stage builder' }).click();
   await expect(page.locator('.bar__title')).toContainText('A car in four minutes');
+  await expect(page.getByLabel('Zones, which can fail apart')).toHaveValue('3');
 });

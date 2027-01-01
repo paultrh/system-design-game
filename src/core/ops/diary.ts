@@ -1,3 +1,4 @@
+import { atFullSize } from './capacity';
 import { COMPONENTS, SATURATED, slotsOf } from './components';
 import type { FailReason, NodeId, OpsNode, Request, TrafficKind, Zone } from './types';
 
@@ -46,10 +47,15 @@ const noBlame = (): Blame => ({
   zone: null,
 });
 
+const raise = (peaks: Map<NodeId, number>, id: NodeId, load: number) =>
+  peaks.set(id, Math.max(peaks.get(id) ?? 0, load));
+
 /** What one wave did to each part: how full it became, and which failures began there. */
 export class Diary {
   /** The highest load of each part, as a share of what it can take. */
   readonly peaks = new Map<NodeId, number>();
+  /** The same, as a share of what it could take with every server that it may start. */
+  readonly peaksAtFullSize = new Map<NodeId, number>();
   private readonly blames = new Map<NodeId, Blame>();
   private readonly fallen = new Map<NodeId, { culprit: NodeId; fall: Fall }>();
   /** Where each request spent its time, in ticks. */
@@ -72,10 +78,14 @@ export class Diary {
   /** The last part that a bug made fail. */
   infected: OpsNode | null = null;
 
+  /** A machine of your own that died without a twin, and the jobs that died with it. */
+  orphan: { node: OpsNode; jobs: number } | null = null;
+
   constructor(private readonly world: World) {}
 
   startWave(): void {
     this.peaks.clear();
+    this.peaksAtFullSize.clear();
     this.blames.clear();
     this.fallen.clear();
     this.places.clear();
@@ -87,6 +97,7 @@ export class Diary {
     this.refused = 0;
     this.unconfirmed = 0;
     this.careful = null;
+    this.orphan = null;
   }
 
   /** Once per tick. */
@@ -94,7 +105,11 @@ export class Diary {
     for (const node of this.world.nodes.values()) {
       const { capacity } = COMPONENTS[node.kind];
       const line = capacity ? node.jobs.length / capacity[node.level - 1]! : 0;
-      this.peaks.set(node.id, Math.max(this.peaks.get(node.id) ?? 0, node.load, line));
+      raise(this.peaks, node.id, Math.max(node.load, line));
+      const started = slotsOf(node) / slotsOf(atFullSize(node));
+      // A line in front of servers that are still starting is no lack of servers.
+      const atFull = started < 1 ? Math.min(1, node.load) * started : node.load;
+      raise(this.peaksAtFullSize, node.id, atFull);
     }
     for (const request of this.world.requests.values()) {
       this.notePlaces(request);
@@ -121,6 +136,16 @@ export class Diary {
       if (id === to) places.own++;
       else places.calls++;
     }
+  }
+
+  /** Did it go down in this wave through no fault of the design? */
+  hadAccident(id: NodeId): boolean {
+    return this.fallen.get(id)?.fall === 'accident';
+  }
+
+  /** Or was there simply more work than it could hold? */
+  collapsed(id: NodeId): boolean {
+    return this.fallen.get(id)?.fall === 'load';
   }
 
   /** Call it while the requests are still inside: they tell what the part was waiting for. */

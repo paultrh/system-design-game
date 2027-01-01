@@ -11,13 +11,13 @@ export type Plan = readonly (readonly Purchase[])[];
 const FRONT: readonly ComponentKind[] = ['cdn', 'limiter', 'waf', 'lb'];
 const HOSTS: readonly ComponentKind[] = ['server', 'asg', 'gateway'];
 const CALLS: Partial<Record<ComponentKind, readonly ComponentKind[]>> = {
-  server: ['cache', 'db', 'shard', 'replica', 'storage', 'queue', 'feeds', 'index'],
-  asg: ['cache', 'db', 'shard', 'replica', 'storage', 'queue', 'feeds', 'index'],
+  server: ['cache', 'db', 'shard', 'replica', 'storage', 'queue', 'feeds', 'index', 'timeseries'],
+  asg: ['cache', 'db', 'shard', 'replica', 'storage', 'queue', 'feeds', 'index', 'timeseries'],
   gateway: ['queue'],
   cache: ['db', 'shard', 'replica'],
   shard: ['db'],
   queue: ['worker', 'transcoder'],
-  worker: ['db', 'shard', 'replica', 'feeds'],
+  worker: ['db', 'shard', 'replica', 'feeds', 'timeseries'],
   transcoder: ['storage'],
   db: ['index'],
   cdn: ['storage'],

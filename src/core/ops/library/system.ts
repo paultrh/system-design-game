@@ -111,7 +111,7 @@ export function asLevel(system: FamousSystem): Lesson {
     unlocked: [...new Set(prebuilt.nodes.map(({ kind }) => kind))],
     cash: SPARE_CASH,
     errorBudget: 150,
-    zones: true,
+    zones: 3,
     ...(regions && { regions }),
     ...(safe && { copiesLag: true, safe }),
     prebuilt,

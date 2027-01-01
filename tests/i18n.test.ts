@@ -43,6 +43,11 @@ describe.each(readdirSync(FOLDER))('the translation in %s', (language) => {
   });
 });
 
+it.each(Object.keys(ENGLISH))('no line of %s can start with a French colon', (name) => {
+  const loose = Object.values(read('fr', name)).filter((text) => / [:;?!»%$]|« /.test(text));
+  expect(loose).toEqual([]);
+});
+
 it('puts values in a text, and leaves English where a translation is missing', () => {
   setLanguage('fr', { 'Wave {number}': 'Vague {number}' });
   expect(t('Wave {number}', { number: 2 })).toBe('Vague 2');

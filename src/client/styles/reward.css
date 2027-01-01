@@ -1,0 +1,394 @@
+/* Grades, the price of a board, and what the company is worth. */
+.grade {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.55em;
+  height: 1.55em;
+  padding-top: 0.08em;
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+}
+b.grade--S {
+  background: var(--accent);
+}
+b.grade--A {
+  background: #bfe6d6;
+}
+b.grade--B {
+  background: #cfe0fb;
+}
+b.grade--C,
+b.grade--none {
+  background: var(--paper-deep);
+}
+
+.meter--price > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.reward {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px 18px;
+  padding: 16px 18px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+.reward h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+}
+.grade--stamp {
+  width: 74px;
+  height: 74px;
+  border-width: 3px;
+  border-radius: 16px;
+  font-size: 46px;
+  rotate: -6deg;
+}
+.reward__price {
+  display: grid;
+  gap: 8px;
+}
+.reward__scale {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  font-size: 13px;
+}
+.reward__scale li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  padding: 3px 6px 1px;
+  border-top: 4px solid var(--line);
+  color: var(--muted);
+}
+.reward__scale .is-now {
+  border-color: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+}
+.tag--record {
+  padding: 3px 9px 1px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+/* Better than our own best: gold on black. */
+.grade--beaten {
+  border-color: var(--accent);
+  background: var(--ink);
+  color: var(--accent);
+}
+
+.reward__company {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--paper-deep);
+}
+.reward__company p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.reward__company strong {
+  margin-left: auto;
+  font-size: 22px;
+}
+.reward__company em {
+  color: var(--ok);
+  font-style: normal;
+  font-weight: 700;
+}
+.reward__company .gauge i {
+  width: var(--to);
+}
+.reward__stage b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.reward__stage {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.reward__stage span {
+  color: var(--muted);
+}
+.reward__stage.is-new b {
+  padding: 2px 8px 0;
+  border-radius: 6px;
+  background: var(--accent);
+}
+
+.company {
+  display: grid;
+  gap: 5px;
+}
+.company p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.company b {
+  font-size: 18px;
+}
+.company strong {
+  font-size: 18px;
+}
+.company .quiet {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.company .gauge i {
+  background: var(--accent);
+}
+
+.panel__price {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 14px;
+}
+.stop__won {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.stop__won .grade {
+  height: 17px;
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stars .is-earned .icon {
+    animation: star-pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+  }
+  .stars div:nth-child(1) .icon {
+    animation-delay: 0.1s;
+  }
+  .stars div:nth-child(2) .icon {
+    animation-delay: 0.3s;
+  }
+  .stars div:nth-child(3) .icon {
+    animation-delay: 0.5s;
+  }
+  .reward .grade--stamp:not(.grade--none) {
+    animation: stamp 0.35s cubic-bezier(0.3, 1.4, 0.6, 1) 0.75s backwards;
+  }
+  .reward__company .gauge i {
+    animation: grow 1.1s ease-out 0.9s backwards;
+  }
+  .reward__company em,
+  .reward__stage.is-new b {
+    animation: star-pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1) 1.9s backwards;
+  }
+}
+
+@keyframes star-pop {
+  from {
+    scale: 0;
+  }
+}
+@keyframes stamp {
+  from {
+    scale: 2.6;
+    opacity: 0;
+  }
+}
+@keyframes grow {
+  from {
+    width: var(--from);
+  }
+}
+
+@media (max-width: 560px) {
+  .grade--stamp {
+    width: 54px;
+    height: 54px;
+    font-size: 32px;
+  }
+  .reward__scale {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* What kept a star away: the reason for one more try. */
+.near-miss {
+  padding: 8px 12px 6px;
+  border-left: 4px solid var(--accent);
+  background: var(--paper);
+}
+
+/* After a defeat: how full each part was. The line in the middle is "full". */
+.lesson h3 {
+  margin-top: 12px;
+  font-size: 15px;
+}
+.peaks {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  margin: 6px 0 0;
+}
+.peaks li {
+  display: grid;
+  grid-template-columns: 6.5em 1fr 4em;
+  align-items: center;
+  gap: 10px;
+}
+.peaks i {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(var(--ink), var(--ink)) 50% 0 / 2px 100% no-repeat var(--line);
+  overflow: hidden;
+}
+.peaks i::before {
+  position: absolute;
+  inset: 0;
+  width: calc(var(--load) * 100%);
+  background: var(--ok);
+  content: '';
+  mix-blend-mode: multiply;
+}
+.peaks .is-full i::before {
+  background: var(--danger);
+}
+.peaks b {
+  text-align: right;
+}
+.peaks .is-full b {
+  color: var(--danger);
+}
+
+/* The guess before a wave. */
+.call {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  border: 0;
+  font-size: 14px;
+}
+.call__limits {
+  border-collapse: collapse;
+}
+.call__limits th {
+  font-weight: 400;
+  text-align: left;
+}
+.call__limits thead th {
+  color: var(--muted);
+  font-size: 13px;
+}
+.call__limits :is(td, thead th:not(:first-child)) {
+  text-align: right;
+}
+.call legend {
+  font-size: 16px;
+  float: left;
+  padding: 0;
+  font-weight: 700;
+}
+.call__bands {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.call__bands .btn {
+  justify-content: center;
+  min-height: 34px;
+  padding: 4px 6px 2px;
+  border-width: 1.5px;
+  font-size: 13px;
+}
+.call__bands [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--panel);
+}
+.call__gauge {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--paper-deep);
+  overflow: hidden;
+}
+/* The band that was called, and the needle that must end up in it. */
+.call__gauge::before {
+  position: absolute;
+  inset: 0 calc(100% - var(--to)) 0 var(--from);
+  background: var(--accent);
+  content: '';
+}
+.call__gauge i {
+  position: absolute;
+  inset: 0 calc(100% - var(--peak)) 0 0;
+  border-right: 4px solid var(--ink);
+  background: rgb(22 36 59 / 18%);
+  transition: right 0.2s;
+}
+.call__gauge.is-past i {
+  border-color: var(--danger);
+}
+.call .tag {
+  margin-left: 4px;
+  padding: 1px 5px 0;
+  border-radius: 6px;
+  background: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hud__wave .tag {
+  padding: 1px 7px 0;
+  border-radius: 8px;
+  background: var(--accent);
+  font-size: 12px;
+  font-style: normal;
+}
+.call__limits :is(td, th) + :is(td, th) {
+  padding-left: 12px;
+}
+
+.teaser {
+  padding: 14px 18px 12px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--panel);
+}
+.teaser .eyebrow {
+  color: var(--accent);
+}
+
+/* The end of the campaign. */
+.teaser--end {
+  display: grid;
+  gap: 8px;
+  padding: 20px 22px 18px;
+}
+.teaser--end h2 {
+  color: var(--accent);
+  font-size: 24px;
+}

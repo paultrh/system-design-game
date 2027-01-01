@@ -370,3 +370,26 @@ ol.iv-trace {
     scroll-margin-bottom: 72px;
   }
 }
+/* The time goes on while the candidate draws. */
+.iv-clock--board {
+  position: fixed;
+  z-index: 3;
+  top: 64px;
+  left: 50%;
+  translate: -50%;
+  border-radius: 8px;
+  background: var(--panel);
+  pointer-events: none;
+}
+.iv-clock--board .iv-clock {
+  display: block;
+  padding: 2px 10px;
+  font-size: 18px;
+}
+/* On a phone on its side the board fills the screen: the clock goes next to the wave, out of the way. */
+@media (max-height: 520px) {
+  .iv-clock--board {
+    top: auto;
+    bottom: 8px;
+  }
+}

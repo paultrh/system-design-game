@@ -22,6 +22,7 @@ export type ComponentKind =
   | 'storage'
   | 'db'
   | 'manageddb'
+  | 'managedcache'
   | 'replica'
   | 'shard'
   | 'waf'
@@ -29,12 +30,16 @@ export type ComponentKind =
   | 'queue'
   | 'log'
   | 'worker'
+  | 'functions'
   | 'transcoder'
   | 'gateway'
   | 'feeds'
   | 'index'
   | 'keyval'
   | 'warehouse'
+  | 'document'
+  | 'graph'
+  | 'timeseries'
   | 'monitor';
 
 /** A unit of work that some component must perform for a request. */
@@ -64,7 +69,17 @@ export type Op =
   /** Add it to the statistics. */
   | 'tally'
   /** Add up everything that ever happened, for a chart. */
-  | 'sum';
+  | 'sum'
+  /** Put together one thing whose fields are spread over many tables. */
+  | 'gather'
+  /** Save it, with all its fields. */
+  | 'save'
+  /** Follow links from person to person. */
+  | 'hop'
+  /** Add one measurement, with its time. */
+  | 'append'
+  /** Read all the measurements between two moments. */
+  | 'range';
 
 export type TrafficKind =
   | 'page'
@@ -80,6 +95,12 @@ export type TrafficKind =
   | 'chat'
   | 'sale'
   | 'report'
+  | 'product'
+  | 'listing'
+  | 'suggest'
+  | 'metric'
+  | 'trend'
+  | 'session'
   | 'flood'
   | 'inject';
 
@@ -135,17 +156,21 @@ export interface OpsNode {
   /** Internet entries only: smoothed share of files that reached their users too late. */
   slow: number;
   jobs: Job[];
+  /** A provider could run it, but you do: one machine, in one zone, that dies when its zone does. */
+  own: boolean;
   /** Rate limiters only: how many requests may be in progress behind it. 0: no ceiling. */
   ceiling: number;
   /** Copies only: somebody promoted it by hand while its primary was down. */
   standsIn: boolean;
-  /** Pairs run by the provider only: the zone of the half that does the work. */
+  /** Pairs run by the provider only: the zone of the half that does the work, A or B. */
   activeZone: Zone;
   /** Databases only: a write is confirmed once a copy has it too, and not before. */
   safe: boolean;
   /** Writes confirmed so recently that no copy has them yet. */
   unsent: { kind: TrafficKind; tick: number }[];
   roundRobin: number;
+  /** Filters only: the share of an attack that has got through since the last one. */
+  slipped?: number;
   /** Smoothed busy/slots ratio, for display, autoscaling and advice. */
   load: number;
   stats: NodeStats;
@@ -209,7 +234,7 @@ export type FailReason =
   | 'crash'
   /** Accepted into a queue, and still there when the wave was over. */
   | 'unfinished'
-  /** Confirmed by a database that died before a copy had it. */
+  /** Confirmed by a database or accepted by a queue that died before a copy had it. */
   | 'lost'
   /** Asked to come back later, because the ceiling was reached. */
   | 'refused';
@@ -230,10 +255,35 @@ export type OpsEvent =
   | { type: 'waveEnd'; index: number }
   | { type: 'finished'; won: boolean };
 
-export type Zone = 'A' | 'B';
+export type Zone = 'A' | 'B' | 'C';
 
-export function zoneOf(y: number): Zone {
-  return y < BOARD_ROWS / 2 ? 'A' : 'B';
+/** A board has no zones, two of them, or three. */
+export type Zones = boolean | 3;
+
+/** The row where each zone starts. */
+const TWO: readonly [Zone, number][] = [
+  ['A', 0],
+  ['B', BOARD_ROWS / 2],
+];
+const THREE: readonly [Zone, number][] = [
+  ['A', 0],
+  ['B', 2],
+  ['C', 6],
+];
+
+const bandsOf = (zones?: Zones) => (zones === 3 ? THREE : TWO);
+
+export const zonesOf = (zones?: Zones): Zone[] => bandsOf(zones).map(([zone]) => zone);
+
+export function zoneOf(y: number, zones?: Zones): Zone {
+  return bandsOf(zones).findLast(([, top]) => y >= top)?.[0] ?? 'A';
+}
+
+/** The rows of a zone. `to` is the first one of the next zone. */
+export function rowsOf(zone: Zone, zones?: Zones): { from: number; to: number } {
+  const bands = bandsOf(zones);
+  const i = bands.findIndex(([name]) => name === zone);
+  return { from: bands[i]![1], to: bands[i + 1]?.[1] ?? BOARD_ROWS };
 }
 
 /** How hard the campaign is, from the easiest to the hardest. */

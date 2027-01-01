@@ -4,9 +4,13 @@ import type { TemplateResult } from 'lit';
 import { guard } from 'lit/directives/guard.js';
 import { DIFFICULTY } from '../../core/ops/difficulty';
 import { LEVELS } from '../../core/ops/levels';
+import { GRADES } from '../../core/ops/reward';
+import type { Grade } from '../../core/ops/reward';
 import { DIFFICULTIES } from '../../core/ops/types';
 import type { Difficulty } from '../../core/ops/types';
 import { isPassed } from '../interview/case-card';
+import { gradeBadge } from '../ops/reward-card';
+import { cloudMark, lockedCloud } from '../ui/cloud';
 import { icon } from '../ui/icons';
 import type { Save } from '../ui/storage';
 import { places, signText } from './atlas';
@@ -32,6 +36,8 @@ export interface Journey {
   chosen: Choice;
   /** `byKeyboard` when no pointer was involved. */
   choose: (choice: Choice, byKeyboard: boolean) => void;
+  /** Shows a level that is pointed at, without moving the map. Null when the pointer leaves. */
+  preview: (choice: Choice | null) => void;
 }
 
 /**
@@ -80,7 +86,7 @@ function district(
 
   const level = (stop: Stop, i: number) => {
     const index = firstStop + i;
-    const { id, title } = levels[i]!;
+    const { id, title, earns } = levels[i]!;
     const state = states[index]!;
     const earned = save.stars[id] ?? 0;
     const won = DIFFICULTIES[save.ranks[id] ?? 0]!;
@@ -94,13 +100,21 @@ function district(
         state: spoken(state, earned, won),
       }),
       number: index + 1,
-      disc: html`${state === 'locked' ? html`<i class="stop__lock">${icon('lock', 14)}</i>` : nothing}
+      ...(state !== 'locked' && { plays: id }),
+      disc: html`${state !== 'locked' ? html`<i class="stop__play">${icon('play', 24)}</i>` : nothing}
+      ${state === 'locked' ? html`<i class="stop__lock">${icon('lock', 14)}</i>` : nothing}
+      ${earns ? html`<i class="stop__cloud">${state === 'done' ? cloudMark() : lockedCloud()}</i>` : nothing}
       ${
         state === 'done' && won !== 'normal'
           ? html`<i class="stop__medal">${medal(won)}</i>`
           : nothing
       }`,
-      below: state === 'done' ? starRow(earned, 16) : nothing,
+      below:
+        state === 'done'
+          ? html`<span class="stop__won"
+              >${starRow(earned, 16)}${id in save.grades ? gradeBadge(gradeIn(save, id)) : nothing}</span
+            >`
+          : nothing,
     });
   };
 
@@ -164,6 +178,8 @@ interface Sight {
   stop: Stop;
   look: string;
   choice: { stop: number };
+  /** The level that a click starts. Without one, a click only tells more about the stop. */
+  plays?: string;
   /** For those who hear the map rather than see it. */
   label: string;
   number?: number;
@@ -172,25 +188,41 @@ interface Sight {
 }
 
 function button(journey: Journey, sight: Sight): TemplateResult {
-  const { stop, look, choice, label, number, disc, below = nothing } = sight;
+  const { stop, look, choice, plays, label, number, disc, below = nothing } = sight;
   const chosen = same(choice, journey.chosen);
   const isHere = choice.stop === currentStop(journey.save.stars);
   // The name goes outwards, away from the road that comes in.
   const side = stop.at.dx > 0 ? 'left' : 'right';
+  const face = html`<span class="stop__disc mono" data-number=${number ?? nothing}>${disc}</span>
+    <span class="stop__name" style="${side}: calc(50% - ${NAME.inward}px)"
+      >${linesOf(stop.name, stop.room).map((words, i) => html`${i > 0 ? html` <br />` : nothing}${words}`)}${below}</span
+    >`;
   return html`<li class="stop ${look} ${chosen ? 'is-chosen' : ''}" style=${put(stop.at)}>
-    <button
-      aria-label=${label}
-      aria-pressed=${chosen}
-      aria-current=${isHere ? 'step' : nothing}
-      @click=${(e: MouseEvent) => journey.choose(choice, e.detail === 0)}
-    >
-      <span class="stop__disc mono" data-number=${number ?? nothing}>${disc}</span>
-      <span class="stop__name" style="${side}: calc(50% - ${NAME.inward}px)"
-        >${linesOf(stop.name, stop.room).map((words, i) => html`${i > 0 ? html` <br />` : nothing}${words}`)}${below}</span
-      >
-    </button>
+    ${
+      plays
+        ? html`<a
+            href="#/level/${plays}"
+            aria-label=${label}
+            aria-current=${isHere ? 'step' : nothing}
+            @pointerenter=${(e: PointerEvent) => e.pointerType === 'mouse' && journey.preview(choice)}
+            @pointerleave=${() => journey.preview(null)}
+            @focus=${() => journey.preview(choice)}
+            >${face}</a
+          >`
+        : html`<button
+            aria-label=${label}
+            aria-pressed=${chosen}
+            aria-current=${isHere ? 'step' : nothing}
+            @click=${(e: MouseEvent) => journey.choose(choice, e.detail === 0)}
+          >
+            ${face}
+          </button>`
+    }
   </li>`;
 }
+
+/** The best grade that a level has earned. */
+export const gradeIn = ({ grades }: Save, id: string): Grade => GRADES[grades[id] ?? 0] ?? 'C';
 
 const put = ({ x, y }: Point) => `left: ${x}px; top: ${y}px`;
 

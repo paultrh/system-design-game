@@ -19,10 +19,10 @@ export const act5: readonly Level[] = [
     story:
       'People put things in their cart, take them out, and put them back. For each order there are many cart updates. All of it goes through one careful database, which checks a yoghurt as seriously as a payment.',
     lesson:
-      'Ask how the data is used, not how much there is. A cart is always found by its customer number, so a key-value store can spread carts over as many machines as needed. An order takes items out of stock and creates an invoice, both or neither: that is a transaction, and it stays in the SQL database. Link your servers to both, and each request goes to the store that suits it.',
+      'Ask how the data is used, not how much there is. A cart is always found by its customer number, so a key-value store can spread carts over as many machines as needed.\n\nAn order takes items out of stock and creates an invoice, both or neither: that is a transaction, and it stays in the SQL database. Link your servers to both, and each request goes to the store that suits it.\n\nFor now you run the key-value store yourself, and a machine can die. Take two, link your servers to both, and link the two together. Each then owns half of the carts, and has a copy of the other half.',
     roles: {
       keyval:
-        'Keeps one cart per customer, found by the customer number, and spreads the carts over many machines.',
+        'Keeps one cart per customer, found by the customer number. Two of your own machines share the carts, and each has a copy of what the other one owns.',
       lb: 'Shares shoppers between the servers of the group.',
       asg: 'Runs the shop, and sends each request to the store that suits it.',
       db: 'Takes the orders. Stock and invoice change together, or not at all.',
@@ -38,7 +38,7 @@ export const act5: readonly Level[] = [
       'You used two stores, each for what it does best. Engineers call this polyglot persistence. It costs you one more system to run, so have a reason.',
       'In an interview, start from the questions the product asks of its data. “Always by key, huge volume” points to key-value. “Several tables, all or nothing” points to SQL.',
       'NoSQL is a family, not one thing: key-value stores, document stores, wide-column stores and graph databases. Each gives up some freedom to be good at one kind of question.',
-      'Many of these stores let you choose how many copies must answer. Fewer is faster, but you may read an old cart. For a cart that is fine. For a bank balance it is not.',
+      'You split the carts by key, and kept a copy of each half. The store that your provider runs from now on does the same, with many more machines. Many of these stores let you choose how many copies must answer. Fewer is faster, but you may read an old cart. For a cart that is fine. For a bank balance it is not.',
     ],
     estimate: {
       question:
@@ -60,10 +60,11 @@ export const act5: readonly Level[] = [
         'A session is one small item, always found by its key. A transfer must change two accounts together, and a report has to read and combine many rows.',
     },
     introduces: ['keyval'],
+    earns: 'keyval',
     // Tempting: copies of the database, which take no writes.
     unlocked: ['asg', 'db', 'lb', 'replica', 'keyval'],
     given: ['asg', 'db', 'lb'],
-    cash: 460,
+    cash: 560,
     errorBudget: 45,
     prebuilt: {
       nodes: [
@@ -100,12 +101,14 @@ export const act5: readonly Level[] = [
       },
       {
         name: 'The night before the holidays',
-        forecast: 'More cart updates than the biggest SQL machine on sale can take.',
+        forecast:
+          'More cart updates than the biggest SQL machine on sale can take. And a machine full of carts dies.',
         duration: 42,
         spawns: [
           { kind: 'write', rate: 5, shape: 'ramp' },
           { kind: 'cart', rate: 42, shape: 'ramp' },
         ],
+        incidents: [{ at: 22, type: 'crash', target: 'keyval' }],
         bonus: 0,
       },
     ],
@@ -273,6 +276,7 @@ export const act5: readonly Level[] = [
         'A few huge accounts are cheap to look up at read time, because their latest posts are the same for everybody and cache perfectly.',
     },
     introduces: ['feeds'],
+    earns: 'functions',
     // Tempting: replicas, which gather the same posts again and again.
     unlocked: ['asg', 'db', 'lb', 'replica', 'queue', 'worker', 'feeds'],
     given: ['asg', 'db', 'lb'],
@@ -337,11 +341,12 @@ export const act5: readonly Level[] = [
     story:
       'A message has to appear at once, so phones keep a connection open. Your app servers were built for visitors who ask and leave. These ones stay connected all day, even when they have nothing to ask.',
     lesson:
-      'Asking “anything new?” every second wastes work, so chat apps keep a connection open and push. Each open connection occupies a slot on an app server, however quiet it is. Put a connection gateway behind the load balancer: it holds many connections cheaply. Messages must still be saved, so link it to a queue with workers.',
+      'Asking “anything new?” every second wastes work, so chat apps keep a connection open and push. Each open connection occupies a slot on an app server, however quiet it is. Put a connection gateway behind the load balancer: it holds many connections cheaply. Messages must still be saved, so link it to a queue with workers.\n\nThe queue is your own machine. If it dies, the messages that wait in it die too, although their authors saw “sent”. A second queue in the other zone, linked to the first, has a copy of each message.',
     roles: {
       gateway:
         'Holds an open line to each phone. Most lines are silent, so it can hold a great many.',
-      queue: 'Accepts each message at once, so the gateway can go back to listening.',
+      queue:
+        'Accepts each message at once, so the gateway can go back to listening. Your own machine: alone, it takes its messages with it when it dies.',
       worker: 'Takes messages out of the queue, and saves them in the database.',
       lb: 'Sends phones that stay connected to a gateway if there is one, and everybody else to the servers.',
       asg: 'Shows profiles to people who ask and leave. Without a gateway, it also has to hold every phone.',
@@ -383,6 +388,8 @@ export const act5: readonly Level[] = [
         'This is a thundering herd. Phones should wait a random, growing time before trying again. Messages are safe because they were saved before being delivered.',
     },
     introduces: ['gateway'],
+    revisits: ['queue'],
+    earns: 'queue',
     // Tempting: more servers, full of phones that say nothing.
     unlocked: ['asg', 'db', 'lb', 'replica', 'queue', 'worker', 'gateway'],
     given: ['asg', 'db', 'lb', 'replica'],
@@ -423,12 +430,12 @@ export const act5: readonly Level[] = [
           { kind: 'chat', rate: 18, shape: 'ramp' },
           { kind: 'read', rate: 5 },
         ],
-        bonus: 1140,
+        bonus: 1480,
       },
       {
         name: 'Happy New Year',
         forecast:
-          'Everybody writes at midnight, then a zone fails. Its phones will all reconnect at once.',
+          'Everybody writes at midnight, then the busiest zone fails. Its phones will all reconnect at once.',
         duration: 45,
         spawns: [
           { kind: 'chat', rate: 10 },
@@ -439,7 +446,7 @@ export const act5: readonly Level[] = [
         bonus: 0,
       },
     ],
-    challenge: { type: 'maxCost', value: 2700 },
+    challenge: { type: 'maxCost', value: 3000 },
   },
   {
     id: 'dashboard',
@@ -450,9 +457,9 @@ export const act5: readonly Level[] = [
     story:
       'The boss wants a live chart of all sales, and keeps it open all day. Each chart reads every order ever made, on the same database that takes the new ones.',
     lesson:
-      'Two ideas. First, adding up millions of rows is a job for a data warehouse, so let your servers ask it for reports.\n\nSecond, each sale now has to reach two places. If your servers write to both, a sale waits for the slower one, and fails with it.\n\nWrite each sale once, to an event log. Workers read it and pass every sale on to the database and to the warehouse. A queue will not do: it gives each message to one worker only.',
+      'Two ideas. First, adding up millions of rows is a job for a data warehouse, so let your servers ask it for reports.\n\nSecond, each sale now has to reach two places. If your servers write to both, a sale waits for the slower one, and fails with it.\n\nWrite each sale once, to an event log. Workers read it and pass every sale on to the database and to the warehouse. A queue will not do: it gives each message to one worker only.\n\nThe log is your own machine too, and it holds sales that nobody has counted yet. Give it a twin, linked to the same workers.',
     roles: {
-      log: 'Writes down each sale once, in order. Whoever needs the sales reads them here.',
+      log: 'Writes down each sale once, in order. Whoever needs the sales reads them here. Two of them, linked, both have every sale.',
       warehouse:
         'Adds up all the sales for the charts. For that, it needs its own copy of each one.',
       worker: 'Reads the log, and passes each sale on to the database and to the warehouse.',
@@ -471,7 +478,7 @@ export const act5: readonly Level[] = [
       why: 'A replica still reads every row for each chart. The primary can breathe, but the boss still waits.',
     },
     debrief: [
-      'Your warehouse went down and nobody lost a sale. The log kept the events, and the statistics caught up when it came back.',
+      'Your warehouse went down and nobody lost a sale. The log kept the events, and the statistics caught up when it came back. Then a log died, and its twin went on from the same bookmark.',
       'Writing to two systems one after the other is called a dual write. Sooner or later one of them fails in between, and they disagree forever. One log that everybody reads from avoids it.',
       'A log can be read again from the start. When a new team wants the data, or a bug spoiled the numbers, you replay history instead of asking for it.',
       'Events stay in order within a partition, not across the whole log. Choose the key, such as the order number, so that events that belong together land together.',
@@ -497,12 +504,13 @@ export const act5: readonly Level[] = [
         'Whoever writes to a log does not know who reads it. That is what lets companies add teams and products without touching the checkout.',
     },
     introduces: ['log', 'warehouse'],
+    earns: 'log',
     revisits: ['worker'],
     // Tempting: a replica for the reports, which still reads every row.
     unlocked: ['asg', 'db', 'lb', 'replica', 'worker', 'log', 'warehouse'],
     given: ['asg', 'db', 'lb'],
-    cash: 640,
-    errorBudget: 50,
+    cash: 760,
+    errorBudget: 80,
     prebuilt: {
       nodes: [
         { kind: 'lb', x: 4, y: 4 },
@@ -522,25 +530,28 @@ export const act5: readonly Level[] = [
         duration: 28,
         spawns: [
           { kind: 'sale', rate: 2.5, shape: 'ramp' },
-          { kind: 'report', rate: 0.5 },
+          { kind: 'report', rate: 0.3 },
           { kind: 'read', rate: 2 },
         ],
         bonus: 120,
       },
       {
         name: 'Every manager wants one',
-        forecast: 'Reports pile up. Each one reads all the sales there are.',
+        forecast:
+          'Reports pile up, and each one reads all the sales there are. The data warehouse fails.',
         duration: 34,
         spawns: [
           { kind: 'sale', rate: 6, shape: 'ramp' },
           { kind: 'report', rate: 4, shape: 'ramp' },
           { kind: 'read', rate: 4 },
         ],
+        incidents: [{ at: 17, type: 'crash', target: 'warehouse' }],
         bonus: 400,
       },
       {
         name: 'Flash sale',
-        forecast: 'A burst of sales. In the middle of it, the data warehouse fails.',
+        forecast:
+          'A burst of sales. In the middle of it an event log dies, with the sales that wait in it.',
         duration: 45,
         spawns: [
           { kind: 'sale', rate: 6 },
@@ -548,7 +559,7 @@ export const act5: readonly Level[] = [
           { kind: 'report', rate: 2 },
           { kind: 'read', rate: 5 },
         ],
-        incidents: [{ at: 18, type: 'crash', target: 'warehouse' }],
+        incidents: [{ at: 24, type: 'crash', target: 'log' }],
         bonus: 0,
       },
     ],
@@ -563,13 +574,14 @@ export const act5: readonly Level[] = [
     story:
       'Creators upload raw 4K files. Viewers on three continents want them smooth on a phone in a tunnel. Between the two is a long and expensive conversion.',
     lesson:
-      'You know the queue; here it feeds another kind of worker. An upload has three steps: a server takes it in, object storage keeps the raw file, and a transcoder makes the versions people watch.\n\nTranscoding takes far longer than anyone will wait, so queue it: server to queue, queue to transcoder, transcoder to storage. The server needs its own link to storage for the raw file.\n\nViewers get the result from a CDN, which reads from storage. Faraway viewers need a CDN in their own region, or every segment crosses an ocean first.',
+      'You know the queue; here it feeds another kind of worker. An upload has three steps: a server takes it in, object storage keeps the raw file, and a transcoder makes the versions people watch.\n\nTranscoding takes far longer than anyone will wait, so queue it: server to queue, queue to transcoder, transcoder to storage. The server needs its own link to storage for the raw file.\n\nViewers get the result from a CDN, which reads from storage. Faraway viewers need a CDN in their own region, or every segment crosses an ocean first.\n\nThe file server is still yours, and disks die. Link a second one to the first, and to everything that reads or writes files: then each video exists twice.',
     roles: {
       transcoder:
         'Turns a raw video into versions for phones, laptops and televisions. This takes time.',
       queue: 'Keeps the list of videos to convert, while the creator already sees “processing”.',
       cdn: 'Keeps pieces of popular videos close to the viewers in its region.',
-      storage: 'Keeps the raw file from the creator, then the finished versions that people watch.',
+      storage:
+        'Keeps the raw file from the creator, then the finished versions that people watch. A file server of your own, until you have built a pair.',
       lb: 'Shares creators and viewers between the servers.',
       asg: 'Receives each upload, saves the raw file, and asks for the conversion. It also shows the video pages.',
       db: 'Holds titles, channels and comments, but no video.',
@@ -611,9 +623,11 @@ export const act5: readonly Level[] = [
         'The queue isolated the problem: only the delay to publish grew. Add consumers until the line shrinks.',
     },
     introduces: ['transcoder'],
+    revisits: ['storage'],
+    earns: 'storage',
     // Tempting: servers and workers for a job that takes a transcoder.
     unlocked: ['asg', 'db', 'lb', 'cdn', 'storage', 'queue', 'worker', 'transcoder'],
-    given: ['asg', 'db', 'lb', 'storage'],
+    given: ['asg', 'db', 'lb'],
     cash: 1050,
     errorBudget: 60,
     regions: WORLD,
@@ -659,7 +673,7 @@ export const act5: readonly Level[] = [
       },
       {
         name: 'Creator fund opens',
-        forecast: 'Heavy uploads and a packed audience at the same time.',
+        forecast: 'Heavy uploads, a packed audience, and in the middle of it a file server dies.',
         duration: 45,
         spawns: [
           { kind: 'stream', rate: 60, shape: 'ramp' },
@@ -667,6 +681,7 @@ export const act5: readonly Level[] = [
           { kind: 'write', rate: 2 },
           { kind: 'upload', rate: 5, from: 4, to: 40, shape: 'spike' },
         ],
+        incidents: [{ at: 20, type: 'crash', target: 'storage' }],
         bonus: 0,
       },
     ],

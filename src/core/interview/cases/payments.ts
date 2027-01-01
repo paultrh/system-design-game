@@ -5,9 +5,9 @@ export const payments: Interview = {
   id: 'payments',
   title: 'Design a payment system',
   company: 'Where a bug has a price',
-  act: 7,
+  act: 8,
   concepts: ['Idempotency', 'Double-entry ledger', 'Unknown outcomes', 'Reconciliation'],
-  practice: ['lights-out', 'black-friday', 'quote-unquote'],
+  practice: ['two-truths', 'lights-out', 'quote-unquote'],
   prompt:
     'Our shop sells to customers and pays its sellers. Design the system that moves the money. We use an outside provider for cards.',
   picks: 4,
@@ -89,8 +89,8 @@ export const payments: Interview = {
       options: [
         strong(
           'key',
-          'A unique key for each purchase, sent with every request',
-          'Right. This is idempotency: the key goes with the request to the provider too, so nobody in the chain charges twice.',
+          'A unique key for each attempt to pay, sent again with each repeat',
+          'Right. This is idempotency: the key goes with the request to the provider too, so nobody in the chain charges twice. Another card is another attempt, with a new key.',
         ),
         weak(
           'button',
@@ -198,14 +198,15 @@ export const payments: Interview = {
   trace: {
     prompt: 'A customer pays 40 dollars for an order.',
     steps: [
-      'The request arrives with a unique key for this purchase',
+      'The request arrives with a unique key for this attempt to pay',
       'The payment is saved as “pending” under that key',
       'The provider is asked to reserve the money on the card, with the same key',
-      'Two ledger lines and an event are saved in one transaction',
+      'The payment becomes “reserved”, and an event is saved in the same transaction',
       [
-        'The customer sees that the payment succeeded',
+        'The customer sees that the order is accepted',
         'A worker reads the event and tells the warehouse',
       ],
+      'The parcel leaves: the money is taken, and two ledger lines record it',
     ],
   },
   promises: [{ when: ['events', 'outbox'], part: 'worker' }],
@@ -288,7 +289,7 @@ export const payments: Interview = {
       [
         strong(
           'add',
-          'Add a correcting line to the ledger, and find out why',
+          'Add a correcting movement to the ledger, and find out why',
           'Right. The file shows what really happened. You add lines, and never edit old ones.',
         ),
         weak(
@@ -366,5 +367,5 @@ export const payments: Interview = {
   ],
   cost: [2800, 3600],
   pitch:
-    'Twelve payments per second is nothing, so I spend the design on being right. Each purchase has a unique key that travels to the provider, so a repeated request returns the first result. A payment without an answer is unknown, not failed, and we ask again with the same key. Money moves in a double-entry ledger where lines are only added, in one transactional database with a replica. Every night we compare with the provider’s file, because two systems always drift apart.',
+    'Twelve payments per second is nothing, so I spend the design on being right. Each attempt to pay has a unique key that travels to the provider, so a repeated request returns the first result. A payment without an answer is unknown, not failed, and we ask again with the same key. Money moves in a double-entry ledger where lines are only added, in one transactional database with a replica. Every night we compare with the provider’s file, because two systems always drift apart.',
 };

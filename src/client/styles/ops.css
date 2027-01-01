@@ -1,5 +1,7 @@
 .ops {
   --side: 330px;
+  /* A part that is a little too wide must not give the page a scrollbar. */
+  overflow: clip;
   display: grid;
   grid-template:
     'bar bar' auto
@@ -178,7 +180,8 @@
 }
 
 .toast {
-  bottom: 16px;
+  /* Above the colour code. */
+  bottom: 56px;
   background: var(--ink);
   color: #fff;
   font-weight: 600;
@@ -211,6 +214,101 @@
   color: var(--ink);
 }
 
+/* The hand that shows a newcomer where to press. Presses go through to what is below. */
+.coach {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.coach > * {
+  position: absolute;
+  transition: 0.35s ease-in-out;
+  transition-property: left, top, width, height;
+}
+
+.coach__spot {
+  left: var(--left);
+  top: var(--top);
+  width: var(--width);
+  height: var(--height);
+  border: 3px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 200vmax rgb(12 20 34 / 34%);
+  /* Not the words: they can be read at once. */
+  animation: fade-in 0.25s ease-out;
+}
+
+.coach__spot::after {
+  position: absolute;
+  inset: -3px;
+  border: 3px solid var(--accent);
+  border-radius: inherit;
+  animation: coach-ring 1.4s ease-out infinite;
+  content: '';
+}
+
+/* The finger comes from below, and near the right edge, so that the spot can still be read. */
+.coach__hand {
+  left: calc(var(--left) + var(--width) - 26px);
+  /* Whole, even at the very bottom of a phone. */
+  top: min(var(--top) + var(--height) * 0.62, 100dvh - 54px);
+  color: var(--ink);
+  animation: coach-press 1.4s ease-in-out infinite;
+}
+
+.coach__hand path {
+  fill: #fff;
+  stroke-width: 1.4;
+}
+
+.coach__words {
+  --wide: min(290px, 100vw - 24px);
+  left: clamp(
+    12px,
+    calc(var(--left) + var(--width) / 2 - var(--wide) / 2),
+    calc(100vw - var(--wide) - 12px)
+  );
+  top: calc(var(--top) - 14px);
+  width: var(--wide);
+  margin: 0;
+  padding: 12px 16px 10px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  font-weight: 600;
+  transform: translateY(-100%);
+}
+
+.coach__words--below {
+  top: calc(var(--top) + var(--height) + 44px);
+  transform: none;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes coach-ring {
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes coach-press {
+  0%,
+  100% {
+    transform: translate(6px, 12px);
+  }
+  50% {
+    transform: none;
+  }
+}
+
 .legend {
   position: absolute;
   bottom: 12px;
@@ -218,8 +316,18 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
+  /* The buttons of the board stand on the right. */
+  max-width: calc(100% - 300px);
   font-size: 14px;
   font-weight: 600;
+}
+
+.legend__load {
+  padding: 2px 6px 0;
+  border: 1.5px solid var(--ok-bright);
+  border-radius: 9px;
+  background: var(--panel);
+  font-size: 11px;
 }
 
 .legend li {
@@ -257,6 +365,13 @@
   box-shadow: var(--shadow);
 }
 
+/* Above the buttons of the board, which would cover its right end. */
+@media (min-width: 821px) and (min-height: 521px) {
+  .link-bar {
+    bottom: 64px;
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -273,6 +388,7 @@
   padding: 12px 12px 12px 0;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .ops__wave,
@@ -306,7 +422,7 @@
 
 .board-list li {
   display: grid;
-  grid-template-columns: 16px 1fr auto 44px;
+  grid-template-columns: 16px 1fr auto minmax(44px, auto);
   align-items: center;
   gap: 8px;
   min-height: 26px;
@@ -318,7 +434,7 @@
 
 .board-list .traffic button {
   display: grid;
-  grid-template-columns: 16px 1fr auto 44px;
+  grid-template-columns: 16px 1fr auto minmax(44px, auto);
   align-items: center;
   gap: 8px;
   width: calc(100% + 16px);
@@ -373,6 +489,21 @@
   font-weight: 700;
 }
 
+.btn--upgrade:is(:hover, :focus-visible):not(:disabled) {
+  border-color: var(--ok-bright);
+}
+
+/* What an upgrade adds shows while the button is pointed at. The room is kept, so that nothing moves. Fingers cannot
+   point, so they always see it. */
+@media (hover: hover) {
+  .gain {
+    visibility: hidden;
+  }
+  .inspector:has(.btn--upgrade:is(:hover, :focus-visible)) .gain {
+    visibility: visible;
+  }
+}
+
 .board-list .incident {
   color: var(--danger);
   font-weight: 600;
@@ -403,6 +534,17 @@
   height: 18px;
   border-radius: 2px;
   background: var(--danger);
+}
+
+/* Four buttons are wider than the panel: the most important one gets a line of its own. */
+.ops .panel.inspector {
+  grid-template-columns: minmax(0, 1fr);
+}
+.inspector .row {
+  flex-wrap: wrap;
+}
+.inspector .row .btn--upgrade {
+  flex: 1 0 100%;
 }
 
 .inspector header {
@@ -545,8 +687,10 @@
   min-height: 2.3em;
   font-size: 13px;
   font-weight: 700;
+  /* Without this, long words are cut before the parts are given all the room there is. */
+  letter-spacing: -0.02em;
   hyphens: auto;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .part__price {
@@ -575,7 +719,8 @@
   position: absolute;
   z-index: 1;
   top: 0;
-  left: 2px;
+  /* The other corner has the cloud. */
+  right: 2px;
   padding: 2px 6px 0;
   border-radius: 5px;
   background: var(--accent);
@@ -640,6 +785,36 @@
   }
 }
 
+/* The last levels sell nearly everything: long names need the room of the gaps. */
+@media (min-width: 821px) and (max-width: 1440px) and (min-height: 521px) {
+  .palette:has(> .part:nth-of-type(16)) {
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  .palette:has(> .part:nth-of-type(16)) .part {
+    padding-inline: 1px;
+  }
+  .palette:has(> .part:nth-of-type(16)) .part__name {
+    font-size: clamp(11px, 1vw, 13px);
+  }
+}
+
+/* The stage builder sells everything: two rows, rather than names on top of each other. */
+@media (min-width: 821px) and (min-height: 521px) {
+  .palette:has(> .part:nth-of-type(24)) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .palette:has(> .part:nth-of-type(24)) .part {
+    flex: 0 0 86px;
+  }
+}
+
+.forecast__warning {
+  color: var(--danger);
+  font-weight: 700;
+}
+
 /* The wave comes from the left, like its traffic: its card stands next to the internet. */
 @media (min-width: 821px) and (min-height: 521px) {
   .ops:not(.ops--design) {
@@ -650,6 +825,23 @@
   }
   .ops:not(.ops--design) .ops__panels {
     padding: 12px 0 12px 12px;
+  }
+  /* A group has a lot to say: what can be done with it stays in sight. */
+  .ops__panels .inspector > .row:last-of-type {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-block: 8px;
+    background: var(--panel);
+  }
+  /* The list of a late wave is long: the way on stays in sight above it. */
+  .ops__wave .forecast > .btn--go {
+    position: sticky;
+    bottom: 6px;
+    z-index: 1;
+    box-shadow:
+      0 -6px 0 6px var(--panel),
+      0 14px 0 6px var(--panel);
   }
 }
 
@@ -672,6 +864,7 @@
     padding: 12px;
     overflow: auto;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
   .ops:not(.ops--design) .ops__side {
     grid-area: side;
@@ -835,6 +1028,10 @@
   .meter--budget > span {
     white-space: normal;
   }
+  /* There is no room for it here. The card of the level says the same. */
+  .meter__hint {
+    display: none;
+  }
   .guide {
     padding: 6px 12px 4px;
     font-size: 14px;
@@ -846,6 +1043,33 @@
     mask-image: linear-gradient(to right, #000 calc(100% - var(--more)), transparent);
     animation: board-edge linear both;
     animation-timeline: scroll(self x);
+    scroll-timeline: --board x;
+  }
+  .ops__board {
+    timeline-scope: --board;
+  }
+  /* A sign that it goes on. Without the animation, it would never go away. */
+  @supports (timeline-scope: --board) {
+    .ops__board::after {
+      position: absolute;
+      /* At the edge, above the buttons. */
+      bottom: 62px;
+      right: 4px;
+      width: 30px;
+      height: 30px;
+      border: 2px solid var(--ink);
+      border-radius: 50%;
+      background: var(--panel);
+      content: '›';
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 22px;
+      opacity: 0;
+      pointer-events: none;
+      text-align: center;
+      animation: goes-on linear both;
+      animation-timeline: --board;
+    }
   }
   .ops__board canvas {
     width: auto;
@@ -904,6 +1128,16 @@
   syntax: '<length>';
   inherits: false;
   initial-value: 0px;
+}
+
+@keyframes goes-on {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 @keyframes board-edge {

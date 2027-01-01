@@ -15,7 +15,7 @@ export const act4: readonly Level[] = [
     lesson:
       'An injection is a single quiet request. It tricks your code into running the attacker’s SQL, and if one reaches a database, that is a breach. More servers do not help: they pass it on faster.\n\nA web firewall reads each request and stops those that look like an attack. It must be on the only way in, so the internet goes to the firewall, and the firewall to the load balancer.',
     roles: {
-      waf: 'Reads what people type into your forms, and stops what looks like an attack on the database.',
+      waf: 'Reads what people type into your forms, and stops what looks like an attack on the database. It is your own machine, with a list of attacks that you keep up to date.',
       lb: 'Shares visitors between your servers. It does not read what they send.',
       asg: 'Runs the app. Its code puts what people type straight into its queries.',
       db: 'Holds the marks and addresses of every pupil. This is what the attackers want.',
@@ -34,7 +34,7 @@ export const act4: readonly Level[] = [
     },
     debrief: [
       'The firewall bought you time. The cure is in the code: parameterised queries, never SQL glued together from what people typed.',
-      'A firewall works with rules, so it misses new tricks, and sometimes stops an honest user. Teams first let it only report, then let it block.',
+      'A firewall works with rules, so it misses new tricks, and sometimes stops an honest user. Somebody has to write those rules every week, which is why most teams rent one. Teams first let it only report, then let it block.',
       'Give each program as few rights as it needs. An app that only reads reports should not be able to delete a table.',
     ],
     estimate: {
@@ -57,6 +57,7 @@ export const act4: readonly Level[] = [
         'With parameterised queries, the database never takes a name for an order. The firewall stays as a second layer, for the query that somebody forgot.',
     },
     introduces: ['waf'],
+    earns: 'waf',
     // Tempting: a copy of the data, as if it could be lost.
     unlocked: ['asg', 'db', 'lb', 'waf', 'replica'],
     given: ['asg', 'db', 'lb'],
@@ -138,7 +139,7 @@ export const act4: readonly Level[] = [
     clue: 'Refusing a request is cheaper than reading it. So who should stand first?',
     tempting: {
       kind: 'server',
-      why: 'More servers only give the bots more places to fill, and you pay for each of them.',
+      why: 'A server answers a bot as it answers a person, so the flood decides how many you pay for. Refusing a bot costs next to nothing.',
     },
     debrief: [
       'Defence in depth: each filter misses a little, and the next one catches some of that. No single layer is enough. Against a very large botnet, you also need filtering at the edge, by a provider with more bandwidth than the attacker.',
@@ -225,6 +226,128 @@ export const act4: readonly Level[] = [
       },
     ],
     challenge: { type: 'maxCost', value: 1050 },
+  },
+  {
+    id: 'count-together',
+    act: ACT,
+    title: 'Two Bouncers, One List',
+    company: 'The Velvet Rope, a guide to nightclubs',
+    concept: 'Shared state',
+    story:
+      'The bots have found out who keeps them away. Tonight they do not aim at your servers, but at the rate limiter itself. If it falls, the whole crowd walks in, or nobody does.',
+    lesson:
+      'A guard is a single point of failure too, so it needs a twin. But a limiter counts, and two machines that count apart would let everybody ask twice as much.\n\nPlace a second rate limiter, and link the two: they now keep one list of who asked how often. When one dies, the other goes on with the same numbers.\n\nThe twin needs its own link to the firewall, or it has nowhere to send the honest visitors.',
+    roles: {
+      limiter:
+        'Counts the requests of each visitor, and refuses the greedy. It is your own machine, and it can fall.',
+      waf: 'Reads what the limiter lets through, and stops injections. Your provider runs it.',
+      lb: 'Shares visitors between the servers.',
+      asg: 'Shows clubs and opening hours. It has no time for bots.',
+      db: 'Holds the clubs, the reviews and the guest lists.',
+    },
+    requests: {
+      read: 'Look up a club. It comes from the database.',
+      write: 'Write a review. It is saved in the database.',
+      flood: 'A bot that wants to keep everybody else outside.',
+      inject: 'Somebody who tries to write a name on the guest list, straight in the database.',
+    },
+    clue: 'Two bouncers stand at two doors, and each may let you in ten times. How often do you get in?',
+    tempting: {
+      kind: 'cache',
+      why: 'A cache spares the database, but the bots never get that far: they fill the door.',
+    },
+    debrief: [
+      'What the two machines share is called state. Servers are easy to double because they have none. A limiter has a little, and it has to live in one place that both can see. Many teams keep the counters in Redis.',
+      'Somebody has to decide what happens when the shared list itself is gone. Let everybody in, or nobody? Most sites let everybody in, because an outage is worse than a few bots. A bank may choose the opposite.',
+      'From now on your provider runs the pair. You still choose the limit, and a wrong one turns away customers.',
+    ],
+    estimate: {
+      question:
+        'The limit is 10 requests a second for each visitor. You run 4 limiters that do not share their counts, and a balancer spreads the requests over them. What does a bot get through?',
+      options: ['10 a second', '40 a second', '2.5 a second'],
+      answer: 1,
+      explanation:
+        'Each of the four sees a quarter of the requests, and allows 10. So the bot gets 40, and the limit is four times what you wrote down.',
+    },
+    quiz: {
+      question: 'Which of these can be doubled without sharing anything?',
+      options: [
+        'A server that builds each page from the database',
+        'A server that keeps the shopping carts in its own memory',
+        'A machine that gives out ticket numbers, one after the other',
+      ],
+      answer: 0,
+      explanation:
+        'It remembers nothing between two requests. The other two hold something that the second machine would have to know.',
+    },
+    introduces: [],
+    revisits: ['limiter'],
+    earns: 'limiter',
+    // Tempting: a cache, for a crowd that never gets as far as the data.
+    unlocked: ['asg', 'db', 'lb', 'waf', 'limiter', 'cache'],
+    given: ['asg', 'db', 'lb', 'waf'],
+    cash: 240,
+    errorBudget: 60,
+    prebuilt: {
+      nodes: [
+        { kind: 'limiter', x: 4, y: 3 },
+        { kind: 'waf', x: 7, y: 4, level: 2 },
+        { kind: 'lb', x: 9, y: 4 },
+        { kind: 'asg', x: 12, y: 4, minimum: 2 },
+        { kind: 'db', x: 15, y: 4, level: 2 },
+      ],
+      links: [
+        [-1, 0],
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 4],
+      ],
+    },
+    waves: [
+      {
+        name: 'Tuesday, almost empty',
+        forecast: 'A few guests, a few bots. The limiter has an easy night.',
+        duration: 25,
+        spawns: [
+          { kind: 'read', rate: 5 },
+          { kind: 'write', rate: 1 },
+          { kind: 'flood', rate: 60, from: 8, to: 20 },
+          { kind: 'inject', rate: 0.4 },
+        ],
+        bonus: 160,
+      },
+      {
+        name: 'They aim at the door',
+        forecast: 'A flood, and in the middle of it a rate limiter dies.',
+        duration: 34,
+        spawns: [
+          { kind: 'read', rate: 8 },
+          { kind: 'write', rate: 1.5 },
+          { kind: 'flood', rate: 220, from: 6, to: 30, shape: 'spike' },
+          { kind: 'inject', rate: 0.6 },
+        ],
+        incidents: [{ at: 14, type: 'crash', target: 'limiter' }],
+        bonus: 260,
+      },
+      {
+        name: 'New Year’s Eve',
+        forecast: 'The biggest night, the biggest flood, and they hit the door twice.',
+        duration: 44,
+        spawns: [
+          { kind: 'read', rate: 12, shape: 'ramp' },
+          { kind: 'write', rate: 2 },
+          { kind: 'flood', rate: 380, from: 6, to: 38, shape: 'spike' },
+          { kind: 'inject', rate: 1 },
+        ],
+        incidents: [
+          { at: 12, type: 'crash', target: 'limiter' },
+          { at: 28, type: 'crash', target: 'limiter' },
+        ],
+        bonus: 0,
+      },
+    ],
+    challenge: { type: 'maxCost', value: 1700 },
   },
   {
     id: 'side-door',

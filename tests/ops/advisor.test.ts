@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advise, healthOf } from '../../src/core/ops/advisor';
+import { advise, healthOf, saturatedStore } from '../../src/core/ops/advisor';
 import { postMortem } from '../../src/core/ops/post-mortem';
 import type { Insight } from '../../src/core/ops/advisor';
 import { COMPONENTS } from '../../src/core/ops/components';
@@ -9,6 +9,8 @@ import { OpsSim } from '../../src/core/ops/sim';
 import { namesOn, takeStep } from '../../src/core/ops/solution';
 import type { Step } from '../../src/core/ops/solution';
 import type { ComponentKind } from '../../src/core/ops/types';
+import { play } from './playthrough';
+import { SOLUTIONS } from './solutions';
 
 interface Case {
   /** 'lb 3 4' places a part, by the name of its kind. A second one of a kind is called 'db2'. */
@@ -29,6 +31,7 @@ const NO_SHARDS = EVERYTHING.filter((kind) => kind !== 'shard');
 function board({ parts, wires, steps = [], traffic, incidents = [], change }: Case): OpsSim {
   const sim = new OpsSim({
     ...LEVELS[0]!,
+    own: [],
     unlocked: EVERYTHING,
     cash: Infinity,
     errorBudget: 1e6,
@@ -113,7 +116,7 @@ describe('before a wave, the advisor', () => {
       'rate limiter',
     ],
     [
-      'wants a copy in the other zone before a power cut',
+      'wants a copy in another zone before a power cut',
       {
         ...CHAIN,
         traffic: [{ kind: 'read', rate: 1 }],
@@ -121,7 +124,7 @@ describe('before a wave, the advisor', () => {
         change: { zones: true },
       },
       'spof-db',
-      'replica in the other zone',
+      'replica in another zone',
     ],
     [
       'sees a part that nothing points to',
@@ -405,7 +408,34 @@ describe('after a defeat, the post-mortem', () => {
         traffic: [{ kind: 'read', rate: 45 }],
       },
       'server-',
-      'waiting for other parts',
+      'Shorter wires would free some',
+    ],
+    [
+      'blames the slow store, when the servers were only full of people who waited for it',
+      {
+        parts: ['lb 3 4', 'server 5 3', 'server2 5 5', 'db 9 4'],
+        wires: ['www > lb', 'lb > server', 'lb > server2', 'server > db', 'server2 > db'],
+        steps: [
+          ['upgrade', 'server'],
+          ['upgrade', 'server2'],
+        ],
+        traffic: [{ kind: 'read', rate: 60 }],
+      },
+      'store-',
+      'Mostly reads',
+    ],
+    [
+      'does not ask a group to keep more servers than it has',
+      {
+        ...CHAIN,
+        parts: ['asg 5 3', 'db 9 3'],
+        wires: ['www > asg', 'asg > db'],
+        steps: [['scale', 'asg', 4]],
+        traffic: [{ kind: 'page', rate: 200 }],
+        change: { unlocked: NO_CDN },
+      },
+      'server-',
+      'Even all its servers together are too few',
     ],
     [
       'names the way in for injections',
@@ -503,7 +533,7 @@ describe('after a defeat, the post-mortem', () => {
         ],
       },
       'flood',
-      'let too many through',
+      'a few of very many is still a crowd',
     ],
     [
       'does not propose a size that is not for sale',
@@ -621,4 +651,29 @@ it('says first who is not connected, and does not blame the parts behind', () =>
   const titles = (id: string) => advise(new OpsSim(levelById(id)!, 1)).map(({ title }) => title);
   expect(titles('hug-of-death')).toEqual(['The internet is not connected yet']);
   expect(titles('second-opinion')).toEqual(['Asia is not connected yet']);
+});
+
+it('does not ask for a search index that already answers the searches', () => {
+  const level = levelById('did-you-mean')!;
+  const { sim } = play(level, SOLUTIONS[level.id]!);
+  const db = [...sim.nodes].find(({ kind }) => kind === 'db')!;
+  const asked = (kind: string) => (kind === 'search' ? 9 : kind === 'read' ? 5 : 0);
+  expect(saturatedStore(sim, db, asked).advice).toContain('Mostly reads');
+  // Without the index, every search is for the database again.
+  const index = [...sim.nodes].find(({ kind }) => kind === 'index')!;
+  sim.sell(index.id);
+  for (const { id, kind } of sim.nodes) if (kind === 'asg') sim.link(id, db.id);
+  expect(saturatedStore(sim, db, asked).advice).toContain('Searching scans every row');
+});
+
+it('explains that two firewalls in a row are a pair, and not a chain', () => {
+  const sim = new OpsSim({ ...levelById('quote-unquote')!, cash: 1000 });
+  const [first, second] = [sim.place('waf', 3, 1), sim.place('waf', 3, 8)].map(({ id }) => id!);
+  const [balancer] = [...sim.nodes].filter(({ kind }) => kind === 'lb');
+  sim.link(sim.internet.id, first!);
+  sim.link(first!, second!);
+  sim.link(second!, balancer!.id);
+  expect(advise(sim)[0]).toMatchObject({ id: `pair-${first}`, title: 'waf-1 leads nowhere' });
+  sim.link(first!, balancer!.id);
+  expect(advise(sim).map(({ id }) => id)).not.toContain(`pair-${first}`);
 });

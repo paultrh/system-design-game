@@ -1,4 +1,4 @@
-import { decimal, listOf, t } from '../../core/shared/i18n';
+import { decimal, inSentence, listOf, t } from '../../core/shared/i18n';
 import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -19,6 +19,10 @@ import {
 } from '../../core/interview/scoring';
 import type { Scorecard } from '../../core/interview/scoring';
 import type { Decision, Interview, Option, RunReport } from '../../core/interview/types';
+import { postMortem } from '../../core/ops/post-mortem';
+import { peaks } from '../ops/dialogs';
+import { describeIncident } from '../ops/panels';
+import { TICKS_PER_SECOND } from '../../core/ops/types';
 import { COMPONENTS } from '../../core/ops/components';
 import type { Scenario } from '../../core/ops/level';
 import { levelById } from '../../core/ops/levels';
@@ -166,13 +170,14 @@ export class InterviewScreen extends LightElement {
   protected override render(): TemplateResult {
     if ((this.stage === 'build' || this.stage === 'repair') && this.scenario) {
       return html`${keyed(
-        this.stage,
-        html`<ops-screen
-          .level=${this.scenario}
-          .onResult=${this.onResult}
-          exit="#/campaign"
-        ></ops-screen>`,
-      )}`;
+          this.stage,
+          html`<ops-screen
+            .level=${this.scenario}
+            .onResult=${this.onResult}
+            exit="#/campaign"
+          ></ops-screen>`,
+        )}
+        <div class="iv-clock--board">${this.renderClock()}</div>`;
     }
     return html`<main class="page iv">
       <header class="page__head">
@@ -372,7 +377,7 @@ export class InterviewScreen extends LightElement {
         rating
           ? html`<p class="iv-reply iv-reply--${rating}" role="status">
               <strong
-                >${{ strong: t('Close enough.'), fair: t('Off, but usable.'), weak: t('Too far off.') }[rating]}</strong
+                >${guess === estimate.answer ? t('Exactly.') : { strong: t('Close enough.'), fair: t('Off, but usable.'), weak: t('Too far off.') }[rating]}</strong
               >
               ${estimate.working}
             </p>`
@@ -552,7 +557,7 @@ export class InterviewScreen extends LightElement {
               ${changes.map((change) => html`<li>${change}</li>`)}
             </ul>`
           : html`<p>
-              ${t('Nothing surprising. Your answers leave you the standard budget and traffic.')}
+              ${t('No bad surprise: nothing you said costs you money, or brings more traffic.')}
             </p>`
       }
       <p>
@@ -578,22 +583,68 @@ export class InterviewScreen extends LightElement {
   private renderVerdict(report: RunReport): TemplateResult {
     const waves = this.lastRun!.level.waves;
     return html`<p class="notice ${report.survived ? 'notice--ok' : ''}" role="status">
-      <strong>${report.survived ? t('Your design held.') : t('Your design went down.')}</strong>
-      ${t('{availability}% of requests answered, {wavesCleared} of {waves} phases survived.', { availability: decimal(report.availability * 100, 2), wavesCleared: report.wavesCleared, waves: waves.length })}
-    </p>`;
+        <strong>${report.survived ? t('Your design held.') : t('Your design went down.')}</strong>
+        ${t('{availability}% of requests answered, {wavesCleared} of {waves} phases survived.', { availability: decimal(report.availability * 100, 2), wavesCleared: report.wavesCleared, waves: waves.length })}
+        ${this.renderSurprises()}
+      </p>
+      ${report.survived || this.position > 0 ? nothing : this.renderPeaks()}`;
+  }
+
+  /** What nobody had announced. It was over in seconds, so it is told again here. */
+  private renderSurprises(): string {
+    const { level, waveIndex, waveTick, phase } = this.lastRun!;
+    const met = level.waves.flatMap(({ incidents = [] }, index) =>
+      incidents.filter(
+        ({ at }) =>
+          index < waveIndex ||
+          phase === 'won' ||
+          (index === waveIndex && at * TICKS_PER_SECOND <= waveTick),
+      ),
+    );
+    const names = [...new Set(met.map(describeIncident))];
+    return names.length === 0
+      ? ''
+      : t('What nobody had told you: {surprises}.', { surprises: names.join(', ') });
+  }
+
+  /** The figures of the test. What they mean is for the candidate to say. */
+  private renderPeaks(): TemplateResult {
+    const { wave, loads } = postMortem(this.lastRun!);
+    return html`<section class="panel iv-card" data-testid="iv-peaks">
+      <h2>${t('It stopped in “{wave}”', { wave })}</h2>
+      ${peaks(loads)}
+    </section>`;
   }
 
   private renderRepairOffer(report: RunReport): TemplateResult {
+    const { cause, loads } = postMortem(this.lastRun!);
+    // After a defeat, what broke first. What to do about it is the question of this page.
+    const diagnosis = report.survived
+      ? report.bottleneck &&
+        t('The main bottleneck was the {label}.', {
+          label: inSentence(COMPONENTS[report.bottleneck].label),
+        })
+      : cause?.title;
     return html`<section class="panel iv-card">
       <h2>${report.survived ? t('Would you change anything?') : t('Now fix it')}</h2>
+      ${diagnosis ? html`<p><b data-testid="iv-diagnosis">${diagnosis}</b></p>` : nothing}
+      ${report.survived ? nothing : peaks(loads)}
       <p>
-        ${t('You get your board back, some extra money, and the last phase of the test once more. In a real interview, improving your own design is often worth more than getting it right first time.')}
+        ${t('You get your board back and some extra money, and the test goes on from the phase that stopped it, or from the last one. In a real interview, improving your own design is often worth more than getting it right first time.')}
       </p>
       <footer>
-        <button class="btn" data-testid="iv-skip" @click=${() => this.go('score')}>
+        <button
+          class="btn ${report.survived ? 'btn--go' : ''}"
+          data-testid="iv-skip"
+          @click=${() => this.go('score')}
+        >
           ${t('Go to the scorecard')}
         </button>
-        <button class="btn btn--go" data-testid="iv-repair" @click=${() => this.startRepair()}>
+        <button
+          class="btn ${report.survived ? '' : 'btn--go'}"
+          data-testid="iv-repair"
+          @click=${() => this.startRepair()}
+        >
           ${t('Back to the board')}
         </button>
       </footer>
@@ -602,12 +653,17 @@ export class InterviewScreen extends LightElement {
 
   private renderScore(): TemplateResult {
     const card = score(this.interview, this.answers, this.first!, this.rerun);
-    const next = INTERVIEWS[INTERVIEWS.indexOf(this.interview) + 1];
+    const { covered, act, id } = this.interview;
+    const following = INTERVIEWS[INTERVIEWS.findIndex((other) => other.id === id) + 1];
+    // On the campaign road, the cases of the next act wait for its levels.
+    const next = covered && following?.act !== act ? undefined : following;
+    const road = covered ? '/campaign' : '';
     return html`<section class="panel iv-card">
         <span class="eyebrow">${t('Scorecard')}</span>
         <h2 class="iv-verdict" data-testid="iv-verdict">
           ${card.verdict} <span class="mono">${card.total} / ${card.outOf}</span>
         </h2>
+        ${card.blank ? html`<p>${t('Enough points for a pass, but none for “{area}”. Interviewers worry more about one blank area than about several average ones.', { area: card.blank })}</p>` : nothing}
         ${
           this.timed
             ? html`<p class="quiet">
@@ -641,7 +697,7 @@ export class InterviewScreen extends LightElement {
           const other = departure(this.interview, this.answers, r);
           return html`<article class="panel">
             <h3>${r.name}</h3>
-            ${chain(r.path)} ${r.background ? chain(r.background, t('Later')) : nothing}
+            ${chain(r.path)} ${r.background ? chain(r.background, t('On the side')) : nothing}
             <p>${r.text}</p>
             <p><strong>${t('Choose it when')}</strong> ${r.when}</p>
             ${
@@ -661,7 +717,7 @@ export class InterviewScreen extends LightElement {
         </button>
         ${
           next
-            ? html`<a class="btn btn--go" href="#/interview/${next.id}"
+            ? html`<a class="btn btn--go" href="#/interview/${next.id}${road}"
                 >${t('Next: {title}', { title: next.title })}</a
               >`
             : nothing

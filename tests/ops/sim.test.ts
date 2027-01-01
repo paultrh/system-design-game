@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { advise } from '../../src/core/ops/advisor';
 import { postMortem } from '../../src/core/ops/post-mortem';
 import type { Wave } from '../../src/core/ops/level';
-import { LEVELS } from '../../src/core/ops/levels';
+import { atDifficulty } from '../../src/core/ops/difficulty';
+import { LEVELS, levelById } from '../../src/core/ops/levels';
 import { OpsSim } from '../../src/core/ops/sim';
 import type { ComponentKind, NodeId } from '../../src/core/ops/types';
 import { play } from './playthrough';
@@ -737,4 +738,27 @@ it('only spends money on what is bought, and earns none from traffic', () => {
   while (sim.phase === 'wave') sim.step();
   expect(sim.cash).toBe(cash + sim.level.waves[0]!.bonus);
   expect(sim.totals.peakCost).toBe(cost);
+});
+
+it('remembers what the latest wave cost, and why', () => {
+  const level = levelById('prime-time')!;
+  const script = SOLUTIONS[level.id]!;
+  const waves = script.waves.map((wave, i) =>
+    i === 2 ? wave.filter(([verb]) => verb !== 'upgrade') : wave,
+  );
+  const costs: (number | undefined)[] = [];
+  let reason: string | undefined;
+  play(
+    atDifficulty(level, 'normal'),
+    { ...script, waves },
+    {
+      beforeWave: ({ lastWave }) => {
+        costs.push(lastWave?.share);
+        reason = lastWave?.cause?.title;
+      },
+    },
+  );
+  expect(costs[0]).toBeUndefined();
+  expect(costs.at(-1)).toBeGreaterThan(0.1);
+  expect(reason).toMatch(/could not keep up/);
 });

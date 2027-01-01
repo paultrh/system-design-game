@@ -14,17 +14,35 @@ Availability is the life bar. Each failed request eats into the _error budget_; 
 more than losing a page. Money pays for components, and overbuilding
 can cost a star.
 
-| Act | Levels                                                                                                                                            | Ideas                                                                                                                                      |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | Hello, World · Hug of Death · The Same Ten Articles                                                                                               | tiers, horizontal scaling, caching                                                                                                         |
-| 2   | Lights Out · Pretty Pictures                                                                                                                      | zones and failover, CDN, object storage and distance                                                                                       |
-| 3   | Works on My Machine · Black Friday · Surge Pricing                                                                                                | bad deploys and monitoring, queues, autoscaling                                                                                            |
-| 4   | Quote, Semicolon · Script Kiddies · The Side Door                                                                                                 | SQL injection, floods, and the order and place of filters                                                                                  |
-| 5   | The Right Drawer · Did You Mean… · Everyone You Follow · Ana Is Typing… · The Boss Wants a Chart · Processing… 3%                                 | SQL or NoSQL, search indexes, fan-out on write, live connections, event logs and warehouses, asynchronous video processing                 |
-| 6   | Shard Happens · The Whole World Follows Her · Two Versions of the Truth · Who Wakes Up? · Everybody Presses Refresh · Second Opinion · Prime Time | sharding, hot keys, failover that can lose data, managed services, retry storms and load shedding, reviewing a design, everything together |
+A lost wave can be played again with the same board. The second try starts with at least 35% of the error budget: a test checks
+that our answers need less than that in every wave, so the button never offers a fight that is lost already.
+
+| Act | Levels                                                                                                                            | Ideas                                                                                                                      |
+| --- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Hello, World · Hug of Death · The Same Ten Articles                                                                               | tiers, horizontal scaling, caching                                                                                         |
+| 2   | Lights Out · Pretty Pictures                                                                                                      | zones and failover, CDN, object storage and distance                                                                       |
+| 3   | Works on My Machine · Black Friday · Surge Pricing · Who Wakes Up?                                                                | bad deploys and monitoring, queues, autoscaling, managed services                                                          |
+| 4   | Quote, Semicolon · Script Kiddies · Two Bouncers, One List · The Side Door                                                        | SQL injection, floods, shared state, and the order and place of filters                                                    |
+| 5   | The Right Drawer · Did You Mean… · Everyone You Follow · Ana Is Typing… · The Boss Wants a Chart · Processing… 3%                 | SQL or NoSQL, search indexes, fan-out on write, live connections, event logs and warehouses, asynchronous video processing |
+| 6   | No Two Alike · People You May Know · Every Second Counts · One Drawer Each?                                                       | document stores, graph databases, time-series databases, and when one more store is one too many                           |
+| 7   | Shard Happens · The Whole World Follows Her · Two Versions of the Truth · Everybody Presses Refresh · Second Opinion · Prime Time | sharding, hot keys, failover that can lose data, retry storms and load shedding, reviewing a design, everything together   |
 
 Stars reward surviving, keeping most of the budget, and a constraint specific to the level, such as
 a maximum price for the board. One quiz question closes each level.
+
+**Doing it for less is the art.** Every win gets a grade for the price of its board, as golf has a par (`reward.ts`). Our own
+solution is the par, and earns an A. Where a cheaper design was found that wins every time, its price earns the S (`par.ts`; `scripts/lean.ts`
+searches, and a test plays each one). The price only counts when enough of the error budget is left, so nobody saves money by letting
+people down. An S also asks for a second server at all times: having no spare is the cheapest design, and the worst lesson. Grades, difficulty and good calls add up to what the player's company is worth, from an idea to a unicorn. A level won in a harder mode raises the whole company, so that the early ones stay worth a visit.
+
+**First shown, then called.** In the first two acts the board says before each wave how full every part will be, and the numbers move
+as the player builds (`expectedLoads` in `capacity.ts`: arrivals a second times seconds each). From the third act on it stays silent, and the player
+may call it: under 50%, 50 to 75%, 75 to 100% or too full, for one part, from the rates and from what that part can do. A needle shows during the
+wave whether they were right. The first call for a wave is the one that counts, since a defeat gives the answer away. The call is right if the sum was right, or if the peak was: a crowd never comes evenly spread, and the gap between the two is the lesson.
+
+**Rapid fire** trains one reflex, away from the board: a need, and the store that fits it. Four stores at first, then six, then eight. A mistake is
+explained at once, and its card comes back. Today's ten is one short deck a day, the same for
+everybody, without lives: a reason to come back, and something to compare with a colleague.
 
 **A board starts with gaps, not mistakes.** What is linked at the start is right, and is still there at the end of our solution. What
 the level teaches is what is missing: visitors who have no way in yet, or servers without a way to the data. Nobody has to
@@ -48,6 +66,35 @@ the fifth column on: zone A above, zone B below. Users, CDNs and other regions a
 a zone, and dies with it. What runs in both, such as a load balancer, a queue, storage or an autoscaling group, has a lane of its
 own between them. So the place says _where_ a part runs. _Who_ keeps it alive is another question: a small cloud marks what the
 provider looks after. A group is in both zones too, but its servers are yours.
+
+The library has three zones (`zones: 3`), as most large systems do: A and B above the lane, C below it. What runs in the lane
+is in all three, and a power cut takes a third of a group instead of half. The campaign keeps two, because one twin is enough to
+learn failover, and a small board stays readable on a phone. “Under the hood” shows the machines of each zone.
+
+**Build it once, then rent it.** Nothing can be rented before the player has made it by hand, not even a CDN or object
+storage, which nobody builds today. Until then a part is a plain machine (`own`): it has no cloud, stands in one zone, and dies
+with it. Two of the same kind, linked, are twins: one takes over the address, the counts, the jobs or the files of the other.
+One level `earns` each part, never two in one level, by making it fail unless it is built well. The load balancer is the
+exception: a pair would be too much in the second level, so the debrief explains in four steps what it does. The map, the briefing and the
+debrief show it, and from the next level on the provider runs it:
+
+| Level | What the player builds                               | What the provider runs from then on |
+| ----- | ---------------------------------------------------- | ----------------------------------- |
+| 2     | one in front of its servers, and a short explanation | the load balancer                   |
+| 5     | a CDN in each region                                 | the CDN                             |
+| 8     | a group of servers that grows                        | the autoscaling group               |
+| 9     | a replica, promoted by hand                          | the managed database                |
+| 10    | a firewall, with its rules                           | the web firewall                    |
+| 12    | two rate limiters that count as one                  | the rate limiter                    |
+| 14    | two stores that share the keys                       | the key-value store                 |
+| 16    | workers behind a queue                               | functions                           |
+| 17    | a queue in each zone                                 | the queue                           |
+| 18    | an event log and its copy                            | the event log                       |
+| 19    | two file servers                                     | object storage                      |
+| 25    | two caches for one hot record                        | the managed cache                   |
+
+The managed database, the managed cache and functions cost more than what they replace, so both stay on sale. Interviews, the
+library and the stage builder have the whole catalogue from the start.
 
 **The campaign page is a city.** A road winds through it from the bottom up, with one stop per level and one district per act: the company grows
 from a dorm room to a megacorp, and the buildings grow with it. Near each stop stands the company of its real-world case. What cannot be played yet is
@@ -117,7 +164,13 @@ are served by the storage that they were uploaded to (`core/ops/contents.ts`). R
 **An accepted job is a promise.** Jobs still waiting when a wave has drained count as failures. A queue without
 enough workers only moves the outage to later.
 
-**Known parts come back with a harder question.** Four levels of acts 4 and 6 add no part. They give an old one a new use
+**One SQL database first.** A database can do the work of every other store, only slower. So act 6 never asks “which store is best?”, but
+“what hurts now?”. A document store, a graph database and a time-series database each take one kind of traffic away from it. The
+last level of the act sells them all, and the answer is to leave one out: the shoe shop is slow in theory, and nobody visits it. What
+is read must have been saved in the same place (`holdsAll` in `core/ops/contents.ts`): a key-value store takes measurements as
+fast as they come, and no chart can be drawn from them.
+
+**Known parts come back with a harder question.** Some levels add no part. One of them only asks for a twin (see above), and One Drawer Each? asks which of the known stores to leave out. Four others, in acts 4 and 7, give an old one a new use
 (`revisits`). The Side Door does it with a second entrance, and each of the others switches on one rule that the other levels do not have:
 
 - _Hot keys._ A share of all requests asks for one record, which lives on one shard. More shards do not
@@ -131,7 +184,8 @@ enough workers only moves the outage to later.
 survive the fourth. A test removes each important part of the reference design and expects a loss.
 The expert interviews are guarded the same way: one shopping list, bought whatever the question, must fail
 at least four of the six. In a load test, the moment of the outage changes with each attempt, and the zone follows Murphy's law: it is the one with
-more parts at work, so a board built in one zone is never spared by luck.
+more parts that stand alone, then the one with more parts at work. So a board built in one zone is never spared by luck, and a crowd of
+spare workers in one zone does not protect the only gateway in the other.
 
 **Help fades.** Acts 1 and 2 explain the approach before the level. From act 3 it is folded away, and
 shown in the debrief, and the advisor no longer says before a wave what the design will lack. During a wave, and after a
@@ -161,14 +215,16 @@ traffic lights up its path. Green, amber and red outlines are kept for health.
 **Cases come after the parts they need.** Each act lists the interview questions it prepares for, and
 the most difficult ones form an act of their own.
 
-| After act | Cases                                                                                         |
-| --------- | --------------------------------------------------------------------------------------------- |
-| 2         | URL shortener                                                                                 |
-| 3         | Notifications, leaderboard, ticket sale                                                       |
-| 4         | Rate limiter                                                                                  |
-| 5         | Autocomplete, nearby places, news feed, chat, ride hailing                                    |
-| 6         | Distributed cache, video platform, file sync, email, web crawler, job scheduler, AI assistant |
-| Expert    | Payments, ad clicks, metrics, message queue, key-value store, shared editor                   |
+On the campaign road, a case only asks about parts that were covered, and sells no others (`core/interview/campaign.ts`). In the
+list of interviews, the same case is asked in full, with the whole catalogue on sale.
+
+| After act | Cases                                                                               |
+| --------- | ----------------------------------------------------------------------------------- |
+| 3         | URL shortener, notifications, leaderboard                                           |
+| 4         | Rate limiter, ticket sale                                                           |
+| 5         | Autocomplete, nearby places, news feed, video platform, AI assistant                |
+| 7         | Chat, ride hailing, distributed cache, file sync, email, web crawler, job scheduler |
+| Expert    | Payments, ad clicks, metrics, message queue, key-value store, shared editor         |
 
 ## Without a mouse
 

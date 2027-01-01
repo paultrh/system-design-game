@@ -14,9 +14,22 @@ const SaveSchema = z.object({
   stars: z.record(z.string(), z.number()).default({}),
   /** Hardest difficulty at which each level was won: a position in `DIFFICULTIES`. */
   ranks: z.record(z.string(), z.number()).default({}),
+  /** Best grade for the price of the board: a position in `GRADES`. */
+  grades: z.record(z.string(), z.number()).default({}),
+  /** The least that a healthy win has cost, in dollars. */
+  costs: z.record(z.string(), z.number()).default({}),
+  /** The most waves of each level that the player foresaw in one go. */
+  calls: z.record(z.string(), z.number()).default({}),
   difficulty: z.enum(DIFFICULTIES).catch('normal').default('normal'),
   /** Best interview scores, in points. */
   interviews: z.record(z.string(), z.number()).default({}),
+  /** Best score at rapid fire. */
+  drill: z.number().default(0),
+  /** The last deck of the day that was played, and how many days in a row that makes. */
+  daily: z
+    .object({ day: z.string(), streak: z.number(), answers: z.array(z.boolean()) })
+    .optional()
+    .catch(undefined),
   /** Where the founder stood when the map was last open: a level by its number, from 1. */
   stop: z.number().optional().catch(undefined),
   muted: z.boolean().default(false),
@@ -31,15 +44,23 @@ export type Save = z.infer<typeof SaveSchema>;
 const KEY = 'five-nines';
 
 /** A progress file. Stricter than the save, because it can come from anywhere. */
+const BEST_GRADE = 3;
 const count = z.number().int().nonnegative();
 const BackupSchema = z.object({
   game: z.literal(KEY),
   stars: z.record(z.string(), count.max(3)),
   // Older files have none.
   ranks: z.record(z.string(), count.max(DIFFICULTIES.length - 1)).default({}),
+  grades: z.record(z.string(), count.max(BEST_GRADE)).default({}),
+  costs: z.record(z.string(), z.number().nonnegative()).default({}),
+  calls: z.record(z.string(), count).default({}),
   interviews: z.record(z.string(), z.number().nonnegative()),
+  drill: z.number().nonnegative().default(0),
 });
-type Progress = Pick<Save, 'stars' | 'ranks' | 'interviews'>;
+type Progress = Pick<
+  Save,
+  'stars' | 'ranks' | 'grades' | 'costs' | 'calls' | 'interviews' | 'drill'
+>;
 
 export function loadSave(): Save {
   try {
@@ -62,11 +83,25 @@ export function updateSave(change: Partial<Save>): boolean {
   }
 }
 
-export function recordWin(levelId: string, stars: number, difficulty: Difficulty): void {
+interface Win {
+  stars: number;
+  difficulty: Difficulty;
+  /** Only a board that kept its error budget is judged by its price. */
+  thrift?: { grade: number; cost: number } | undefined;
+  /** Waves whose load was foreseen. */
+  calls?: number;
+}
+
+export function recordWin(levelId: string, { stars, difficulty, thrift, calls = 0 }: Win): void {
   const save = loadSave();
   updateSave({
     stars: highest(save.stars, { [levelId]: stars }),
     ranks: highest(save.ranks, { [levelId]: DIFFICULTIES.indexOf(difficulty) }),
+    ...(calls > 0 && { calls: highest(save.calls, { [levelId]: calls }) }),
+    ...(thrift && {
+      grades: highest(save.grades, { [levelId]: thrift.grade }),
+      costs: lowest(save.costs, { [levelId]: thrift.cost }),
+    }),
   });
 }
 
@@ -75,9 +110,22 @@ export function recordInterview(id: string, points: number): void {
   updateSave({ interviews: { ...interviews, [id]: Math.max(interviews[id] ?? 0, points) } });
 }
 
+export function recordDrill(score: number): void {
+  updateSave({ drill: Math.max(loadSave().drill, score) });
+}
+
+/** Only the first deal of a day counts: the second time, the answers are known. */
+export function recordDaily(day: string, yesterday: string, answers: readonly boolean[]): void {
+  const { daily } = loadSave();
+  if (daily?.day === day) return;
+  const streak = daily?.day === yesterday ? daily.streak + 1 : 1;
+  updateSave({ daily: { day, streak, answers: [...answers] } });
+}
+
 export function exportSave(): string {
-  const { stars, ranks, interviews } = loadSave();
-  return JSON.stringify({ game: KEY, stars, ranks, interviews }, null, 2);
+  const { stars, ranks, grades, costs, calls, interviews, drill } = loadSave();
+  const progress: Progress = { stars, ranks, grades, costs, calls, interviews, drill };
+  return JSON.stringify({ game: KEY, ...progress }, null, 2);
 }
 
 /** Throws when the text is not a progress file. Returns whether it could be stored. */
@@ -90,12 +138,28 @@ function bestOf(a: Progress, b: Progress): Progress {
   return {
     stars: highest(a.stars, b.stars),
     ranks: highest(a.ranks, b.ranks),
+    grades: highest(a.grades, b.grades),
+    costs: lowest(a.costs, b.costs),
+    calls: highest(a.calls, b.calls),
     interviews: highest(a.interviews, b.interviews),
+    drill: Math.max(a.drill, b.drill),
   };
 }
 
-function highest(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+type Results = Record<string, number>;
+const highest = (a: Results, b: Results): Results => merged(a, b, Math.max);
+const lowest = (a: Results, b: Results): Results => merged(a, b, Math.min);
+
+function merged(a: Results, b: Results, better: (...values: number[]) => number): Results {
   const best = { ...a };
-  for (const [id, value] of Object.entries(b)) best[id] = Math.max(best[id] ?? 0, value);
+  for (const [id, value] of Object.entries(b)) best[id] = better(best[id] ?? value, value);
   return best;
+}
+
+/** A day where the player is, as 2027-01-31. */
+export function dayName(daysAgo = 0): string {
+  const day = new Date();
+  day.setDate(day.getDate() - daysAgo);
+  const two = (part: number) => String(part).padStart(2, '0');
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
 }

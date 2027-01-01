@@ -24,6 +24,7 @@ const NOTHING_SELECTED = {
   dragging: null,
   hoverNode: null,
   cursor: null,
+  forecast: null,
   flat: false,
 };
 

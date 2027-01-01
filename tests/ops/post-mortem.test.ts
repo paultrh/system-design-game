@@ -202,3 +202,85 @@ it('names shards, and not workers, when writes never pause', () => {
     expect(postMortem(sim).cause?.advice).toContain('Split the writes over shards');
   }
 });
+
+it('says that a server died, when the other one could not carry the work of both', () => {
+  const level = levelById('hug-of-death')!;
+  const two: Script = {
+    prebuilt: SOLUTIONS[level.id]!.prebuilt,
+    waves: [
+      [
+        ['place', 'lb', 3, 4, 'lb'],
+        ['link', 'www', 'lb'],
+        ['link', 'lb', 's1'],
+        ['place', 'server', 5, 2, 'second'],
+        ['link', 'lb', 'second'],
+        ['link', 'second', 'd'],
+      ],
+    ],
+  };
+  const { sim } = play(atDifficulty(level, 'normal'), two, { seed: 1 });
+  expect(sim.phase).toBe('lost');
+  expect(postMortem(sim).cause?.title).toMatch(/died, and .* could not carry/);
+});
+
+it('remembers what cost most, for a win that was not healthy', () => {
+  const level = { ...levelById('hug-of-death')!, errorBudget: 1000 };
+  const { sim } = play(atDifficulty(level, 'normal'), NAIVE[level.id]!, { seed: 1 });
+  expect(sim.phase).toBe('won');
+  expect(sim.worstWave!.spent).toBeGreaterThan(40);
+  expect(sim.worstWave!.cause?.title).toContain('app-');
+});
+
+it('blames the work for a queue that burst, and not the lack of a second one', () => {
+  const level = levelById('black-friday')!;
+  const script = SOLUTIONS[level.id]!;
+  const small = {
+    ...script,
+    waves: script.waves.map((wave) =>
+      wave.filter(([verb, name]) => verb !== 'upgrade' || name === 's3'),
+    ),
+  };
+  const { sim } = play(level, small);
+  expect(sim.phase).toBe('lost');
+  const { cause } = postMortem(sim);
+  expect(cause!.advice).not.toContain('Place a second one');
+  expect(cause!.id).toContain('queue-');
+});
+
+it('names the store that died, and not the one that had to stand in for it', () => {
+  const level = levelById('people-you-know')!;
+  const script = SOLUTIONS[level.id]!;
+  const { sim } = play(level, { ...script, waves: [script.waves[0]!, script.waves[1]!, []] });
+  expect(sim.phase).toBe('lost');
+  const { cause } = postMortem(sim);
+  expect(cause!.title).toBe('grph-1 died, and sql-1 had to answer in its place');
+});
+
+it('blames a copy that was too weak to replace a database without power', () => {
+  const level = levelById('second-opinion')!;
+  const script = SOLUTIONS[level.id]!;
+  // Its queue is small, so the copy has to keep up.
+  const waves = script.waves.map((wave) =>
+    wave.filter(([verb, name]) => verb !== 'upgrade' || name !== 'q'),
+  );
+  const { sim } = play(level, { ...script, waves });
+  expect(sim.worstWave!.cause!.title).toBe('repl-1 took over from sql-1, and could not keep up');
+});
+
+it('sees that a part and its double went dark together, in the same zone', () => {
+  const level = levelById('typing')!;
+  const script = SOLUTIONS[level.id]!;
+  const sameZone = {
+    ...script,
+    waves: script.waves.map((wave) =>
+      wave.map((step) =>
+        step[0] === 'place' && step[1] === 'queue' && step[4] === 'q2'
+          ? (['place', 'queue', 10, 3, 'q2'] as const)
+          : step,
+      ),
+    ),
+  } as Script;
+  const { sim } = play(atDifficulty(level, 'normal'), sameZone);
+  const { cause } = sim.phase === 'lost' ? postMortem(sim) : sim.worstWave!;
+  expect(cause!.title).toMatch(/both stood in zone [AB]/);
+});

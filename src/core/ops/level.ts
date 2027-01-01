@@ -1,4 +1,4 @@
-import type { ComponentKind, TrafficKind, Zone } from './types';
+import type { ComponentKind, TrafficKind, Zone, Zones } from './types';
 
 /** Content model for campaign levels. Levels are plain data: no code required. */
 
@@ -19,7 +19,7 @@ export interface Spawn {
 
 export type Incident =
   | { at: number; type: 'badDeploy'; bugs: number }
-  /** Murphy's law: `busiest` has more parts at work, `other` is the zone that did not fail last. */
+  /** Murphy's law: `busiest` has more that stands alone, then more parts at work, `other` is the zone that did not fail last. */
   | { at: number; type: 'zoneOutage'; zone: Zone | 'busiest' | 'other'; duration: number }
   | { at: number; type: 'crash'; target: ComponentKind }
   /** Something outside your system does not answer, and workers wait for it. */
@@ -55,11 +55,15 @@ export type Challenge =
 export type HintGoal =
   | { type: 'has'; kind: ComponentKind; count: number }
   | { type: 'linked'; from: ComponentKind; to: ComponentKind; count?: number }
+  /** The game points at the part, then at its button. */
+  | { type: 'upgraded'; kind: ComponentKind; press: string }
   | { type: 'waveStarted' };
 
 export interface Hint {
   text: string;
   goal: HintGoal;
+  /** The wave before which it is shown, counted from 1. Without it, right after the step before. */
+  beforeWave?: number;
 }
 
 export interface Quiz {
@@ -112,10 +116,15 @@ export interface Scenario {
   byHand?: boolean;
   /** Parts that go on sale later: the index of the first wave before which they can be bought. */
   arrives?: Partial<Record<ComponentKind, number>>;
-  /** Before anybody has explained what the provider runs, its parts bear no cloud. */
-  cloudless?: boolean;
-  /** Two availability zones are drawn and matter. */
-  zones?: boolean;
+  /**
+   * Parts that a provider could run, and that you still run yourself: one machine in one zone, and no
+   * cloud. In the campaign this follows from `earns`. Elsewhere, the provider runs all it can.
+   */
+  own?: readonly ComponentKind[];
+  /** Whoever wins has built this by hand. From the next level on, the provider may run it. */
+  earns?: ComponentKind;
+  /** Availability zones are drawn and matter: two of them, or three. */
+  zones?: Zones;
   /** Home first. Without regions, everybody comes from one internet entry nearby. */
   regions?: readonly Region[];
   prebuilt?: {
@@ -127,6 +136,9 @@ export interface Scenario {
       /** Autoscaling groups only: see `OpsNode`. */
       minimum?: number;
       scaleAt?: number;
+      /** Rate limiters only, and databases only. */
+      ceiling?: number;
+      safe?: boolean;
     }[];
     /**
      * Pairs of indexes into `nodes`; -1 is the internet, -2 that of the second region, and so on.

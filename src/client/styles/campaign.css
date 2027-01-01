@@ -377,6 +377,8 @@
 }
 .sign span {
   display: block;
+  letter-spacing: normal;
+  word-spacing: 0.2em;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
@@ -398,7 +400,7 @@
   width: 0;
   height: 0;
 }
-.stop button {
+.stop :is(a, button) {
   position: absolute;
   top: calc(var(--size) / -2);
   left: calc(var(--size) / -2);
@@ -407,9 +409,11 @@
   padding: 0;
   border: 0;
   background: none;
+  color: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
-.stop button:focus-visible {
+.stop :is(a, button):focus-visible {
   outline: none;
 }
 .stop__disc {
@@ -435,11 +439,27 @@
 .stop__disc[data-number]::before {
   content: attr(data-number);
 }
-.stop button:hover .stop__disc {
+.stop :is(a, button):hover .stop__disc {
   transform: translateY(-2px);
 }
-.stop button:active .stop__disc {
+.stop :is(a, button):active .stop__disc {
   transform: translateY(3px);
+}
+/* A click starts the level, so its number turns into the sign of the button that does the same. */
+.stop__play {
+  display: none;
+}
+.stop__play .icon {
+  display: block;
+  fill: currentColor;
+}
+@media (hover: hover) {
+  .stop a:hover .stop__play {
+    display: block;
+  }
+  .stop a:hover .stop__disc::before {
+    content: none;
+  }
 }
 .stop :focus-visible .stop__disc {
   outline: 4px solid var(--flow-reads);
@@ -529,6 +549,17 @@
   width: 32px;
   height: 32px;
   padding: 3px;
+}
+/* What the level hands over to your provider. */
+.stop__cloud {
+  position: absolute;
+  top: -10px;
+  left: -12px;
+}
+.stop__cloud .cloud-mark {
+  width: 26px;
+  height: 20px;
+  stroke: var(--panel);
 }
 .stop__medal * {
   animation: none !important;

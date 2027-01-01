@@ -4,7 +4,7 @@ export const urlShortener: Interview = {
   id: 'url-shortener',
   title: 'Design a URL shortener',
   company: 'The classic opener',
-  act: 2,
+  act: 3,
   concepts: ['Caching', 'Read-heavy design', 'Generating keys', 'Counting in the background'],
   practice: ['read-heavy', 'lights-out'],
   prompt:
@@ -136,6 +136,16 @@ export const urlShortener: Interview = {
           verdict: 'strong',
           reply:
             'Fine: every query is “find by code”, so you lose little and gain easy growth. It costs more from day one, and reports will need another tool.',
+          later: {
+            needs: 'shard',
+            until: {
+              id: 'files',
+              label: 'A small file for each link in object storage',
+              verdict: 'fair',
+              reply:
+                'It holds 3 TB with ease, and finds a file by its name. But each lookup is slower than in a database, and reports will need another tool.',
+            },
+          },
         },
         {
           id: 'graph',
@@ -380,6 +390,16 @@ export const urlShortener: Interview = {
           label: 'Split the database into more shards, so each one holds fewer links',
           verdict: 'weak',
           reply: 'One link lives on one shard. More shards leave that one just as busy.',
+          later: {
+            needs: 'shard',
+            until: {
+              id: 'servers',
+              label: 'Add app servers, so that each one gets fewer of the requests',
+              verdict: 'weak',
+              reply:
+                'They all ask the same database for the same link. You moved the line, and it is as long as before.',
+            },
+          },
         },
         {
           id: 'replicas',
@@ -421,6 +441,7 @@ export const urlShortener: Interview = {
     {
       id: 'abuse',
       when: (r) => !r.components.limiter,
+      needs: 'limiter',
       context: 'Anybody can create links as fast as they like.',
       question: 'Spammers start creating a million links an hour. What is your first step?',
       options: [
@@ -493,6 +514,16 @@ export const urlShortener: Interview = {
           verdict: 'fair',
           reply:
             '400 writes per second is still within reach of one primary. Sharding can wait until you measure a need.',
+          later: {
+            needs: 'shard',
+            until: {
+              id: 'storage',
+              label: 'The disks, so buy more storage now',
+              verdict: 'fair',
+              reply:
+                'Tenfold means 30 TB, which does need a plan. It grows over five years, though, and the reads are ten times higher today.',
+            },
+          },
         },
       ],
     },
@@ -522,5 +553,5 @@ export const urlShortener: Interview = {
   ],
   cost: [2050, 2800],
   pitch:
-    'Reads outnumber writes a hundred to one and links almost never change, so I serve them from memory and keep one source of truth behind. Redirects must survive a zone, so servers, cache and data exist in both. Creating links and counting clicks can lag, so they take the slower path. I would shard only when writes or storage outgrow one primary, and I watch the cache hit rate to see it coming.',
+    'Reads outnumber writes a hundred to one and links almost never change, so I serve them from memory and keep one source of truth behind. Redirects must survive a zone, so servers, cache and data exist in both. Creating links and counting clicks can lag, so they take the slower path. I would split the data only when writes or storage outgrow one primary, and I watch the cache hit rate to see it coming.',
 };

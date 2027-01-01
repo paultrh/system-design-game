@@ -86,6 +86,8 @@ The simulation handles what an entry can say. A part that behaves like no other 
 1. Copy a level in `src/core/ops/levels/act*.ts` and edit it. The `Level` type in
    `src/core/ops/level.ts` documents each field. Each part is introduced by one level only: a level that
    gives a known part a new use lists it in `revisits`.
+   A level that `earns` a part hands it over to the provider for the levels that follow. Until then it is a machine of the player,
+   which `src/core/ops/levels/index.ts` works out from the order of the levels.
 2. In `unlocked`, list what the level needs and the mistakes worth making, such as a replica where writes are
    the problem. Leave out what has nothing to do there: a CDN where nobody asks for files is noise, and the
    tests refuse it. One such mistake is enough. What stands on the board already and needs no second one goes
@@ -121,6 +123,8 @@ These rules keep a case honest:
 - Answers have consequences: list them under `loadTest.effects`, with the reason in plain words.
 - An answer that implies a part belongs in `promises`, so that the board can be checked. If several
   parts would do, list them all.
+- Players also meet the case after the levels of its `act`. An option about a part that is taught later has a `later`: the
+  answer that stands there until then. A follow-up has `needs`. `tests/interview/campaign.test.ts` checks both.
 - Mark an estimate `exact` when it is a small count and only the right number deserves full marks.
 - The steps of `trace` have one defensible order. Steps that could be swapped go in a group.
 - The best answer must not stand out by its length. A test compares them over all cases.
@@ -146,6 +150,9 @@ http://localhost:3000. The [licence](LICENSE) allows it: keep its text with your
 
 `.github/workflows/pages.yml` publishes to GitHub Pages on each push to `main`, once the repository is public and
 Settings → Pages → Source is “GitHub Actions”.
+
+Any folder of any host will do, and there is nothing to configure. To install the game and to play it offline, browsers ask for `https`.
+The host must serve the files as they are: if it rewrites one, the game still runs, but only with a network.
 
 A stage saved as `public/stages/<name>.stage.json` opens for all your players at `#/import/<name>`.
 
