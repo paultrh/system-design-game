@@ -11,7 +11,7 @@ import { currentHint } from '../../core/ops/hints';
 import type { CurrentHint } from '../../core/ops/hints';
 import { History } from '../../core/ops/history';
 import { LEVELS } from '../../core/ops/levels';
-import type { Lesson, Level, Scenario } from '../../core/ops/level';
+import type { Hint, Lesson, Level, Scenario } from '../../core/ops/level';
 import { OpsSim } from '../../core/ops/sim';
 import { namesOn, takeSteps } from '../../core/ops/solution';
 import type { Names, Solution } from '../../core/ops/solution';
@@ -48,6 +48,7 @@ import { insideView } from './inside-view';
 import { BoardRenderer } from './board-renderer';
 import type { BoardView } from './board-renderer';
 import { BoardCursor } from './board-cursor';
+import { BoardCamera } from './board-camera';
 import { BoardInput } from './board-input';
 import { coachMark, spotOn } from './coach';
 import type { Spot } from './coach';
@@ -148,6 +149,9 @@ export class OpsScreen extends LightElement {
   @state() private muted = sound.muted;
   /** On a phone, what lies over the board. */
   @state() private sheet: Sheet = null;
+  private static knowsToDrag = false;
+  /** On a phone, a tip may lie over the squares that it speaks of, so it can be folded. */
+  @state() private foldedHint: Hint | null = null;
   /** They were asked to turn their phone, and prefer not to. */
   @state() private staysUpright = sessionStorage.getItem(UPRIGHT_KEY) !== null;
 
@@ -159,9 +163,11 @@ export class OpsScreen extends LightElement {
   private lastPanelRefresh = 0;
   private accumulator = 0;
   private resizeObserver: ResizeObserver | null = null;
+  private camera: BoardCamera | null = null;
   private readonly input = new BoardInput({
     sim: () => this.sim,
     renderer: () => this.renderer!,
+    camera: () => this.camera!,
     canvas: () => this.querySelector('canvas'),
     attempt: (result, success) => this.attempt(result, success),
     notify: (text, tone) => this.notify(text, tone),
@@ -203,11 +209,28 @@ export class OpsScreen extends LightElement {
     const canvas = this.querySelector('canvas')!;
     this.renderer = new BoardRenderer(canvas);
     this.renderer.resize();
-    this.resizeObserver = new ResizeObserver(() => this.renderer?.resize());
-    this.resizeObserver.observe(canvas);
+    const scroller = canvas.parentElement!;
+    this.camera = new BoardCamera(scroller, canvas, this.renderer, this.isCovered);
+    this.resizeObserver = new ResizeObserver(this.fitBoard);
+    this.resizeObserver.observe(scroller);
     this.lastFrame = performance.now();
     this.frame = requestAnimationFrame(this.onFrame);
   }
+
+  /** Said once, when the player looks for a square. */
+  private tellToDrag(): void {
+    if (OpsScreen.knowsToDrag || !this.camera?.hidesSome) return;
+    OpsScreen.knowsToDrag = true;
+    this.notify(t('Drag the board to see more of it. Pinch to zoom.'), 'info');
+  }
+
+  private readonly isCovered = (): boolean => !this.design && isPhoneOnItsSide();
+
+  /** On a phone, the board starts where its parts are. */
+  private readonly fitBoard = (): void => {
+    const isNew = this.camera?.fit(isPhoneOnItsSide() || isPhoneUpright());
+    if (isNew) this.camera?.centre(this.sim.nodes);
+  };
 
   /** What the side panel is about. When that changes, it is read from the top. */
   private subject: ComponentKind | NodeId | null = null;
@@ -219,6 +242,8 @@ export class OpsScreen extends LightElement {
     if (subject === this.subject) return;
     this.subject = subject;
     if (subject === null) return;
+    const touched = this.sim.topology.nodes.get(this.view.selectedNode ?? -1);
+    if (touched) this.camera?.reveal(touched);
     // Only one of them scrolls: which one depends on the screen.
     for (const panel of this.querySelectorAll('.ops__panels, .ops__side')) panel.scrollTop = 0;
   }
@@ -292,6 +317,8 @@ export class OpsScreen extends LightElement {
     this.cursor.reset();
     this.view.placing = null;
     this.pinned = this.view.traced = null;
+    this.foldedHint = null;
+    this.camera?.centre(this.sim.nodes);
     if (import.meta.env.DEV) Object.assign(window, { ninesSim: this.sim });
   }
 
@@ -300,7 +327,8 @@ export class OpsScreen extends LightElement {
   private drawBoard(): void {
     const { renderer } = this;
     if (!renderer) return;
-    renderer.crowded = !this.design && isPhoneOnItsSide();
+    renderer.crowded = this.isCovered();
+    renderer.sight = this.camera?.sight ?? Infinity;
     renderer.draw(this.sim, this.view, this.accumulator / TICK_MS);
   }
 
@@ -371,6 +399,7 @@ export class OpsScreen extends LightElement {
   }
 
   private onWaveEnd(index: number): void {
+    this.camera?.rest();
     const { waves } = this.sim.level;
     const wave = waves[index];
     const verdict = this.judgeCall(index);
@@ -580,6 +609,7 @@ export class OpsScreen extends LightElement {
     this.failedBefore = this.sim.totals.failed;
     this.paused = false;
     this.input.moving = null;
+    this.camera?.watch(this.sim.nodes);
     sound.play('start');
     this.requestUpdate();
   }
@@ -763,6 +793,7 @@ export class OpsScreen extends LightElement {
           tape: () => this.input.pickTape(),
           pick: (kind, from) => {
             this.input.pickPart(kind, from);
+            this.tellToDrag();
             // Chosen with the keyboard, so the square is too.
             if (kind && !from) this.focusBoard();
           },
@@ -854,6 +885,7 @@ export class OpsScreen extends LightElement {
       setScaling: (minimum, scaleAt) => this.attempt(sim.setScaling(id, minimum, scaleAt), 'place'),
       setSafe: (safe) => this.attempt(sim.setSafe(id, safe), 'place'),
       sell: () => this.input.removeSelected(),
+      link: () => this.input.startLink(),
       move: () => this.input.toggleMove(),
       twin: () => this.attempt(sim.twin(id), 'place'),
       explain: () => (this.explained = this.sim.topology.nodes.get(id)?.kind ?? null),
@@ -1067,6 +1099,9 @@ export class OpsScreen extends LightElement {
     if (!step || sim.phase !== 'build' || this.paused || this.isAskedToTurn) return null;
     if (input.isBuilding || input.isMoving || view.dragging || view.taping) return null;
     const { goal, text } = step.hint;
+    // On a phone, a card that the player opened comes first.
+    const isReading = this.sheet !== null || view.selectedNode !== null;
+    if (isReading && goal.type !== 'upgraded' && this.isCovered()) return null;
     const find = (selector: string) => this.querySelector(selector);
     const wanted =
       goal.type === 'has' ? [goal.kind] : goal.type === 'linked' ? [goal.from, goal.to] : [];
@@ -1101,10 +1136,8 @@ export class OpsScreen extends LightElement {
     if (this.lastTarget === (target?.key ?? '')) return;
     this.lastTarget = target?.key ?? '';
     if (!target) return;
-    const scroller = this.querySelector('.ops__scroll');
-    if (target.part && scroller && this.renderer) {
-      const { x, width } = this.renderer.boxOf(target.part);
-      scroller.scrollLeft = x + width / 2 - scroller.clientWidth / 2;
+    if (target.part) {
+      this.camera?.centre([target.part]);
       return;
     }
     // A panel that has just been drawn goes back to its top first.
@@ -1125,6 +1158,10 @@ export class OpsScreen extends LightElement {
       </div>`;
     if (this.input.moving !== null)
       return html`<div class="guide">${t('Choose a free spot to move it there.')}</div>`;
+    if (this.input.isLinking)
+      return html`<div class="guide" data-testid="linking">
+        ${t('Now tap the part to connect it to. Tap an empty square to stop.')}
+      </div>`;
     if (this.cursor.isConnecting)
       return html`<div class="guide">
         ${t('Go to another part and press Enter. If they are connected already, that cuts the connection.')}
@@ -1137,8 +1174,26 @@ export class OpsScreen extends LightElement {
         ${t('Arrows choose a square. Enter selects or places. C connects.')}
       </div>`;
     if (!step) return nothing;
-    return html`<div class="guide" role="status" data-testid="hint">
-      <b class="mono">${step.index + 1}/${step.total}</b> ${step.hint.text}
+    const number = `${step.index + 1}/${step.total}`;
+    const isFolded = this.foldedHint === step.hint && this.isCovered();
+    return html`<div
+      class="guide ${isFolded ? 'is-folded' : ''} ${this.sim.phase === 'wave' ? 'is-live' : ''}"
+      role="status"
+      data-testid="hint"
+    >
+      <b class="mono">${number}</b> ${isFolded ? nothing : step.hint.text}
+      ${
+        this.isCovered()
+          ? html`<button
+              class="guide__fold"
+              data-testid="fold-hint"
+              aria-label=${isFolded ? t('Show the tip') : t('Hide the tip')}
+              @click=${() => (this.foldedHint = isFolded ? null : step.hint)}
+            >
+              ${icon(isFolded ? 'up' : 'close', 18)}
+            </button>`
+          : nothing
+      }
     </div>`;
   }
 

@@ -50,6 +50,13 @@ export function checkLinkKinds(from: ComponentKind, to: ComponentKind): Result {
       }),
     );
   }
+  if (from === 'shard' && to === 'replica') {
+    return fail(
+      t(
+        'Real routers can read from the copies of a shard. Here, link the copy to its database, and it takes over if that one dies.',
+      ),
+    );
+  }
   if (from === 'limiter' && (to === 'cache' || to === 'managedcache')) {
     return fail(
       t(

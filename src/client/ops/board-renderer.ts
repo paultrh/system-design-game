@@ -156,6 +156,8 @@ export class BoardRenderer {
   private cell = 60;
   /** On a phone, numbers float over the top of the board and a button over its bottom left. */
   crowded = false;
+  /** The last pixel that the screen shows, as a phone does not show all of the board. */
+  sight = Infinity;
   private originX = 0;
   private originY = 0;
   private width = 0;
@@ -458,7 +460,8 @@ export class BoardRenderer {
     ctx.fillStyle = color;
     ctx.textAlign = atRight ? 'right' : 'left';
     ctx.textBaseline = atTop ? 'top' : 'bottom';
-    ctx.fillText(text, atRight ? x + width - 12 : x + 12, atTop ? y + 10 : y + height - 10);
+    const right = Math.min(x + width, this.sight) - 12;
+    ctx.fillText(text, atRight ? right : x + 12, atTop ? y + 10 : y + height - 10);
   }
 
   /** A piece of another continent. */
@@ -657,6 +660,8 @@ export class BoardRenderer {
   private drawDraggedLink(view: BoardView): void {
     if (!view.dragging) return;
     const { start, to } = view.dragging;
+    // Nothing is pulled yet: the next tap says where it goes.
+    if (start.x === to.x && start.y === to.y) return;
     const points = wireCurve(start, to).map((p) => this.toPixels(p));
     this.strokeWire({ points, color: THEME.ink, strong: true, ocean: false });
   }

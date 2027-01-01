@@ -14,17 +14,23 @@
 }
 
 .ops--phone .ops__scroll {
-  inset: 0 calc(var(--rail) + var(--notch-right)) 0 0;
+  inset: 0;
+  padding-right: calc(var(--rail) + var(--notch-right));
+  overflow: auto;
+  overscroll-behavior: none;
   animation: none;
   mask-image: none;
 }
 
-/* The whole board is in sight, unless that makes its squares too small to touch. */
+/* The camera gives it its size. */
 .ops--phone .ops__board canvas {
   width: 100%;
-  min-width: 504px;
   height: 100%;
   aspect-ratio: auto;
+}
+
+.ops--phone .ops__board::after {
+  display: none;
 }
 
 /* The left thumb: what to build. */
@@ -208,32 +214,56 @@
   gap: 3px;
 }
 
+/* Between waves, what to do matters more than the numbers, so it takes their place. */
 .ops--phone .guide {
+  top: 6px;
+  right: calc(var(--rail) + var(--notch-right) + 4px);
+  left: 6px;
+  width: fit-content;
+  max-width: none;
+  margin-inline: auto;
+  transform: none;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: left;
+}
+.ops--phone:has(.guide:not(.is-folded, .is-live)) .hud__top {
+  display: none;
+}
+.ops--phone .guide.is-folded {
+  top: auto;
+  right: calc(var(--rail) + var(--notch-right) + 6px);
+  bottom: 6px;
+  margin-right: 0;
+}
+/* While the wave runs, the numbers are back. */
+.ops--phone .guide.is-live {
   top: auto;
   bottom: 6px;
-  right: calc(var(--rail) + var(--notch-right) + 6px);
-  left: auto;
-  width: auto;
-  max-width: calc(54% - var(--rail) - 12px);
-  transform: none;
-  font-size: 13px;
-  line-height: 1.25;
 }
 .ops--phone .guide:not(.guide--pager) {
   pointer-events: none;
 }
-/* Over the empty rows at the top: under the shop, it would cover the users that it speaks of. */
-.ops--phone .coach__words {
-  --wide: min(440px, 100vw - 180px);
-  top: 40px;
-  left: calc(var(--rail) + var(--notch-left) + 12px);
-  padding: 7px 14px 5px;
-  font-size: 15px;
-  line-height: 1.25;
-  transform: none;
+.ops--phone .guide:has(.guide__fold) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 2px;
+}
+.guide__fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-block: -6px -4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  pointer-events: auto;
 }
 .ops--phone .toast {
-  top: 38px;
+  top: 52px;
   bottom: auto;
   padding: 6px 14px 4px;
   font-size: 14px;
@@ -303,6 +333,7 @@
   top: auto;
   left: calc(var(--rail) + var(--notch-left) + 6px);
   width: auto;
+  max-width: calc(100vw - 2 * var(--rail) - var(--notch-left) - var(--notch-right) - 10px);
 }
 .card .quick {
   display: flex;
@@ -311,6 +342,8 @@
   padding: 5px 6px 5px 12px;
 }
 .quick__name {
+  min-width: 0;
+  font-size: 13px;
   display: grid;
   line-height: 1.15;
 }
@@ -318,6 +351,7 @@
   display: contents;
 }
 .quick .btn {
+  flex: none;
   min-height: 42px;
   margin: 0;
 }
@@ -327,8 +361,8 @@
 .ops--phone:has(.card--quick) .hud__wave {
   display: none;
 }
-.ops--phone:has(.card--quick) .guide {
-  max-width: 34%;
+.ops--phone:has(.card--quick) .guide.is-folded {
+  display: none;
 }
 
 .card--strip {
@@ -354,7 +388,7 @@
 .card--strip .part-info .btn-icon {
   display: none;
 }
-.ops--phone:has(.card--strip) :is(.hud__wave, .guide) {
+.ops--phone:has(.card--strip) :is(.hud__wave, .guide.is-folded) {
   display: none;
 }
 

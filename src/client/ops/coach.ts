@@ -16,6 +16,9 @@ export interface Spot {
 const MARGIN = 6;
 /** Room that the words need above the spot. Without it, they go below, under the hand. */
 const WORDS_HEIGHT = 170;
+/** On a phone on its side there is room neither above nor below, so they go next to it. */
+const LOW_SCREEN = 520;
+const WORDS_WIDTH = 300;
 
 /** A spot around a box, unless something covers it, or it is scrolled out of sight. */
 export function spotOn(
@@ -46,14 +49,17 @@ export function coachMark(
     '--width': px(width),
     '--height': px(height),
   };
+  const isLow = window.innerHeight <= LOW_SCREEN;
+  const hasRoom = left + width + WORDS_WIDTH + 80 < window.innerWidth;
+  const side = isLow
+    ? `coach__words--${hasRoom ? 'after' : 'before'}`
+    : top < WORDS_HEIGHT
+      ? 'coach__words--below'
+      : '';
   return html`<div class="coach" data-testid="coach" style=${styleMap(place)}>
     <div class="coach__spot"></div>
     <div class="coach__hand">${icon('hand', 44)}</div>
-    <p
-      class="coach__words ${top < WORDS_HEIGHT ? 'coach__words--below' : ''}"
-      role="status"
-      data-testid="hint"
-    >
+    <p class="coach__words ${side}" role="status" data-testid="hint">
       <b class="mono">${index + 1}/${total}</b> ${text}
     </p>
   </div>`;

@@ -25,9 +25,10 @@ for (const [width, height] of [
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
 
-  test('the wave stays under the users of the lowest region', async ({ page }) => {
+  test('the users of the lowest region can be pulled out from under the wave', async ({ page }) => {
     await page.goto(CROWDED);
     await page.getByTestId('begin').click();
+    await page.locator('.ops__scroll').evaluate((e) => e.scrollBy(0, 1000));
     const pill = (await page.getByTestId('wave-pill').boundingBox())!;
     const board = (await page.locator('.ops__board canvas').boundingBox())!;
     const cell = Math.min(board.width / 18, board.height / 10);

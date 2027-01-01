@@ -265,7 +265,7 @@ function whyNot({ tempting, prebuilt }: Lesson, sim: OpsSim): TemplateResult | t
   const part = inSentence(COMPONENTS[tempting.kind].label);
   return html`<section class="lesson">
     <h2>
-      ${isBought ? t('Was this enough: {part}?', { part }) : t('And why not: {part}?', { part })}
+      ${isBought ? t('Why this was not enough: {part}', { part }) : t('And why not: {part}?', { part })}
     </h2>
     <p>${tempting.why}</p>
   </section>`;

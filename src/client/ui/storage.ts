@@ -122,6 +122,12 @@ export function recordDaily(day: string, yesterday: string, answers: readonly bo
   updateSave({ daily: { day, streak, answers: [...answers] } });
 }
 
+/** Would anything be lost with this save? */
+export function hasProgress(): boolean {
+  const { stars, interviews, drill } = loadSave();
+  return drill > 0 || Object.keys({ ...stars, ...interviews }).length > 0;
+}
+
 export function exportSave(): string {
   const { stars, ranks, grades, costs, calls, interviews, drill } = loadSave();
   const progress: Progress = { stars, ranks, grades, costs, calls, interviews, drill };

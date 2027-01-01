@@ -10,6 +10,8 @@ const all = (sim: OpsSim, kind: ComponentKind) => [...sim.nodes].filter((n) => n
 const runsCode = ({ kind }: OpsNode) => COMPONENTS[kind].runsCode === true;
 
 /** Stores that servers must be linked to, or nobody reads them. */
+/** Made from what is in the database, and of no use without it. */
+const COPIES: readonly ComponentKind[] = ['index', 'graph'];
 const READ_BY_SERVERS: readonly ComponentKind[] = ['feeds', 'index', 'warehouse', 'graph'];
 
 /** Parts that are linked, but not enough to be of any use. Requests go around them without a word. */
@@ -28,11 +30,11 @@ function whyUnused(
   servers: readonly OpsNode[],
 ): Pick<Insight, 'title' | 'advice'> | null {
   const { id, kind, name } = node;
-  if (kind === 'index' && !topology.primaryOf(node)) {
+  if (COPIES.includes(kind) && !topology.primaryOf(node)) {
     return {
       title: t('{name} is empty', { name }),
       advice: t(
-        'A search index is a copy, and nothing fills this one. Link the database to it, so that each change gets there.',
+        'It only holds a copy, and nothing fills it. Link the database to it, so that each change gets there.',
       ),
     };
   }

@@ -14,9 +14,9 @@ test('a level starts with numbers, and the board has the same ones', async ({ pa
   const board = new Board(page);
   await board.click(9, 4);
   // A bigger one can do more, and says so before it is bought.
-  await expect(page.getByTestId('abilities')).toContainText('+11 14/s');
+  await expect(page.getByTestId('abilities')).toContainText('+12 14/s');
   await page.keyboard.press('u');
-  await expect(page.getByTestId('abilities')).toContainText('+17 25/s');
+  await expect(page.getByTestId('abilities')).toContainText('+17 26/s');
   await board.click(5, 4);
   await expect(page.getByText('It keeps a slot while it waits')).toBeVisible();
 });

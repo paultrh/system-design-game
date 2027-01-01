@@ -7,6 +7,12 @@ What players and contributors will notice, latest first.
 ### Added
 
 - Install the game on a phone or a computer, like an app. After the first visit, all of it works without a network.
+- The home page has a button to install it. On an iPhone, which never offers that by itself, it shows where to press, and how to
+  take your progress along.
+- On a phone, squares are as large as a finger: drag the board with one finger, zoom with two. While a wave runs, all parts are
+  in sight.
+- On a phone, pull an arrow from anywhere on a part, or press Link and then the other part. Tips no longer cover the board, and can
+  be folded.
 - An update no longer takes files away from a page that is open: a level goes on in its own version, and the next page is the new one.
 - An ending, after the last level: how far you have come, and what is left to win.
 - Grades from C to S for the price of a board, records, and a company whose value grows with them.
@@ -44,6 +50,11 @@ What players and contributors will notice, latest first.
 
 ### Changed
 
+- On a phone held on its side, interviews show their answers two by two, and an arrow says when there are more. A button that cannot be pressed yet is grey.
+- The game says when a graph database is empty, as it does for a search index.
+- Messages no longer cover the servers on upright phones.
+- A group that is only just full is told to keep more servers ready, before it is told to buy a bigger size.
+- Large amounts of money are written as French and Spanish write them. The first win says what a seed and a series are.
 - The game says when a search index is empty, because no database fills it.
 - The closing text of “Lights Out” explains its words, and leaves the harder ones for later.
 - After a costly wave, a card says how much of the error budget it took, and why. On Hard and in interviews too.

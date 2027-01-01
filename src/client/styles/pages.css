@@ -129,6 +129,44 @@
   font: inherit;
 }
 
+install-game {
+  display: contents;
+}
+.install {
+  justify-self: center;
+  align-self: center;
+  min-height: 48px;
+}
+.home .install {
+  background: var(--panel);
+}
+.install-steps {
+  display: grid;
+  text-align: left;
+  gap: 16px;
+  padding: 20px;
+}
+.install-steps ol {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.install-steps li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 14px;
+  line-height: 1.35;
+}
+.install-steps li .btn {
+  display: flex;
+  margin: 8px 0 4px;
+}
+.install-steps footer {
+  justify-self: end;
+}
+
 /* Canvases are taken out of flow: their size must never influence their parent's. */
 .home__demo {
   position: relative;

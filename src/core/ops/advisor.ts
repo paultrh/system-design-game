@@ -659,7 +659,7 @@ function copiesFiles(sim: OpsSim, { id }: OpsNode): boolean {
 export function moreServers(sim: OpsSim, node: OpsNode): string {
   if (COMPONENTS[node.kind].instances) {
     // All of them were ready from the start, or all together are too few: keeping more ready is no help.
-    const isTooSmall = (expectedLoads(sim).get(node.id) ?? 0) > 1;
+    const isTooSmall = (expectedLoads(sim).get(node.id) ?? 0) > OVERFULL;
     if (node.minimum >= atFullSize(node).instances || isTooSmall) {
       return canGrow(node)
         ? t('Even all its servers together are too few. Upgrade it, so that it may start more.')
@@ -673,7 +673,7 @@ export function moreServers(sim: OpsSim, node: OpsNode): string {
     }
     if (canGrow(node)) {
       return t(
-        'It is scaling up, but slowly. Upgrade it, or select it before the wave to keep more servers ready.',
+        'It is scaling up, but slowly. Select it before the wave to keep more servers ready, or upgrade it.',
       );
     }
     return offeredParts(sim).includes(node.kind)

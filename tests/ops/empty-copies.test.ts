@@ -26,3 +26,16 @@ it('says that a search index is empty, when no database fills it', () => {
   fed.link(ids[1], ids[2]);
   expect(advise(fed).map(({ title }) => title)).not.toContain('find-1 is empty');
 });
+
+it('says the same of a graph database, which also holds a copy', () => {
+  const sim = sandbox({ spawns: [{ kind: 'suggest', rate: 4 }] });
+  const [server, db, graph] = (['server', 'db', 'graph'] as const).map(
+    (kind, i) => (sim.place(kind, 4 + i * 2, 3) as { id: NodeId }).id,
+  ) as [NodeId, NodeId, NodeId];
+  sim.link(sim.internet.id, server);
+  sim.link(server, db);
+  sim.link(server, graph);
+  expect(advise(sim).map(({ title }) => title)).toContain('grph-1 is empty');
+  sim.link(db, graph);
+  expect(advise(sim).map(({ title }) => title)).not.toContain('grph-1 is empty');
+});

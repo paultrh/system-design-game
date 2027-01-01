@@ -6,6 +6,7 @@ import { TICKS_PER_SECOND } from '../../core/ops/types';
 import type { Targets } from '../../core/ops/reward';
 import type { OpsSim } from '../../core/ops/sim';
 import { canTurn, fillScreen } from '../ui/device';
+import '../ui/install-game';
 import { icon } from '../ui/icons';
 import type { IconName } from '../ui/icons';
 import { incidentsOf, trafficMark } from './panels';
@@ -172,8 +173,10 @@ export function settingsSheet(settings: Settings, actions: SettingsActions): Tem
           )
     }
     ${canTurn() ? row('expand', t('Full screen'), () => void fillScreen()) : nothing}
+    ${canTurn() ? nothing : html`<install-game></install-game>`}
     ${row('back', t('Leave'), actions.leave)}
     <div class="settings__speed">${t('Game speed')} ${speedGauge(speed, actions.setSpeed)}</div>
+    <p class="quiet">${t('Drag the board to move it. Pinch to zoom.')}</p>
     ${legend}
   </section>`;
 }

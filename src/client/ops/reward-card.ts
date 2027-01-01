@@ -160,5 +160,12 @@ function companyValue(before: number, after: number): TemplateResult {
           : nothing
       }
     </p>
+    ${
+      before === 0
+        ? html`<p class="quiet">
+            ${t('Young companies raise money in rounds: first a seed, then Series A, B and C. Cheaper boards and harder modes make yours grow faster.')}
+          </p>`
+        : nothing
+    }
   </div>`;
 }

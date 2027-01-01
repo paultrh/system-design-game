@@ -416,6 +416,8 @@ export function advisorPanel(
 }
 
 export interface InspectorActions {
+  /** Waits for a tap on the part to connect it to. */
+  link(): void;
   upgrade(): void;
   evolve(): void;
   setSafe(safe: boolean): void;
@@ -518,6 +520,13 @@ export function quickPanel(
       <strong>${isInternet ? t('Users') : label}</strong>
       ${!isInternet && slots > 0 ? html`<span class="mono">${node.busy} / ${slots}</span>` : nothing}
     </div>
+    ${
+      node.kind === 'monitor'
+        ? nothing
+        : html`<button class="btn btn--link" data-testid="link" @click=${actions.link}>
+            ${icon('link', 18)} ${t('Link')}
+          </button>`
+    }
     ${isInternet ? nothing : sizeAndPlace(sim, node, false, actions)}
     <button
       class="btn btn-icon ${hasMore ? 'is-on' : ''}"
@@ -546,10 +555,9 @@ const gained = (gain: number | string | undefined) =>
       >`
     : nothing;
 
-/** Big numbers without decimals: nobody counts them. */
-/** Rounded down, since a part that can do 25.9 cannot do 26. */
+/** Big numbers without decimals, as in the table of “Call it”. */
 export const rounded = (value: number): number =>
-  value < 10 ? Math.round(value * 10) / 10 : Math.floor(value);
+  value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
 
 /** Which building it stands in, on boards where one can lose power. */
 function placeOf(sim: OpsSim, node: OpsNode): Fact[] {

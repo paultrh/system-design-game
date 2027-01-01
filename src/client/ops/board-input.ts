@@ -6,6 +6,7 @@ import type { ComponentKind, NodeId, OpsNode, Point } from '../../core/ops/types
 import { OK } from '../../core/shared/result';
 import type { Result } from '../../core/shared/result';
 import { TAPE_STRIP, connectorOf, showsConnector, tapeConnectorOf } from './board-renderer';
+import type { BoardCamera } from './board-camera';
 import type { BoardRenderer, BoardView } from './board-renderer';
 
 const DRAG_THRESHOLD = 0.25;
@@ -22,6 +23,7 @@ const EDGE = { width: 44, speed: 7 };
 interface Host {
   sim(): OpsSim;
   renderer(): BoardRenderer;
+  camera(): BoardCamera;
   canvas(): HTMLCanvasElement | null;
   /** Gives feedback on a command, and says whether it worked. */
   attempt(result: Result, success: 'place' | 'link' | 'remove'): boolean;
@@ -60,12 +62,22 @@ export class BoardInput {
     moving: boolean;
   } | null = null;
   /** A finger on the board: it pans, or acts where it lifts if it did not move. */
-  private touch: { x: number; scroll: number; panned: boolean } | null = null;
+  private touch: { from: Point; left: number; top: number; panned: boolean } | null = null;
+  /** The fingers that are on the board, by pointer. */
+  private readonly fingers = new Map<number, Point>();
+  /** Two fingers: how far apart they were, what they hold, and how large a square was. */
+  private pinch: { gap: number; middle: Point; square: number } | null = null;
+  /** The button to connect was pressed: the next tap says to what. */
+  private linking: OpsNode | null = null;
 
   constructor(private readonly host: Host) {}
 
   private get sim(): OpsSim {
     return this.host.sim();
+  }
+
+  get isLinking(): boolean {
+    return this.linking !== null;
   }
 
   get isTaping(): boolean {
@@ -75,7 +87,9 @@ export class BoardInput {
   /** Building needs the lane, so a flat board makes way for it. */
   get isBuilding(): boolean {
     const { placing, cursor } = this.view;
-    return placing !== null || cursor !== null || this.moving !== null || this.isTaping;
+    return (
+      placing !== null || cursor !== null || this.moving !== null || this.isTaping || this.isLinking
+    );
   }
 
   /** Is a part on its way, with the pointer still down? */
@@ -98,6 +112,7 @@ export class BoardInput {
   cancelPress(): void {
     const { pressed } = this;
     this.pressed = null;
+    this.linking = null;
     this.view.dragging = null;
     if (pressed?.moving) this.shift(pressed, pressed.origin);
     this.setCursor('');
@@ -294,6 +309,24 @@ export class BoardInput {
     this.clearSelection();
   }
 
+  /** Connects the selected part to the next one that is tapped. */
+  startLink(): void {
+    const from = this.sim.topology.nodes.get(this.view.selectedNode ?? -1);
+    if (!from) return;
+    this.linking = from;
+    this.pull(from, from);
+    this.host.changed();
+  }
+
+  private finishLink(point: Point): void {
+    const from = this.linking;
+    const to = this.targetNear(point);
+    this.cancelPress();
+    // The first part stays selected, as it often has more than one connection.
+    if (from && to) this.drop(from, to);
+    this.host.changed();
+  }
+
   toggleMove(): void {
     if (this.sim.phase !== 'build') return;
     this.moving = this.moving === null ? this.view.selectedNode : null;
@@ -309,14 +342,61 @@ export class BoardInput {
 
   readonly onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0) return;
+    if (event.pointerType === 'touch') {
+      if (event.isPrimary) this.fingers.clear();
+      this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (this.fingers.size > 1) {
+        this.startPinch();
+        (event.target as HTMLElement).setPointerCapture(event.pointerId);
+        return;
+      }
+      this.pinch = null;
+    }
     if (event.pointerType === 'touch' && !this.grabs(event)) {
-      const { scrollLeft } = this.scroller;
-      this.touch = { x: event.clientX, scroll: scrollLeft, panned: false };
+      const { scrollLeft, scrollTop } = this.scroller;
+      this.touch = {
+        from: { x: event.clientX, y: event.clientY },
+        left: scrollLeft,
+        top: scrollTop,
+        panned: false,
+      };
       (event.target as HTMLElement).setPointerCapture(event.pointerId);
       return;
     }
     this.press(event);
   };
+
+  /** The second finger says that the first one meant nothing else. */
+  private startPinch(): void {
+    if (!this.linking) this.cancelPress();
+    this.touch = null;
+    if (this.tapeTool) this.tapeTool.start = this.view.taping = null;
+    this.pinch = { ...this.grip, square: this.host.camera().size };
+  }
+
+  /** The distance between two fingers, and the point between them. */
+  private get grip(): { gap: number; middle: Point } {
+    const [a, b] = [...this.fingers.values()] as [Point, Point];
+    return {
+      gap: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
+  }
+
+  private movePinch(pinch: NonNullable<typeof this.pinch>): void {
+    if (this.fingers.size < 2) return;
+    const { gap, middle } = this.grip;
+    this.host.camera().zoom((pinch.square * gap) / pinch.gap, pinch.middle, middle);
+    pinch.middle = middle;
+  }
+
+  /** Returns whether this finger was one of two. The one that stays does nothing more. */
+  private lift({ pointerId }: PointerEvent): boolean {
+    this.fingers.delete(pointerId);
+    const pinched = this.pinch !== null;
+    if (this.fingers.size === 0) this.pinch = null;
+    return pinched;
+  }
 
   private get scroller(): HTMLElement {
     return this.host.canvas()!.parentElement!;
@@ -325,7 +405,7 @@ export class BoardInput {
   /** Would this finger take hold of a component, rather than of the board? */
   private grabs(event: PointerEvent): boolean {
     if (this.tapeTool) return true;
-    if (this.view.placing || this.moving !== null) return false;
+    if (this.view.placing || this.moving !== null || this.linking) return false;
     if (this.view.flat) return false;
     const point = this.boardPoint(event);
     return (
@@ -380,11 +460,17 @@ export class BoardInput {
       this.pressMachine(point, event.shiftKey);
       return;
     }
+    if (this.linking) {
+      this.finishLink(point);
+      return;
+    }
     const cell = roundCell(point);
     const dot = this.dotNear(point, event);
     const node = dot ?? this.nodeNear(point);
     if (this.view.placing) {
       this.placeAt(cell, event.shiftKey);
+      // At once, as the board may move to keep the new part in sight.
+      this.host.changed();
       return;
     }
     if (this.tapeTool) {
@@ -418,8 +504,7 @@ export class BoardInput {
         what: node,
         at: point,
         origin: { x: node.x, y: node.y },
-        // The Internet stays where it is, so all of it draws connections.
-        does: dot || node.kind === 'internet' ? 'link' : 'move',
+        does: dot || this.onlyLinks(node, event) ? 'link' : 'move',
         moving: false,
       };
       (event.target as HTMLElement).setPointerCapture(event.pointerId);
@@ -429,6 +514,14 @@ export class BoardInput {
     this.view.selectedTape = null;
     this.selectArrow(point, event.shiftKey);
     this.host.changed();
+  }
+
+  /**
+   * The Internet stays where it is, so all of it draws connections. So does every part under a finger, which is
+   * too wide for a dot: there, a button moves it.
+   */
+  private onlyLinks({ kind }: OpsNode, { pointerType }: PointerEvent): boolean {
+    return kind === 'internet' || (pointerType === 'touch' && kind !== 'monitor');
   }
 
   /** A flat board is for looking, repairing and choosing: its machines are not placed one by one. */
@@ -466,10 +559,21 @@ export class BoardInput {
   readonly onPointerMove = (event: PointerEvent): void => {
     this.pointer = event;
     this.view.cursor = null;
+    if (this.fingers.has(event.pointerId))
+      this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (this.pinch) {
+      this.movePinch(this.pinch);
+      return;
+    }
     if (this.touch) {
-      const dx = event.clientX - this.touch.x;
-      if (Math.abs(dx) > PAN_THRESHOLD) this.touch.panned = true;
-      if (this.touch.panned) this.scroller.scrollLeft = this.touch.scroll - dx;
+      const { from, left, top } = this.touch;
+      const dx = event.clientX - from.x;
+      const dy = event.clientY - from.y;
+      if (Math.hypot(dx, dy) > PAN_THRESHOLD) this.touch.panned = true;
+      if (this.touch.panned) {
+        this.scroller.scrollLeft = left - dx;
+        this.scroller.scrollTop = top - dy;
+      }
       return;
     }
     const point = this.boardPoint(event);
@@ -491,14 +595,15 @@ export class BoardInput {
   /** Lets an arrow or a part reach what is off the screen. Called on every frame. */
   scrollAtEdge(): void {
     const pulling = this.view.dragging ?? this.view.taping ?? this.pressed?.moving;
-    if (!pulling || !this.pointer || this.view.cursor) return;
+    if (!pulling || !this.pointer || this.view.cursor || this.linking) return;
     const { scroller } = this;
-    const { left, right } = scroller.getBoundingClientRect();
-    const { clientX } = this.pointer;
-    const way = clientX > right - EDGE.width ? 1 : clientX < left + EDGE.width ? -1 : 0;
-    const before = scroller.scrollLeft;
-    scroller.scrollLeft += way * EDGE.speed;
-    if (scroller.scrollLeft !== before) this.onPointerMove(this.pointer);
+    const { left, right, top, bottom } = this.host.camera().room;
+    const { clientX, clientY } = this.pointer;
+    const { scrollLeft, scrollTop } = scroller;
+    scroller.scrollLeft += wayOut(clientX, left, right) * EDGE.speed;
+    scroller.scrollTop += wayOut(clientY, top, bottom) * EDGE.speed;
+    if (scroller.scrollLeft !== scrollLeft || scroller.scrollTop !== scrollTop)
+      this.onPointerMove(this.pointer);
   }
 
   private hover(point: Point, event: PointerEvent): void {
@@ -549,6 +654,7 @@ export class BoardInput {
   }
 
   readonly onPointerUp = (event: PointerEvent): void => {
+    if (this.lift(event)) return;
     if (this.touch) {
       const { panned } = this.touch;
       this.touch = null;
@@ -590,7 +696,8 @@ export class BoardInput {
     return node && (!tape || away(node) <= away(tape)) ? node : tape;
   }
 
-  readonly onPointerCancel = (): void => {
+  readonly onPointerCancel = (event: PointerEvent): void => {
+    this.lift(event);
     this.touch = null;
     this.cancelPress();
   };
@@ -612,6 +719,11 @@ export class BoardInput {
     }
   };
   private paletteDrag: Point | null = null;
+}
+
+/** Towards which side to go on: -1, 1, or 0 when it is near none of them. */
+function wayOut(at: number, start: number, end: number): number {
+  return at > end - EDGE.width ? 1 : at < start + EDGE.width ? -1 : 0;
 }
 
 function roundCell(p: Point): Point {

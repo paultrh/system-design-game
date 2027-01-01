@@ -119,7 +119,12 @@ function bottleneckOf(sim: OpsSim): ComponentKind | null {
     [...sim.nodes].filter((n) => measure(n) > least).sort((a, b) => measure(b) - measure(a))[0];
   const saturated = (n: OpsNode) =>
     COMPONENTS[n.kind].role === 'compute' ? 0 : n.stats.saturatedTicks;
-  return (worst(saturated, SATURATED_TICKS) ?? worst((n) => n.stats.dropped, 0))?.kind ?? null;
+  const full = worst(saturated, SATURATED_TICKS);
+  // What a dead part dropped says nothing about its size.
+  const { overload, timeout } = sim.totals.failures;
+  return (
+    (full ?? (overload + timeout > 0 ? worst((n) => n.stats.dropped, 0) : undefined))?.kind ?? null
+  );
 }
 
 /** Components the player's answers call for, and that are nowhere on the board. */

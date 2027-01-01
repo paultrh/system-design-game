@@ -182,6 +182,11 @@ ol.iv-trace {
   resize: vertical;
 }
 
+.iv .notice {
+  padding: 10px 16px 8px;
+  border-radius: var(--radius-small);
+}
+
 .notice.notice--ok {
   background: #dff3eb;
 }
@@ -344,8 +349,25 @@ ol.iv-trace {
   .iv-questions {
     gap: 6px;
   }
+  /* Two by two, so that no answer hides below the screen. */
+  .iv-questions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .iv-questions .btn {
     padding-block: 7px 5px;
+    line-height: 1.25;
+  }
+  /* Only the name of the step that is on: the bars say how many are left. */
+  .iv-steps li {
+    padding-top: 2px;
+    line-height: 1.2;
+  }
+  .iv-steps li:not(.is-on) {
+    font-size: 0;
+  }
+  .iv .notice {
+    padding: 6px 12px 4px;
+    line-height: 1.3;
   }
 }
 
@@ -391,5 +413,42 @@ ol.iv-trace {
   .iv-clock--board {
     top: auto;
     bottom: 8px;
+  }
+}
+
+/* More of the card waits below the screen. Where the browser cannot tell, nothing shows. */
+@supports (animation-timeline: scroll()) {
+  @media (max-height: 500px), (max-width: 640px) {
+    .iv-card {
+      view-timeline: --card block;
+    }
+    .iv-card footer::before {
+      content: '↓';
+      width: 34px;
+      height: 34px;
+      margin-right: auto;
+      border: 2px solid var(--ink);
+      border-radius: 50%;
+      background: var(--panel);
+      font-weight: 800;
+      line-height: 32px;
+      text-align: center;
+      /* A tap on it must not reach the answer below. */
+      pointer-events: auto;
+      opacity: 0;
+      animation: more-below linear both;
+      animation-timeline: --card;
+      animation-range: entry-crossing 0% entry-crossing 100%;
+    }
+  }
+}
+
+@keyframes more-below {
+  0%,
+  97% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }

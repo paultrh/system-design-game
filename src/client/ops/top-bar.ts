@@ -117,7 +117,7 @@ function priceTag(sim: OpsSim, targets: Targets, knowsGrades: boolean): Template
     <strong class="mono ${limit !== undefined && cost > limit ? 'bad' : ''}" data-testid="cost"
       >${money(cost)}${limit === undefined ? nothing : html`<small> / ${money(limit)}</small>`}
       ${knowsGrades ? gradeBadge(gradeOf(cost, targets, hasSpare)) : nothing}
-      ${knowsGrades && !hasSpare && cost <= targets.S ? html`<small class="meter__hint">${t('S: keep 2 servers')}</small>` : nothing}</strong
+      ${knowsGrades && !hasSpare && cost <= targets.S ? html`<small class="meter__hint">${t('S needs 2 servers')}</small>` : nothing}</strong
     >
   </div>`;
 }

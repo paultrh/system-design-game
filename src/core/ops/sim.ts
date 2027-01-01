@@ -624,6 +624,7 @@ export class OpsSim {
     this.events = [];
     const { secondChance } = this;
     this.restore(this.saved);
+    this.lastWave = null;
     this.errorBudget = secondChance;
     this.phase = 'build';
     return OK;

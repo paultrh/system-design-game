@@ -4,13 +4,13 @@ export function money(value: number): string {
   if (value === Infinity) return '∞';
   const sign = value < 0 ? '−' : '';
   const abs = Math.abs(value);
-  const amount =
-    abs >= 1_000_000
-      ? `${decimal(abs / 1_000_000, abs % 1_000_000 === 0 ? 0 : 2)}M`
-      : abs >= 100_000
-        ? `${Math.round(abs / 1000)}k`
-        : decimal(Math.floor(abs));
-  return sign + t('${amount}', { amount });
+  // Each language has its own order: $1M, but 1 M$.
+  if (abs >= 1_000_000) {
+    const amount = decimal(abs / 1_000_000, abs % 1_000_000 === 0 ? 0 : 2);
+    return sign + t('${amount}M', { amount });
+  }
+  if (abs >= 100_000) return sign + t('${amount}k', { amount: Math.round(abs / 1000) });
+  return sign + t('${amount}', { amount: decimal(Math.floor(abs)) });
 }
 
 /** Availability the way operators write it: more digits as it nears 100%. */

@@ -135,6 +135,10 @@ button {
   background: var(--accent);
 }
 
+.btn--go:disabled {
+  background: var(--paper);
+}
+
 .btn--go:hover:not(:disabled) {
   background: #ffc926;
 }

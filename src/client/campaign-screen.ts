@@ -334,7 +334,7 @@ export class CampaignScreen extends LightElement {
       ${done > 0 ? this.renderCompany(save) : nothing}
       <dl class="journey__facts">
         ${fact(t('Levels'), done, LEVELS.length)} ${fact(t('Stars'), earned, LEVELS.length * 3)}
-        ${fact(t('S grades'), best, LEVELS.length)}
+        ${done > 0 ? fact(t('S grades'), best, LEVELS.length) : nothing}
         ${fact(t('Interviews'), passed, INTERVIEWS.length)}
       </dl>
       ${

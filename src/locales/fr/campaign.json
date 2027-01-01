@@ -35,7 +35,7 @@
   "Because a database can only answer one program at a time": "Parce qu’une base de données ne répond qu’à un programme à la fois",
   "Anything the browser runs can be tampered with. The server is the first place you control, so authentication, validation and business rules live there.": "Tout ce que le navigateur exécute peut être trafiqué. Le serveur est le premier endroit que vous maîtrisez : l’authentification, la validation et les règles métier se font là.",
   "This is a server: a machine that runs your code. Pick it, then a square near the Internet.": "Voici un serveur : une machine qui exécute votre code. Choisissez-le, puis une case près d’Internet.",
-  "Drag from the Internet to your server to connect them. Drag a part itself to move it.": "Tirez une flèche d’Internet jusqu’au serveur pour les relier. Pour déplacer un composant, faites-le glisser.",
+  "Drag from the Internet to your server to connect them.": "Tirez une flèche d’Internet jusqu’au serveur pour les relier.",
   "This is a database: it remembers accounts and comments. Place it next to the server.": "Voici une base de données : elle retient les comptes et les commentaires. Placez-la à côté du serveur.",
   "Drag the yellow dot on the server’s edge to the database.": "Tirez le point jaune au bord du serveur jusqu’à la base de données.",
   "You are wired up. Press the yellow button to open the gates.": "Tout est relié. Appuyez sur le bouton jaune pour ouvrir les portes.",

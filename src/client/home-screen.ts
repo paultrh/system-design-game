@@ -8,7 +8,7 @@ import { LEVELS } from '../core/ops/levels';
 import { LIBRARY } from '../core/ops/library';
 import { DEMO_LEVEL } from './demo-level';
 import { icon } from './ui/icons';
-import { canInstall, install } from './ui/install';
+import './ui/install-game';
 import { chooseLanguage } from './ui/language';
 import { LightElement } from './ui/light-element';
 import './ui/live-board';
@@ -24,20 +24,6 @@ const SYSTEMS = LIBRARY.flatMap(({ systems }) => systems).length;
 
 @customElement('home-screen')
 export class HomeScreen extends LightElement {
-  private readonly onInstallOffer = (): void => this.requestUpdate();
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    window.addEventListener('beforeinstallprompt', this.onInstallOffer);
-    window.addEventListener('appinstalled', this.onInstallOffer);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    window.removeEventListener('beforeinstallprompt', this.onInstallOffer);
-    window.removeEventListener('appinstalled', this.onInstallOffer);
-  }
-
   protected override render(): TemplateResult {
     const { drill, stars } = loadSave();
     const won = Object.values(stars).filter((stars) => stars > 0).length;
@@ -95,9 +81,9 @@ export class HomeScreen extends LightElement {
             >
           </a>
         </nav>
+        <install-game></install-game>
         <footer class="home__links">
           <a href="#/codex">${icon('book', 16)} ${t('Codex')}</a>
-          ${canInstall() ? this.renderInstall() : nothing}
           ${
             SOURCE_URL
               ? html`<a href=${SOURCE_URL} rel="noreferrer">${t('Source code')}</a>`
@@ -128,13 +114,5 @@ export class HomeScreen extends LightElement {
     return daily?.day === dayName(1)
       ? t('Today’s ten are waiting. Your streak in days: {count}.', { count: daily.streak })
       : t('Today’s ten are waiting.');
-  }
-
-  private renderInstall(): TemplateResult {
-    const accept = (): void => {
-      install();
-      this.requestUpdate();
-    };
-    return html`<button @click=${accept}>${icon('save', 16)} ${t('Install the game')}</button>`;
   }
 }

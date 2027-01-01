@@ -59,7 +59,7 @@ export const act1: readonly Level[] = [
         goal: { type: 'has', kind: 'server', count: 1 },
       },
       {
-        text: 'Drag from the Internet to your server to connect them. Drag a part itself to move it.',
+        text: 'Drag from the Internet to your server to connect them.',
         goal: { type: 'linked', from: 'internet', to: 'server' },
       },
       {
